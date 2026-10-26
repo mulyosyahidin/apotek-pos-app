@@ -10,7 +10,7 @@ class BackupDatabaseToTelegram extends Command
 {
     protected $signature = 'backup:database-to-telegram';
 
-    protected $description = 'Backup database ke file SQL dan kirim hasilnya ke channel Telegram.';
+    protected $description = 'Backup database ke file TAR.GZ dan kirim hasilnya ke channel Telegram.';
 
     public function handle(): int
     {
@@ -41,10 +41,13 @@ class BackupDatabaseToTelegram extends Command
         }
 
         $database = $connection['database'];
-        $filename = sprintf('%s_%s.sql', $database, now()->format('Ymd_His'));
-        $backupPath = $backupDirectory.DIRECTORY_SEPARATOR.$filename;
+        $filenamePrefix = sprintf('%s_%s', $database, now()->format('Ymd_His'));
+        $sqlFilename = $filenamePrefix.'.sql';
+        $sqlPath = $backupDirectory.DIRECTORY_SEPARATOR.$sqlFilename;
+        $archiveFilename = $filenamePrefix.'.tar.gz';
+        $archivePath = $backupDirectory.DIRECTORY_SEPARATOR.$archiveFilename;
 
-        $process = new Process($this->buildDumpCommand($connection, $backupPath));
+        $process = new Process($this->buildDumpCommand($connection, $sqlPath));
         $process->setTimeout(600);
         $process->run();
 
@@ -55,12 +58,35 @@ class BackupDatabaseToTelegram extends Command
             return self::FAILURE;
         }
 
+        $archiveProcess = new Process([
+            'tar',
+            '-czf',
+            $archivePath,
+            '-C',
+            $backupDirectory,
+            '--',
+            $sqlFilename,
+        ]);
+        $archiveProcess->setTimeout(600);
+        $archiveProcess->run();
+
+        if (! $archiveProcess->isSuccessful()) {
+            $this->error('Kompresi backup database gagal.');
+            $this->line($archiveProcess->getErrorOutput() ?: $archiveProcess->getOutput());
+
+            return self::FAILURE;
+        }
+
+        if (! unlink($sqlPath)) {
+            $this->warn("File SQL sementara gagal dihapus: {$sqlPath}");
+        }
+
         $appName = config('app.name', 'Apotek POS App');
 
         $response = Telegraph::bot($botToken)
             ->chat($chatId)
             ->message("[{$appName}] Backup database {$database} - ".now()->format('d/m/Y H:i:s'))
-            ->document($backupPath, $filename)
+            ->document($archivePath, $archiveFilename)
             ->send();
 
         if ($response->telegraphError()) {
@@ -70,7 +96,7 @@ class BackupDatabaseToTelegram extends Command
             return self::FAILURE;
         }
 
-        $this->info("Backup database berhasil dikirim ke Telegram: {$filename}");
+        $this->info("Backup database berhasil dikirim ke Telegram: {$archiveFilename}");
 
         return self::SUCCESS;
     }

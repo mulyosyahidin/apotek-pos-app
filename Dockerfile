@@ -78,6 +78,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libzip4 \
         libmariadb3 \
         libfcgi-bin \
+        gzip \
+        tar \
         zip \
         unzip \
         supervisor \
