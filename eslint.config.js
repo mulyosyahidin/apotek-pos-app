@@ -30,6 +30,7 @@ export default [
     {
         ...react.configs.flat.recommended,
         ...react.configs.flat['jsx-runtime'], // Required for React 17+
+        files: ['**/*.{js,jsx}'],
         languageOptions: {
             ecmaVersion: 'latest',
             sourceType: 'module',
@@ -98,11 +99,17 @@ export default [
         },
     },
     {
+        files: ['**/*.jsx'],
+        // eslint-plugin-import's order fixer uses a SourceCode API removed in ESLint 10.
+        rules: { 'import/order': 'off' },
+    },
+    {
         ignores: [
             'vendor',
             'node_modules',
             'public',
             'bootstrap/ssr',
+            '.pnpm-store',
             'tailwind.config.js',
             'vite.config.js'
         ],

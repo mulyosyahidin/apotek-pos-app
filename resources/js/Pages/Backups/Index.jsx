@@ -30,19 +30,16 @@ const statusClassName = (status) => {
     }
 };
 
-export default function BackupsIndex({
-    items,
-    hasInProgress,
-    success,
-    error,
-}) {
+export default function BackupsIndex({ items, hasInProgress, success, error }) {
     useEffect(() => {
         if (!hasInProgress) {
             return undefined;
         }
 
         const intervalId = setInterval(() => {
-            router.reload({ only: ['items', 'hasInProgress', 'success', 'error'] });
+            router.reload({
+                only: ['items', 'hasInProgress', 'success', 'error'],
+            });
         }, 3000);
 
         return () => clearInterval(intervalId);

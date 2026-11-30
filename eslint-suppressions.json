@@ -1,0 +1,82 @@
+{
+  "resources/js/Components/BackButton.jsx": {
+    "no-unused-vars": {
+      "count": 2
+    }
+  },
+  "resources/js/Layouts/AdminLayout.jsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "resources/js/Layouts/GuestLayout.jsx": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "resources/js/Pages/Auth/Login.jsx": {
+    "no-unused-vars": {
+      "count": 2
+    }
+  },
+  "resources/js/Pages/Dashboard/Components/ProductSelect.jsx": {
+    "@stylistic/padding-line-between-statements": {
+      "count": 3
+    },
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "resources/js/Pages/Dashboard/Index.jsx": {
+    "@stylistic/padding-line-between-statements": {
+      "count": 1
+    },
+    "curly": {
+      "count": 1
+    },
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "resources/js/Pages/ProductGroups/Edit.jsx": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "resources/js/Pages/Products/Components/ProductGroupSelect.jsx": {
+    "@stylistic/padding-line-between-statements": {
+      "count": 4
+    }
+  },
+  "resources/js/Pages/Products/Components/SupplierSelect.jsx": {
+    "@stylistic/padding-line-between-statements": {
+      "count": 4
+    }
+  },
+  "resources/js/Pages/Reports/ReportLayout.jsx": {
+    "@stylistic/padding-line-between-statements": {
+      "count": 3
+    }
+  },
+  "resources/js/Pages/Reports/SalesCharts.jsx": {
+    "@stylistic/padding-line-between-statements": {
+      "count": 1
+    },
+    "curly": {
+      "count": 2
+    }
+  },
+  "resources/js/Pages/Reports/Transactions.jsx": {
+    "@stylistic/padding-line-between-statements": {
+      "count": 1
+    }
+  },
+  "resources/js/Pages/Suppliers/Edit.jsx": {
+    "no-unused-vars": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  }
+}
