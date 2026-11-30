@@ -74,6 +74,27 @@ class CreateDatabaseBackupJob implements ShouldQueue
             'completed_at' => now(),
             'error_message' => null,
         ]);
+
+        $this->deleteOlderBackups();
+    }
+
+    /**
+     * Keep only the newest backup: remove older backups (and their files) now
+     * that this one completed successfully.
+     */
+    private function deleteOlderBackups(): void
+    {
+        DatabaseBackup::query()
+            ->where('id', '<', $this->backup->id)
+            ->each(function (DatabaseBackup $backup) {
+                $backup->deleteFile();
+                $backup->delete();
+            });
+    }
+
+    private function sqlRelativePath(): string
+    {
+        return 'backups/database/'.pathinfo($this->backup->filename, PATHINFO_FILENAME).'.sql';
     }
 
     public function failed(?Throwable $exception): void
@@ -84,6 +105,9 @@ class CreateDatabaseBackupJob implements ShouldQueue
         ]);
 
         $this->backup->deleteFile();
+
+        // Remove the temporary SQL dump if the job failed before zipping it.
+        Storage::disk('local')->delete($this->sqlRelativePath());
     }
 
     /**

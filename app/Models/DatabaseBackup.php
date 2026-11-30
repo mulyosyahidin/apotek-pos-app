@@ -10,6 +10,12 @@ use Illuminate\Support\Facades\Storage;
 class DatabaseBackup extends Model
 {
     /**
+     * A backup still pending or processing after this long is treated as stuck
+     * (e.g. the queue worker died). The job itself times out after 15 minutes.
+     */
+    public const STALE_AFTER_MINUTES = 20;
+
+    /**
      * @var list<string>
      */
     protected $fillable = [
@@ -44,6 +50,22 @@ class DatabaseBackup extends Model
         return $this->status === DatabaseBackupStatus::Completed
             && filled($this->path)
             && Storage::disk('local')->exists($this->path);
+    }
+
+    /**
+     * Mark pending/processing backups that have not moved for too long as failed,
+     * so a dead worker cannot block new backups forever.
+     */
+    public static function failStaleBackups(): int
+    {
+        return static::query()
+            ->whereIn('status', [DatabaseBackupStatus::Pending, DatabaseBackupStatus::Processing])
+            ->where('updated_at', '<', now()->subMinutes(self::STALE_AFTER_MINUTES))
+            ->update([
+                'status' => DatabaseBackupStatus::Failed,
+                'error_message' => 'Backup tidak selesai dalam '.self::STALE_AFTER_MINUTES.' menit (proses latar belakang berhenti).',
+                'updated_at' => now(),
+            ]);
     }
 
     public function deleteFile(): void

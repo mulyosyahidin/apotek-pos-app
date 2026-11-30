@@ -26,7 +26,7 @@ Keterangan status: ⏳ Belum diperbaiki · 🔧 Sedang dikerjakan · ✅ Sudah d
 | [12](#bug-12) | Riwayat stok kosong menumpuk | 🟡 Sedang | ✅ Sudah diperbaiki |
 | [13](#bug-13) | Kasir bisa menghapus produk serta mengubah harga dan stok | 🟡 Sedang | ⏳ Belum diperbaiki |
 | [14](#bug-14) | Item yang sama ditambahkan berkali-kali bisa melebihi stok | 🟡 Sedang | ✅ Sudah diperbaiki |
-| [15](#bug-15) | Backup bisa macet atau kehilangan cadangan lama | 🟡 Sedang | ⏳ Belum diperbaiki |
+| [15](#bug-15) | Backup bisa macet atau kehilangan cadangan lama | 🟡 Sedang | ✅ Sudah diperbaiki |
 | [16](#bug-16) | Backup Telegram menumpuk di disk | 🟡 Sedang | ⏳ Belum diperbaiki |
 | [17](#bug-17) | Filter laporan custom tanpa tanggal salah label / error 500 | 🟢 Rendah | ⏳ Belum diperbaiki |
 | [18](#bug-18) | `per_page` tidak dibatasi | 🟢 Rendah | ⏳ Belum diperbaiki |
@@ -318,9 +318,20 @@ Lokasi: `CashierController.php:50-112`
 - `DatabaseBackupController@store` (baris 65-70) menghapus semua backup lama sebelum backup baru selesai. Kalau backup baru gagal, tidak ada cadangan sama sekali.
 - Kalau worker mati keras, status tertahan di `Processing` selamanya. Akibatnya backup baru diblokir permanen (baris 52-63).
 
-**Status:** ⏳ Belum diperbaiki
+**Status:** ✅ Sudah diperbaiki (30 November 2026)
 
-**Perbaikan yang dilakukan:** -
+**Perbaikan yang dilakukan:**
+
+- **Backup lama baru dihapus setelah backup baru berhasil.** `DatabaseBackupController@store` tidak lagi menghapus semua backup di awal. `CreateDatabaseBackupJob` menghapus backup yang lebih lama (beserta file-nya) hanya setelah backup baru berstatus Selesai, jadi aturan "simpan satu backup terbaru" tetap berlaku tetapi backup gagal tidak lagi meninggalkan aplikasi tanpa backup.
+- **Backup macet tidak memblokir selamanya.** `DatabaseBackup::failStaleBackups()` menandai backup yang masih Menunggu/Diproses tanpa perubahan lebih dari 20 menit (`STALE_AFTER_MINUTES`; job sendiri timeout 15 menit) sebagai Gagal dengan pesan "Backup tidak selesai dalam 20 menit (proses latar belakang berhenti)." Dipanggil saat halaman Backup dibuka dan sebelum membuat backup baru.
+- **File SQL sementara dibersihkan saat job gagal** (`CreateDatabaseBackupJob::failed()`), supaya dump setengah jadi tidak tertinggal di disk.
+- Dicek lewat tinker (transaction di-rollback, file uji dihapus):
+  - Backup Diproses 30 menit → ditandai Gagal; backup Diproses 1 menit → tetap Diproses.
+  - Backup baru gagal (mysqldump tidak ditemukan) → Gagal; backup lama tetap ada; file `.sql` sisa terhapus.
+  - Backup baru berhasil (dump database lokal, zip ±2,3 MB) → Selesai; backup lama baru dihapus setelahnya.
+- Belum dicek di browser; tidak ada test baru (tidak diminta); test yang ada tetap lolos.
+- **`retry_after` antrean database disesuaikan.** Sebelumnya `config/queue.php` memakai 90 detik, sedangkan worker di `docker-compose.yml` berjalan dengan `--timeout=960`. Laravel mensyaratkan `retry_after` lebih besar dari timeout worker; kalau tidak, job panjang seperti backup bisa dilepas dan dijalankan ulang saat masih berjalan. Nilai bawaan di `config/queue.php` sekarang 1020 detik, dan `DB_QUEUE_RETRY_AFTER=1020` ditambahkan ke `.env.example` (serta `.env` lokal).
+- **File sisa dihapus (lokal):** 6 file `.sql` lama (Mei dan Oktober 2026, ±72 MB) di `storage/app/backups/database/` dihapus atas permintaan. Folder itu milik perintah backup Telegram (bug #16); folder halaman Backup (`storage/app/private/backups/database/`) memang kosong.
 
 <a id="bug-16"></a>
 

@@ -16,6 +16,8 @@ class DatabaseBackupController extends Controller
 {
     public function index(): Response
     {
+        DatabaseBackup::failStaleBackups();
+
         $backups = DatabaseBackup::query()
             ->latest()
             ->get()
@@ -49,6 +51,8 @@ class DatabaseBackupController extends Controller
 
     public function store(): RedirectResponse
     {
+        DatabaseBackup::failStaleBackups();
+
         $hasInProgress = DatabaseBackup::query()
             ->whereIn('status', [
                 DatabaseBackupStatus::Pending,
@@ -62,13 +66,8 @@ class DatabaseBackupController extends Controller
                 ->with('error', 'Backup masih diproses. Tunggu hingga selesai sebelum membuat backup baru.');
         }
 
-        DatabaseBackup::query()
-            ->orderBy('id')
-            ->each(function (DatabaseBackup $backup) {
-                $backup->deleteFile();
-                $backup->delete();
-            });
-
+        // Older backups are only removed by the job once this one has completed,
+        // so a failed backup never leaves the app without any backup.
         $database = config('database.connections.'.config('database.default').'.database');
         $filename = sprintf('%s_%s.zip', $database, now()->format('Ymd_His'));
         $path = 'backups/database/'.$filename;
