@@ -33,7 +33,7 @@ Keterangan status: ⏳ Belum diperbaiki · 🔧 Sedang dikerjakan · ✅ Sudah d
 | [19](#bug-19) | API pencarian produk tanpa `limit` | 🟢 Rendah | ⏳ Belum diperbaiki |
 | [20](#bug-20) | Password database terlihat di argumen `mysqldump` | 🟢 Rendah | ⏳ Belum diperbaiki |
 | [21](#bug-21) | `limitText(null)` menyebabkan crash | 🟢 Rendah | ⏳ Belum diperbaiki |
-| [22](#bug-22) | Status produk tidak bisa diubah dari form; memilih status merusak satuan | 🟠 Tinggi | ⏳ Belum diperbaiki |
+| [22](#bug-22) | Status produk tidak bisa diubah dari form; memilih status merusak satuan | 🟠 Tinggi | ✅ Sudah diperbaiki |
 
 Detail perbaikan untuk setiap bug ada di bagian **Perbaikan yang dilakukan** pada masing-masing bug.
 
@@ -371,9 +371,13 @@ Lokasi: `CashierController.php:50-112`
   - Status produk tidak pernah berubah, jadi admin tidak bisa menonaktifkan (atau mengaktifkan kembali) produk lewat aplikasi. Di form tambah produk, status selalu tetap nilai awalnya.
 - Ini juga membuat perbaikan #8 (produk nonaktif tidak bisa dijual) sulit dimanfaatkan dari aplikasi.
 
-**Status:** ⏳ Belum diperbaiki
+**Status:** ✅ Sudah diperbaiki (30 November 2026)
 
-**Perbaikan yang dilakukan:** -
+**Perbaikan yang dilakukan:**
+
+- Dropdown **Status Jual** di `resources/js/Pages/Products/Edit.jsx` dan `resources/js/Pages/Products/Create.jsx` sekarang memakai `name="status"`, sehingga pilihan status tersimpan ke field `status` dan tidak lagi menimpa satuan.
+- Semua halaman di `resources/js/Pages` dicek: tidak ada lagi form dengan atribut `name` yang dipakai ganda.
+- Belum diverifikasi di browser (tidak diminta); `pnpm build` berhasil.
 
 **Catatan:** 231 item penjualan tidak punya riwayat stok. Semuanya terjadi tanggal 27–28 April 2025, sebelum fitur riwayat stok aktif, jadi ini sisa data lama dan bukan bug yang masih berjalan.
 

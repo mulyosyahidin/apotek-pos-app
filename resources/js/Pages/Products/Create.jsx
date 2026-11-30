@@ -272,7 +272,7 @@ export default function ProductCreate({
                                         Status Jual
                                     </Subheading>
                                     <select
-                                        name="unit"
+                                        name="status"
                                         value={data.status}
                                         onChange={handleChange}
                                         className="mt-1 block w-full rounded-md border border-gray-300 bg-white text-gray-900 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:border-white/10 dark:bg-white/5 dark:text-white dark:*:bg-zinc-800 dark:*:text-white sm:text-sm"
