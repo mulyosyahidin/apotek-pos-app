@@ -123,3 +123,33 @@ test('grafik merangkum seluruh transaksi pada periode laporan', function () {
             ->where('salesTrend.points.1.sales', 30000)
             ->where('topProducts.0.quantity', 6));
 });
+
+test('admin dapat mengunduh nota transaksi sebagai PDF', function () {
+    $admin = User::factory()->create(['role' => UserRole::ADMIN->value]);
+    $cashier = User::factory()->create(['role' => UserRole::CASHIER->value]);
+    $product = Product::create(['name' => 'Vitamin C', 'unit' => 'Botol']);
+    $sale = Transaction::create([
+        'user_id' => $cashier->id,
+        'date' => now(),
+        'customer_name' => 'Pelanggan Uji',
+        'total_price' => 10000,
+        'total_items' => 2,
+    ]);
+    $sale->items()->create([
+        'product_id' => $product->id,
+        'price' => 5000,
+        'quantity' => 2,
+        'unit' => 'Botol',
+    ]);
+    $product->delete();
+    $url = route('reports.receipt', $sale);
+
+    $this->actingAs($cashier)->get($url)->assertForbidden();
+
+    $response = $this->actingAs($admin)->get($url)
+        ->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf')
+        ->assertDownload('nota-transaksi-'.$sale->id.'.pdf');
+
+    expect($response->getContent())->toStartWith('%PDF-');
+});

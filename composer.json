@@ -11,6 +11,7 @@
         "ext-dom": "*",
         "ext-libxml": "*",
         "defstudio/telegraph": "^1.70",
+        "dompdf/dompdf": "^3.1",
         "inertiajs/inertia-laravel": "^2.0",
         "laravel/framework": "^11.31",
         "laravel/sanctum": "^4.0",

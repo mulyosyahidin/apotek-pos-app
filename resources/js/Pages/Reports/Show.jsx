@@ -1,4 +1,5 @@
 import { Head } from '@inertiajs/react';
+import { ArrowDownTrayIcon } from '@heroicons/react/24/outline';
 import AdminLayout from '@/Layouts/AdminLayout';
 import BackButton from '@/Components/BackButton';
 import { Heading, Subheading } from '@/Components/Catalyst/heading';
@@ -47,7 +48,22 @@ export default function TransactionShow({ transaction, backUrl }) {
             <Head title={title} />
             <AdminLayout>
                 <div className="mx-auto max-w-5xl">
-                    <BackButton link={backUrl} text="Kembali ke Transaksi" />
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <BackButton
+                            link={backUrl}
+                            text="Kembali ke Transaksi"
+                        />
+                        <a
+                            href={route('reports.receipt', transaction.id)}
+                            className="inline-flex items-center gap-2 rounded-lg border border-zinc-950/10 px-3 py-2 text-sm font-medium text-zinc-950 hover:bg-zinc-950/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:border-white/15 dark:text-white dark:hover:bg-white/5"
+                        >
+                            <ArrowDownTrayIcon
+                                aria-hidden="true"
+                                className="size-4"
+                            />
+                            Unduh Nota PDF
+                        </a>
+                    </div>
 
                     <header className="mt-5">
                         <div className="flex flex-wrap items-center gap-2">

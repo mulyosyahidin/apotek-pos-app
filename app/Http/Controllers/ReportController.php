@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Exports\ReportsExport;
 use App\Models\Transaction;
+use Dompdf\Dompdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -90,17 +92,40 @@ class ReportController extends Controller
 
     public function show(Request $request, Transaction $transaction)
     {
-        // Include soft-deleted products: the sale history must still show what was sold.
-        $transaction->load([
-            'items.product' => fn ($query) => $query->withTrashed(),
-            'cashier',
-        ]);
+        $this->loadTransactionDetails($transaction);
 
         return Inertia::render('Reports/Show', [
             'transaction' => $transaction,
             'backUrl' => route('reports.transactions', $request->only([
                 'time', 'start_date', 'end_date', 'search', 'per_page', 'page',
             ])),
+        ]);
+    }
+
+    public function receipt(Transaction $transaction): Response
+    {
+        $this->loadTransactionDetails($transaction);
+
+        $pdf = new Dompdf;
+        $pdf->setPaper('A5');
+        $pdf->loadHtml(view('reports.receipt', ['transaction' => $transaction])->render(), 'UTF-8');
+        $pdf->render();
+        $canvas = $pdf->getCanvas();
+        $canvas->page_text(26, $canvas->get_height() - 23, 'Halaman {PAGE_NUM} / {PAGE_COUNT}', 'Helvetica', 8, [0.3, 0.4, 0.37]);
+
+        return response($pdf->output(), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="nota-transaksi-'.$transaction->id.'.pdf"',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    private function loadTransactionDetails(Transaction $transaction): void
+    {
+        // Keep historical product names available after a product is soft-deleted.
+        $transaction->loadMissing([
+            'items.product' => fn ($query) => $query->withTrashed(),
+            'cashier',
         ]);
     }
 
