@@ -12,6 +12,7 @@ use App\Models\Product_stock_history;
 use App\Models\Supplier;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
@@ -210,7 +211,13 @@ class ProductController extends Controller
             'original_stock' => 'nullable|integer|min:0',
             'unit' => 'required|string|in:'.implode(',', \App\Enums\ProductUnit::values()),
             'type' => 'required|string|in:'.implode(',', \App\Enums\ProductType::values()),
-            'expire_date' => 'nullable|date|after:today',
+            // An unchanged expiry date is accepted even if it has passed, so expired
+            // products can still be edited (e.g. deactivated); a new date must be in the future.
+            'expire_date' => [
+                'nullable',
+                'date',
+                Rule::when($request->input('expire_date') !== $product->expire_date, 'after:today'),
+            ],
             'status' => 'required|string|in:'.implode(',', \App\Enums\ProductStatus::values()),
             'purchase_price' => 'required|numeric|min:0',
             'general_sell_price' => 'required|numeric|min:0',

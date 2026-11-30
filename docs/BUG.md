@@ -20,7 +20,7 @@ Keterangan status: ⏳ Belum diperbaiki · 🔧 Sedang dikerjakan · ✅ Sudah d
 | [6](#bug-6) | Menjual produk yang sudah dihapus menyebabkan error 500 | 🟠 Tinggi | ✅ Sudah diperbaiki |
 | [7](#bug-7) | Total yang ditampilkan bisa berbeda dengan yang ditagih | 🟠 Tinggi | ✅ Sudah diperbaiki |
 | [8](#bug-8) | Produk kedaluwarsa dan nonaktif tetap bisa dijual | 🟠 Tinggi | ✅ Sudah diperbaiki |
-| [9](#bug-9) | Produk kedaluwarsa tidak bisa diedit | 🟠 Tinggi | ⏳ Belum diperbaiki |
+| [9](#bug-9) | Produk kedaluwarsa tidak bisa diedit | 🟠 Tinggi | ✅ Sudah diperbaiki |
 | [10](#bug-10) | Cache harga produk tidak selalu dihapus | 🟡 Sedang | ✅ Sudah diperbaiki |
 | [11](#bug-11) | Tanda `stock_change` tidak konsisten | 🟡 Sedang | ⏳ Belum diperbaiki |
 | [12](#bug-12) | Riwayat stok kosong menumpuk | 🟡 Sedang | ⏳ Belum diperbaiki |
@@ -213,9 +213,15 @@ Lokasi: `CashierController.php:50-112`
 - Validasi update memakai `expire_date => after:today` (`ProductController.php:210`).
 - Produk yang sudah kedaluwarsa atau kedaluwarsa hari ini tidak bisa disimpan, misalnya untuk menonaktifkannya, kecuali tanggalnya diubah.
 
-**Status:** ⏳ Belum diperbaiki
+**Status:** ✅ Sudah diperbaiki (30 November 2026)
 
-**Perbaikan yang dilakukan:** -
+**Perbaikan yang dilakukan:**
+
+- **Validasi `expire_date` di `ProductController@update`**: aturan `after:today` sekarang hanya berlaku bila tanggal kadaluarsa **diubah** (`Rule::when`). Tanggal yang tidak diubah tetap diterima walaupun sudah lewat, sehingga produk kadaluarsa bisa diedit dan dinonaktifkan. Tanggal baru tetap harus setelah hari ini.
+- Validasi di form **Tambah Produk** (`ProductController@store`) tidak diubah: produk baru tetap harus punya tanggal kadaluarsa setelah hari ini.
+- Diperlihatkan di browser (Google Chrome) sebelum perbaikan: mengubah Status Jual CARMED CR 10% (expire 23/11/2026) menjadi INACTIVE ditolak dengan "Tanggal kadaluarsa harus setelah hari ini".
+- Setelah perbaikan dicek lewat tinker (transaction di-rollback): tanggal lewat yang tidak diubah + status INACTIVE tersimpan; tanggal diganti ke tanggal lampau lain atau ke hari ini ditolak; tanggal diganti ke masa depan tersimpan. Belum dicek ulang di browser; test yang ada tetap lolos.
+- Data lokal saat perbaikan: 465 produk dengan tanggal kadaluarsa yang sudah lewat atau jatuh hari ini (202 di antaranya masih aktif) sebelumnya tidak bisa disimpan lewat form Edit.
 
 ---
 
