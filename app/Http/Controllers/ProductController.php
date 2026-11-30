@@ -11,6 +11,8 @@ use App\Models\Product;
 use App\Models\Product_stock_history;
 use App\Models\Supplier;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class ProductController extends Controller
@@ -205,6 +207,7 @@ class ProductController extends Controller
             'barcode_content' => 'nullable|string|max:64|unique:products,barcode_content,'.$product->id,
             'name' => 'nullable|string|max:64',
             'stock' => 'required|integer|min:0',
+            'original_stock' => 'nullable|integer|min:0',
             'unit' => 'required|string|in:'.implode(',', \App\Enums\ProductUnit::values()),
             'type' => 'required|string|in:'.implode(',', \App\Enums\ProductType::values()),
             'expire_date' => 'nullable|date|after:today',
@@ -272,21 +275,36 @@ class ProductController extends Controller
         $data['supplier_id'] = $data['supplier_id'] ?? $product->supplier_id;
         $data['product_group_id'] = $data['product_group_id'] ?? $product->product_group_id;
 
-        $beforeStock = $product->getOriginal('stock');
-        $afterStock = $data['stock'];
-        $stockChange = $afterStock - $beforeStock;
+        DB::transaction(function () use ($request, $product, $data) {
+            // Lock the row so a sale cannot change the stock between our read and write.
+            $locked = Product::whereKey($product->id)->lockForUpdate()->firstOrFail();
 
-        $product->update($data);
+            $currentStock = (int) $locked->stock;
+            $originalStock = (int) $request->input('original_stock', $currentStock);
+            $requestedStock = (int) $data['stock'];
 
-        Product_stock_history::create([
-            'user_id' => $request->user()->id,
-            'product_id' => $product->id,
-            'transaction_type' => StockTransactionType::STOCK_UPDATE->value,
-            'stock_before' => $beforeStock,
-            'stock_after' => $afterStock,
-            'stock_change' => $stockChange,
-            'description' => 'User '.$request->user()->name.' melakukan update data',
-        ]);
+            if ($requestedStock === $originalStock) {
+                // Stock field was not edited: keep the live stock so sales made while
+                // the form was open are not overwritten.
+                $data['stock'] = $currentStock;
+            } elseif ($currentStock !== $originalStock) {
+                throw ValidationException::withMessages([
+                    'stock' => 'Stok produk sudah berubah menjadi '.$currentStock.' sejak form dibuka (ada transaksi lain). Muat ulang halaman, periksa stok, lalu simpan lagi.',
+                ]);
+            }
+
+            $locked->update($data);
+
+            Product_stock_history::create([
+                'user_id' => $request->user()->id,
+                'product_id' => $locked->id,
+                'transaction_type' => StockTransactionType::STOCK_UPDATE->value,
+                'stock_before' => $currentStock,
+                'stock_after' => $data['stock'],
+                'stock_change' => $data['stock'] - $currentStock,
+                'description' => 'User '.$request->user()->name.' melakukan update data',
+            ]);
+        });
 
         \Cache::forget('product-'.$product->id);
 

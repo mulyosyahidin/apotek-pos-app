@@ -24,6 +24,7 @@ export default function ProductEdit({
         barcode_content: product.barcode_content,
         name: product.name,
         stock: product.stock,
+        original_stock: product.stock,
         unit: product.unit,
         type: product.type,
         expire_date: product.expire_date,
@@ -51,7 +52,15 @@ export default function ProductEdit({
         e.preventDefault();
 
         put(route('products.update', product.id), {
-            onSuccess: () => {
+            onSuccess: (page) => {
+                // Sync with the stock saved on the server for the next save.
+                const savedStock = page.props.product.stock;
+                setData((prevData) => ({
+                    ...prevData,
+                    stock: savedStock,
+                    original_stock: savedStock,
+                }));
+
                 if (supplierSelectRef.current) {
                     supplierSelectRef.current.reset();
                 }

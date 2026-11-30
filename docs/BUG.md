@@ -14,14 +14,14 @@ Keterangan status: ⏳ Belum diperbaiki · 🔧 Sedang dikerjakan · ✅ Sudah d
 |---|-----|---------|--------|
 | [1](#bug-1) | Menghapus supplier, grup produk, atau user ikut menghapus permanen riwayat penjualan | 🔴 Kritis | ✅ Sudah diperbaiki |
 | [2](#bug-2) | Siapa pun bisa mendaftar lalu langsung menjadi kasir | 🔴 Kritis | ✅ Sudah diperbaiki |
-| [3](#bug-3) | Proses penjualan tidak memakai DB transaction maupun lock | 🔴 Kritis | ⏳ Belum diperbaiki |
+| [3](#bug-3) | Proses penjualan tidak memakai DB transaction maupun lock | 🔴 Kritis | ✅ Sudah diperbaiki |
 | [4](#bug-4) | Transaksi yang gagal karena stok kurang tetap terlihat "Berhasil" di layar | 🔴 Kritis | ⏳ Belum diperbaiki |
 | [5](#bug-5) | Halaman detail laporan crash kalau ada produk yang sudah dihapus | 🟠 Tinggi | ⏳ Belum diperbaiki |
-| [6](#bug-6) | Menjual produk yang sudah dihapus menyebabkan error 500 | 🟠 Tinggi | ⏳ Belum diperbaiki |
+| [6](#bug-6) | Menjual produk yang sudah dihapus menyebabkan error 500 | 🟠 Tinggi | ✅ Sudah diperbaiki |
 | [7](#bug-7) | Total yang ditampilkan bisa berbeda dengan yang ditagih | 🟠 Tinggi | ⏳ Belum diperbaiki |
 | [8](#bug-8) | Produk kedaluwarsa dan nonaktif tetap bisa dijual | 🟠 Tinggi | ⏳ Belum diperbaiki |
 | [9](#bug-9) | Produk kedaluwarsa tidak bisa diedit | 🟠 Tinggi | ⏳ Belum diperbaiki |
-| [10](#bug-10) | Cache harga produk tidak selalu dihapus | 🟡 Sedang | ⏳ Belum diperbaiki |
+| [10](#bug-10) | Cache harga produk tidak selalu dihapus | 🟡 Sedang | ✅ Sudah diperbaiki |
 | [11](#bug-11) | Tanda `stock_change` tidak konsisten | 🟡 Sedang | ⏳ Belum diperbaiki |
 | [12](#bug-12) | Riwayat stok kosong menumpuk | 🟡 Sedang | ⏳ Belum diperbaiki |
 | [13](#bug-13) | Kasir bisa menghapus produk serta mengubah harga dan stok | 🟡 Sedang | ⏳ Belum diperbaiki |
@@ -91,9 +91,24 @@ Lokasi: `CashierController.php:50-112`
 - **Race condition.** Dua kasir yang menjual produk yang sama pada saat bersamaan bisa sama-sama lolos cek stok, sehingga stok terjual melebihi persediaan.
 - **Update stok yang hilang.** `ProductController@update` (baris 275-279) menimpa stok dengan nilai dari form. Penjualan yang terjadi di antara saat form dibuka dan saat disimpan jadi hilang dari hitungan stok.
 
-**Status:** ⏳ Belum diperbaiki
+**Status:** ✅ Sudah diperbaiki (30 November 2026)
 
-**Perbaikan yang dilakukan:** -
+**Perbaikan yang dilakukan:**
+
+- **Penjualan dalam satu DB transaction dengan lock** (`app/Http/Controllers/CashierController.php`). Seluruh proses (cek stok, buat transaksi, simpan item, kurangi stok, catat riwayat) dibungkus `DB::transaction`. Baris produk dikunci dengan `lockForUpdate` (urut berdasarkan ID supaya tidak deadlock), jadi dua kasir tidak bisa menjual stok yang sama bersamaan. Kalau ada yang gagal, tidak ada data yang tersimpan sama sekali.
+- **Baris produk yang sama digabung dulu** sebelum cek stok. Sebelumnya dua baris produk yang sama (misalnya 3 + 3 dengan stok 5) lolos cek satu per satu dan membuat stok minus.
+- **Harga diambil dari baris produk yang dikunci**, bukan dari cache 1 hari (`findProductById` dihapus).
+- **Update stok yang hilang di edit produk** (`ProductController@update`, `resources/js/Pages/Products/Edit.jsx`). Form sekarang juga mengirim `original_stock` (stok saat form dibuka). Update berjalan dalam transaction dengan lock:
+  - Kalau kolom stok tidak diubah, stok terkini dipertahankan, jadi penjualan selama form terbuka tidak tertimpa.
+  - Kalau kolom stok diubah tetapi stok di database sudah berubah sejak form dibuka, penyimpanan ditolak dengan pesan untuk memuat ulang halaman.
+  - Riwayat stok mencatat stok sebelum dari baris yang dikunci, bukan dari data saat form dibuka.
+- Diuji lewat tinker dalam transaction yang di-rollback: stok kurang (baris digabung), produk terhapus di tengah keranjang (tidak ada yang tersimpan), penjualan valid, serta tiga skenario edit stok.
+- Diverifikasi di browser (Google Chrome): penjualan melebihi stok ditolak tanpa data tersimpan; edit stok saat ada penjualan di tab lain ditolak dengan pesan; edit tanpa mengubah stok mempertahankan stok terkini.
+- **Test otomatis** (Pest):
+  - `tests/Feature/CashierSaleTest.php` (8 test): penjualan valid, harga medis, penggabungan baris produk yang sama, stok kurang membatalkan seluruh penjualan, rollback saat error di tengah penyimpanan, produk terhapus (bug #6), dan harga dari database bukan cache (bug #10).
+  - `tests/Feature/ProductStockUpdateTest.php` (4 test): stok tidak diubah tidak menimpa penjualan, stok diubah ditolak saat konflik, stok diubah tersimpan tanpa konflik, request tanpa `original_stock`.
+  - 7 dari 12 test gagal bila dijalankan terhadap kode sebelum perbaikan, jadi test ini benar-benar menangkap bug-nya.
+  - Test berjalan di SQLite `:memory:` (`phpunit.xml`). `tests/TestCase.php` menolak menjalankan test di database selain SQLite in-memory atau database berakhiran `_testing`, karena sebelumnya test akan memakai database dari `.env` dan `RefreshDatabase` akan mengosongkannya.
 
 <a id="bug-4"></a>
 
@@ -129,9 +144,12 @@ Lokasi: `CashierController.php:50-112`
 - Rule `exists:products,id` (`CashierController.php:21`) tidak memeriksa soft delete, jadi produk terhapus tetap lolos validasi.
 - Setelah itu `Product::find()` mengembalikan `null`, dan `$getProduct->stock` (baris 53) memicu error.
 
-**Status:** ⏳ Belum diperbaiki
+**Status:** ✅ Sudah diperbaiki (30 November 2026), ikut terselesaikan oleh perbaikan #3
 
-**Perbaikan yang dilakukan:** -
+**Perbaikan yang dilakukan:**
+
+- `CashierController@store` sekarang memuat produk lewat query yang otomatis mengabaikan produk yang di-soft delete. Kalau ada produk terhapus di keranjang, transaksi dibatalkan seluruhnya dan kasir mendapat pesan "Produk dengan ID ... tidak ditemukan atau sudah dihapus", bukan error 500.
+- Pesan ini masih dikirim sebagai `info` (redirect biasa), jadi masih terkena bug #4.
 
 <a id="bug-7"></a>
 
@@ -179,9 +197,12 @@ Lokasi: `CashierController.php:50-112`
 - `destroy` tidak menghapus cache tersebut, dan perubahan stok tidak berdampak ke cache.
 - Harga memang dihapus dari cache saat produk di-update, jadi saat ini relatif aman. Tetapi kode ini rapuh kalau ada jalur update lain, misalnya import atau tinker.
 
-**Status:** ⏳ Belum diperbaiki
+**Status:** ✅ Sudah diperbaiki (30 November 2026), ikut terselesaikan oleh perbaikan #3
 
-**Perbaikan yang dilakukan:** -
+**Perbaikan yang dilakukan:**
+
+- Cache produk tidak lagi dibaca saat penjualan; harga diambil dari baris produk yang dikunci di database. Method `findProductById` dihapus dari `CashierController`.
+- `Cache::forget('product-...')` di `ProductController@update` tidak lagi diperlukan, tetapi dibiarkan karena tidak berbahaya.
 
 <a id="bug-11"></a>
 
