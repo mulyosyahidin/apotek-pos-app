@@ -39,7 +39,9 @@ return [
             'connection' => env('DB_QUEUE_CONNECTION'),
             'table' => env('DB_QUEUE_TABLE', 'jobs'),
             'queue' => env('DB_QUEUE', 'default'),
-            'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 90),
+            // Must be longer than the worker --timeout (960s in docker-compose.yml), or a
+            // long job (database backup) is released and started again while still running.
+            'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 1020),
             'after_commit' => false,
         ],
 

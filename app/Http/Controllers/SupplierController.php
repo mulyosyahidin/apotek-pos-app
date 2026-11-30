@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\SupplierStatus;
 use App\Models\Province;
 use App\Models\Regency;
 use App\Models\Supplier;
@@ -16,6 +17,8 @@ class SupplierController extends Controller
     public function index()
     {
         $searchQuery = request('search');
+        $status = request('status');
+        $status = in_array($status, SupplierStatus::values(), true) ? $status : null;
 
         $suppliers = Supplier::with('province', 'regency')
             ->when($searchQuery, function ($query, $searchQuery) {
@@ -29,6 +32,8 @@ class SupplierController extends Controller
                         });
                 });
             })
+            ->when($status, fn ($query) => $query->where('status', $status))
+            ->orderBy('id')
             ->paginate();
 
         return Inertia::render('Suppliers/Index', [
@@ -41,6 +46,7 @@ class SupplierController extends Controller
             ],
             'success' => session('success'),
             'searchQuery' => $searchQuery,
+            'status' => $status,
         ]);
     }
 
@@ -100,7 +106,17 @@ class SupplierController extends Controller
      */
     public function show(Supplier $supplier)
     {
-        //
+        $supplier->load('province:id,name', 'regency:id,name');
+
+        $products = $supplier->products()
+            ->orderBy('name')
+            ->orderBy('id')
+            ->paginate(10, ['id', 'name', 'status', 'stock', 'unit', 'general_sell_price']);
+
+        return Inertia::render('Suppliers/Show', [
+            'supplier' => $supplier,
+            'products' => $products,
+        ]);
     }
 
     /**

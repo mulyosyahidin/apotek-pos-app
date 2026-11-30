@@ -3,9 +3,13 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Product_group extends Model
 {
+    use SoftDeletes;
+
     /**
      * The attributes that are mass assignable.
      *
@@ -23,4 +27,9 @@ class Product_group extends Model
      * @var bool
      */
     public $timestamps = false;
+
+    public function products(): HasMany
+    {
+        return $this->hasMany(Product::class, 'product_group_id');
+    }
 }

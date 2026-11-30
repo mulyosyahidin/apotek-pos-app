@@ -1,6 +1,5 @@
 <?php
 
-use DefStudio\Telegraph\DTO\Attachment;
 use DefStudio\Telegraph\Facades\Telegraph;
 use DefStudio\Telegraph\Telegraph as TelegraphClient;
 use Illuminate\Support\Carbon;
@@ -8,7 +7,7 @@ use Illuminate\Support\Facades\File;
 
 uses(Tests\TestCase::class);
 
-it('compresses the database dump as tar gz before sending it to Telegram', function () {
+it('compresses the database dump as tar gz, sends it to Telegram and removes the temporary files', function () {
     $now = Carbon::parse('2026-10-26 00:00:00');
     $this->travelTo($now);
 
@@ -19,7 +18,6 @@ it('compresses the database dump as tar gz before sending it to Telegram', funct
     $sqlPath = $backupDirectory.DIRECTORY_SEPARATOR.$sqlFilename;
     $archiveFilename = $filenamePrefix.'.tar.gz';
     $archivePath = $backupDirectory.DIRECTORY_SEPARATOR.$archiveFilename;
-    $dumpContents = "-- test database dump\nCREATE TABLE medicines (id BIGINT);\n";
 
     File::ensureDirectoryExists(dirname($fakeDumpPath));
     File::put($fakeDumpPath, <<<'PHP'
@@ -61,17 +59,14 @@ PHP);
             ->expectsOutput("Backup database berhasil dikirim ke Telegram: {$archiveFilename}")
             ->assertSuccessful();
 
-        expect($archivePath)->toBeFile()
+        // Both temporary files are removed once the archive has been sent (bug #16),
+        // so the archive contents can no longer be inspected here.
+        expect($archivePath)->not->toBeFile()
             ->and($sqlPath)->not->toBeFile();
 
-        $archive = new PharData($archivePath);
-
-        expect(isset($archive[$sqlFilename]))->toBeTrue()
-            ->and($archive[$sqlFilename]->getContent())->toBe($dumpContents);
-
-        $telegraph->assertSentFiles(TelegraphClient::ENDPOINT_SEND_DOCUMENT, [
-            'document' => new Attachment($archivePath, $archiveFilename),
-        ]);
+        // Without expected files: comparing attachments would read the archive,
+        // which has already been deleted. The archive name is checked in the output.
+        $telegraph->assertSentFiles(TelegraphClient::ENDPOINT_SEND_DOCUMENT);
     } finally {
         File::delete([$fakeDumpPath, $sqlPath, $archivePath]);
         $this->travelBack();

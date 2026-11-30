@@ -1,4 +1,5 @@
 import { Head } from '@inertiajs/react';
+import { ArrowDownTrayIcon } from '@heroicons/react/24/outline';
 import AdminLayout from '@/Layouts/AdminLayout';
 import BackButton from '@/Components/BackButton';
 import { Heading, Subheading } from '@/Components/Catalyst/heading';
@@ -16,124 +17,165 @@ import {
     transactionCustomerType,
     transactionPaymentType,
 } from '@/utils.js';
-import { useEffect } from 'react';
 
-export default function TransactionShow({ transaction }) {
-    useEffect(() => {
-        console.log(transaction);
-    }, []);
+const paymentBadges = {
+    'paid-off':
+        'bg-green-50 text-green-700 ring-green-600/20 dark:bg-green-500/10 dark:text-green-300 dark:ring-green-500/30',
+    debt: 'bg-amber-50 text-amber-800 ring-amber-600/20 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-500/30',
+};
+const neutralBadge =
+    'bg-zinc-100 text-zinc-600 ring-zinc-500/20 dark:bg-white/5 dark:text-zinc-400 dark:ring-white/10';
+
+function DetailValue({ label, children }) {
+    return (
+        <div className="min-w-0">
+            <dt className="text-sm text-zinc-500 dark:text-zinc-400">
+                {label}
+            </dt>
+            <dd className="mt-1 break-words text-sm font-medium text-zinc-950 dark:text-white">
+                {children}
+            </dd>
+        </div>
+    );
+}
+
+export default function TransactionShow({ transaction, backUrl }) {
+    const paymentType = transaction.payment_type;
+    const title = `Transaksi #${transaction.id}`;
+
     return (
         <>
-            <Head title="Laporan Penjualan" />
-
+            <Head title={title} />
             <AdminLayout>
-                <BackButton link={route('reports.index')} />
+                <div className="mx-auto max-w-5xl">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <BackButton
+                            link={backUrl}
+                            text="Kembali ke Transaksi"
+                        />
+                        <a
+                            href={route('reports.receipt', transaction.id)}
+                            className="inline-flex items-center gap-2 rounded-lg border border-zinc-950/10 px-3 py-2 text-sm font-medium text-zinc-950 hover:bg-zinc-950/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:border-white/15 dark:text-white dark:hover:bg-white/5"
+                        >
+                            <ArrowDownTrayIcon
+                                aria-hidden="true"
+                                className="size-4"
+                            />
+                            Unduh Nota PDF
+                        </a>
+                    </div>
 
-                <Heading className={'mt-8'}>Laporan Penjualan</Heading>
+                    <header className="mt-5">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <Heading>{title}</Heading>
+                            <span
+                                className={`rounded-md px-2 py-1 text-xs font-medium ring-1 ring-inset ${paymentBadges[paymentType] ?? neutralBadge}`}
+                            >
+                                {paymentType === 'debt'
+                                    ? 'Utang'
+                                    : transactionPaymentType(paymentType)}
+                            </span>
+                        </div>
+                        <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+                            {formatDateWithTime(transaction.date)}
+                        </p>
+                    </header>
 
-                <Table className="mb-10 mt-8 [--gutter:theme(spacing.6)] lg:[--gutter:theme(spacing.10)]">
-                    <TableBody>
-                        <TableRow key={1}>
-                            <TableCell>Nama Pelanggan</TableCell>
-                            <TableCell>
-                                <strong>{transaction.customer_name}</strong>
-                            </TableCell>
-                        </TableRow>
+                    <dl
+                        className="mt-6 grid gap-4 sm:grid-cols-2"
+                        aria-label="Ringkasan transaksi"
+                    >
+                        <div className="min-w-0 rounded-xl border border-zinc-950/10 p-4 dark:border-white/10 sm:p-5">
+                            <dt className="text-sm text-zinc-500 dark:text-zinc-400">
+                                Total Transaksi
+                            </dt>
+                            <dd className="mt-1 break-words text-2xl font-semibold tabular-nums text-zinc-950 dark:text-white">
+                                {formatRupiah(transaction.total_price)}
+                            </dd>
+                        </div>
+                        <div className="min-w-0 rounded-xl border border-zinc-950/10 p-4 dark:border-white/10 sm:p-5">
+                            <dt className="text-sm text-zinc-500 dark:text-zinc-400">
+                                Total Unit
+                            </dt>
+                            <dd className="mt-1 text-2xl font-semibold tabular-nums text-zinc-950 dark:text-white">
+                                {transaction.total_items}
+                            </dd>
+                        </div>
+                    </dl>
 
-                        <TableRow key={2}>
-                            <TableCell>No. HP Pelanggan</TableCell>
-                            <TableCell>
-                                <strong>
-                                    {transaction.customer_phone_number ?? '-'}
-                                </strong>
-                            </TableCell>
-                        </TableRow>
+                    <section className="mt-4 rounded-xl border border-zinc-950/10 p-4 dark:border-white/10 sm:p-5">
+                        <Subheading>Pelanggan dan Kasir</Subheading>
+                        <dl className="mt-4 grid gap-x-6 gap-y-4 sm:grid-cols-2">
+                            <DetailValue label="Nama Pelanggan">
+                                {transaction.customer_name || '—'}
+                            </DetailValue>
+                            <DetailValue label="No. HP Pelanggan">
+                                {transaction.customer_phone_number || '—'}
+                            </DetailValue>
+                            <DetailValue label="Jenis Pelanggan">
+                                {transactionCustomerType(
+                                    transaction.customer_type,
+                                )}
+                            </DetailValue>
+                            <DetailValue label="Kasir">
+                                {transaction.cashier?.name || '—'}
+                            </DetailValue>
+                        </dl>
+                    </section>
 
-                        <TableRow key={3}>
-                            <TableCell>Waktu Transaksi</TableCell>
-                            <TableCell>
-                                <strong>
-                                    {formatDateWithTime(transaction.date)}
-                                </strong>
-                            </TableCell>
-                        </TableRow>
-
-                        <TableRow key={4}>
-                            <TableCell>Kasir</TableCell>
-                            <TableCell>
-                                <strong>{transaction.cashier.name}</strong>
-                            </TableCell>
-                        </TableRow>
-
-                        <TableRow key={5}>
-                            <TableCell>Total Transaksi</TableCell>
-                            <TableCell>
-                                <strong>
-                                    {formatRupiah(transaction.total_price)}
-                                </strong>
-                            </TableCell>
-                        </TableRow>
-
-                        <TableRow key={6}>
-                            <TableCell>Total Items</TableCell>
-                            <TableCell>
-                                <strong>{transaction.total_items}</strong>
-                            </TableCell>
-                        </TableRow>
-
-                        <TableRow key={7}>
-                            <TableCell>Pembayaran</TableCell>
-                            <TableCell>
-                                <strong>
-                                    {transactionPaymentType(
-                                        transaction.payment_type,
-                                    )}
-                                </strong>
-                            </TableCell>
-                        </TableRow>
-
-                        <TableRow key={8}>
-                            <TableCell>Jenis Pelanggan</TableCell>
-                            <TableCell>
-                                <strong>
-                                    {transactionCustomerType(
-                                        transaction.customer_type,
-                                    )}
-                                </strong>
-                            </TableCell>
-                        </TableRow>
-                    </TableBody>
-                </Table>
-
-                <Subheading>Items</Subheading>
-                <Table className="[--gutter:theme(spacing.6)] lg:[--gutter:theme(spacing.10)]">
-                    <TableHead>
-                        <TableRow>
-                            <TableHeader>#</TableHeader>
-                            <TableHeader>Produk</TableHeader>
-                            <TableHeader>Harga</TableHeader>
-                            <TableHeader>Jumlah</TableHeader>
-                            <TableHeader>Sub Total</TableHeader>
-                        </TableRow>
-                    </TableHead>
-                    <TableBody>
-                        {transaction.items.map((item, index) => (
-                            <TableRow key={index}>
-                                <TableCell>{index + 1}</TableCell>
-                                <TableCell>{item.product.name}</TableCell>
-                                <TableCell>
-                                    {formatRupiah(item.price)}
-                                </TableCell>
-                                <TableCell>
-                                    {item.quantity} {item.unit}
-                                </TableCell>
-                                <TableCell>
-                                    {formatRupiah(item.price * item.quantity)}
-                                </TableCell>
-                            </TableRow>
-                        ))}
-                    </TableBody>
-                </Table>
+                    <section className="mt-6 min-w-0 rounded-xl border border-zinc-950/10 p-4 dark:border-white/10 sm:p-5">
+                        <Subheading>Produk Terjual</Subheading>
+                        {transaction.items.length > 0 ? (
+                            <Table className="mt-3 [--gutter:0px]" dense>
+                                <TableHead>
+                                    <TableRow>
+                                        <TableHeader>Produk</TableHeader>
+                                        <TableHeader className="text-right">
+                                            Harga Satuan
+                                        </TableHeader>
+                                        <TableHeader className="text-right">
+                                            Jumlah
+                                        </TableHeader>
+                                        <TableHeader className="text-right">
+                                            Subtotal
+                                        </TableHeader>
+                                    </TableRow>
+                                </TableHead>
+                                <TableBody>
+                                    {transaction.items.map((item) => (
+                                        <TableRow key={item.id}>
+                                            <TableCell className="whitespace-normal">
+                                                {item.product?.name || '—'}
+                                                {item.product?.deleted_at && (
+                                                    <span
+                                                        className={`ml-2 inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium ring-1 ring-inset ${neutralBadge}`}
+                                                    >
+                                                        Produk dihapus
+                                                    </span>
+                                                )}
+                                            </TableCell>
+                                            <TableCell className="text-right tabular-nums">
+                                                {formatRupiah(item.price)}
+                                            </TableCell>
+                                            <TableCell className="text-right tabular-nums">
+                                                {item.quantity} {item.unit}
+                                            </TableCell>
+                                            <TableCell className="text-right font-medium tabular-nums">
+                                                {formatRupiah(
+                                                    item.price * item.quantity,
+                                                )}
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        ) : (
+                            <p className="mt-3 text-sm text-zinc-500 dark:text-zinc-400">
+                                Tidak ada rincian produk pada transaksi ini.
+                            </p>
+                        )}
+                    </section>
+                </div>
             </AdminLayout>
         </>
     );

@@ -3,7 +3,7 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import { Heading, Subheading } from '@/Components/Catalyst/heading';
 import { Divider } from '@/Components/Catalyst/divider';
 import { useRef, useState } from 'react';
-import { formatRupiah } from '@/utils.js';
+import { formatDate, formatRupiah, isExpired } from '@/utils.js';
 import {
     BanknotesIcon,
     PhoneIcon,
@@ -17,7 +17,7 @@ import { Button } from '@/Components/Catalyst/button';
 import InputError from '@/Components/InputError';
 import SweetAlert2 from 'react-sweetalert2';
 
-export default function DashboardIndex({ success, info }) {
+export default function DashboardIndex({ success }) {
     const { data, setData, post, processing, errors, reset } = useForm({
         name: '',
         phone_number: '',
@@ -26,54 +26,118 @@ export default function DashboardIndex({ success, info }) {
         items: [],
     });
 
-    const [customerType, setCustomerType] = useState('general');
-
     const [swalProps, setSwalProps] = useState({});
+
+    // react-sweetalert2 only opens when `show` changes, so reset it on close;
+    // otherwise a second popup on the same page would never appear.
+    const showAlert = (props) => {
+        setSwalProps({
+            ...props,
+            show: true,
+            onResolve: () => setSwalProps({ show: false }),
+        });
+    };
 
     const productSelectRef = useRef(null);
 
-    const [total, setTotal] = useState(0);
     const [items, setItems] = useState([]);
     const [tempProduct, setTempProduct] = useState(null);
     const [tempQuantity, setTempQuantity] = useState(1);
     const [tempMaxStock, setTempMaxStock] = useState(0);
+    const [checkingStock, setCheckingStock] = useState(false);
 
     const [pay, setPay] = useState(0);
-    const [cashback, setCashback] = useState(0);
+
+    // Derived from the form on every render, so the total, item prices and
+    // change always match the customer type that is sent to the server.
+    const customerType = data.customer_type;
+    const total = items.reduce(
+        (sum, item) =>
+            sum +
+            (customerType === 'general'
+                ? item.general_subtotal
+                : item.medical_subtotal),
+        0,
+    );
+    // Negative when the payment is short, so the cashier sees how much is missing.
+    const cashback = Number(pay || 0) - total;
+    // The sale is always recorded as paid off, so the payment must cover the total.
+    const isPayShort = items.length > 0 && cashback < 0;
+    const expiredItems = items.filter((item) => isExpired(item.expire_date));
 
     const handleChange = (e) => {
-        const { name, value, type } = e.target;
-
-        if (name === 'customer_type') {
-            setCustomerType(value);
-
-            // update total
-            setTotal(
-                items.reduce(
-                    (sum, item) =>
-                        sum +
-                        (value === 'general'
-                            ? item.general_subtotal
-                            : item.medical_subtotal),
-                    0,
-                ),
-            );
-        }
+        const { name, value } = e.target;
 
         setData((prevData) => ({
             ...prevData,
-            [name]: type === 'select-one' ? value : value,
+            [name]: value,
         }));
     };
 
-    const handleAddItem = () => {
-        if (!tempProduct || tempQuantity <= 0) return;
+    // Ask the server for the live stock, for the total quantity of this product
+    // in the cart (already in the cart + the new quantity).
+    const checkAvailability = async (product, quantity) => {
+        const response = await fetch(
+            route('api.products.availability', {
+                product: product.id,
+                quantity,
+            }),
+            { headers: { Accept: 'application/json' } },
+        );
 
-        if (tempQuantity > tempMaxStock) {
-            setSwalProps({
-                show: true,
-                title: 'Stok tidak mencukupi',
-                text: `Stok ${tempProduct.name} saat ini hanya ${tempMaxStock}`,
+        if (response.status === 404) {
+            return {
+                available: false,
+                reason: 'deleted',
+                message: `Produk ${product.name} sudah dihapus dan tidak bisa dijual.`,
+            };
+        }
+
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
+
+        return response.json();
+    };
+
+    const handleAddItem = async () => {
+        if (!tempProduct || Number(tempQuantity) <= 0 || checkingStock) return;
+
+        const inCart =
+            items.find((item) => item.id === tempProduct.id)?.quantity ?? 0;
+
+        let availability;
+        setCheckingStock(true);
+
+        try {
+            availability = await checkAvailability(
+                tempProduct,
+                inCart + Number(tempQuantity),
+            );
+        } catch (error) {
+            console.error('Error checking stock:', error);
+            showAlert({
+                title: 'Gagal memeriksa stok',
+                text: 'Stok tidak dapat diperiksa ke server. Periksa koneksi lalu coba lagi.',
+                icon: 'error',
+            });
+
+            return;
+        } finally {
+            setCheckingStock(false);
+        }
+
+        if (!availability.available) {
+            const isStockShort = availability.reason === 'insufficient_stock';
+
+            showAlert({
+                title: isStockShort
+                    ? 'Stok tidak mencukupi'
+                    : 'Produk tidak bisa dijual',
+                text:
+                    isStockShort && inCart > 0
+                        ? `${availability.message} Di keranjang sudah ${inCart}.`
+                        : availability.message,
                 icon: 'error',
             });
 
@@ -106,6 +170,7 @@ export default function DashboardIndex({ success, info }) {
                 id: tempProduct.id,
                 unit: tempProduct.unit,
                 product: tempProduct.name,
+                expire_date: tempProduct.expire_date,
                 quantity: Number(tempQuantity),
                 general_price: Number(tempProduct.general_sell_price),
                 medical_price: Number(tempProduct.medical_sell_price),
@@ -123,17 +188,6 @@ export default function DashboardIndex({ success, info }) {
         setItems(updatedItems);
         setData((prevData) => ({ ...prevData, items: updatedItems }));
 
-        setTotal(
-            updatedItems.reduce(
-                (sum, item) =>
-                    sum +
-                    (customerType === 'general'
-                        ? item.general_subtotal
-                        : item.medical_subtotal),
-                0,
-            ),
-        );
-
         if (productSelectRef.current) {
             productSelectRef.current.reset();
         }
@@ -142,32 +196,17 @@ export default function DashboardIndex({ success, info }) {
     };
 
     const handleRemoveItem = (index) => {
-        const removedItem = items[index];
         const updatedItems = items.filter((_, i) => i !== index);
 
         setItems(updatedItems);
         setData((prevData) => ({ ...prevData, items: updatedItems }));
-        setTotal(
-            (prevTotal) =>
-                prevTotal -
-                (customerType === 'general'
-                    ? removedItem.general_subtotal
-                    : removedItem.medical_subtotal),
-        );
     };
 
+    // The field shows "Rp 50.000"; keep only the digits as the numeric value.
     const handlePayChange = (e) => {
-        let value = e.target.value;
+        const digits = e.target.value.replace(/\D/g, '');
 
-        if (value.startsWith('0') && value.length > 1) {
-            value = value.replace(/^0+/, '');
-        }
-
-        value = value === '' ? '' : Number(value);
-
-        setPay(value);
-
-        setCashback(value >= total ? value - total : 0);
+        setPay(digits === '' ? '' : Number(digits));
     };
 
     const submit = (e) => {
@@ -178,21 +217,28 @@ export default function DashboardIndex({ success, info }) {
                 reset();
 
                 setItems([]);
-                setTotal(0);
                 setTempProduct(null);
                 setTempQuantity(1);
-                setCashback(0);
                 setPay(0);
 
                 if (productSelectRef.current) {
                     productSelectRef.current.reset();
                 }
 
-                setSwalProps({
-                    show: true,
+                showAlert({
                     title: 'Berhasil!',
                     text: 'Berhasil menambah transaksi',
                     icon: 'success',
+                });
+            },
+            onError: (errors) => {
+                // Keep the cart and form so the cashier can adjust and retry.
+                showAlert({
+                    title: 'Transaksi gagal',
+                    text:
+                        Object.values(errors)[0] ??
+                        'Transaksi tidak dapat disimpan.',
+                    icon: 'error',
                 });
             },
         });
@@ -204,15 +250,6 @@ export default function DashboardIndex({ success, info }) {
 
             <AdminLayout>
                 <Heading>KASIR</Heading>
-
-                {info && (
-                    <div
-                        className="mb-5 mt-5 border-l-4 border-yellow-400 bg-yellow-50 p-4 text-yellow-700 dark:bg-yellow-950/40 dark:text-yellow-200"
-                        role="alert"
-                    >
-                        <p>{info}</p>
-                    </div>
-                )}
 
                 <Divider className="my-10" soft />
 
@@ -410,6 +447,7 @@ export default function DashboardIndex({ success, info }) {
                                     aria-label="Tambah produk"
                                     className="flex h-10 w-11 shrink-0 cursor-pointer items-center justify-center px-0 xl:w-full xl:px-3"
                                     onClick={handleAddItem}
+                                    disabled={checkingStock}
                                 >
                                     <PlusIcon
                                         aria-hidden="true"
@@ -422,6 +460,24 @@ export default function DashboardIndex({ success, info }) {
                             </div>
                         </div>
                     </section>
+
+                    {expiredItems.length > 0 && (
+                        <div
+                            className="mt-8 border-l-4 border-yellow-400 bg-yellow-50 p-4 text-sm text-yellow-800 dark:bg-yellow-950/40 dark:text-yellow-200"
+                            role="alert"
+                        >
+                            <p className="font-semibold">
+                                Ada {expiredItems.length} item yang sudah
+                                melewati tanggal kadaluarsa di sistem.
+                            </p>
+                            <p className="mt-1">
+                                Periksa tanggal kadaluarsa pada kemasan sebelum
+                                menjual. Jika produk masih layak dan tanggal di
+                                sistem belum diperbarui, minta admin memperbarui
+                                tanggal kadaluarsanya.
+                            </p>
+                        </div>
+                    )}
 
                     <div className="mb-8 mt-8 flow-root">
                         <div className="-mx-4 -my-2 overflow-x-auto sm:-mx-6 lg:-mx-8">
@@ -480,6 +536,16 @@ export default function DashboardIndex({ success, info }) {
                                                     <tr key={index}>
                                                         <td className="whitespace-nowrap py-4 pl-4 pr-3 text-sm font-medium text-gray-900 dark:text-white sm:pl-6">
                                                             {item.product}
+                                                            {isExpired(
+                                                                item.expire_date,
+                                                            ) && (
+                                                                <span className="ml-2 inline-flex items-center rounded-md bg-red-50 px-1.5 py-0.5 text-xs font-medium text-red-700 ring-1 ring-inset ring-red-600/20 dark:bg-red-500/10 dark:text-red-300 dark:ring-red-500/30">
+                                                                    Kadaluarsa{' '}
+                                                                    {formatDate(
+                                                                        item.expire_date,
+                                                                    )}
+                                                                </span>
+                                                            )}
                                                         </td>
                                                         <td className="whitespace-nowrap px-3 py-4 text-center text-sm text-gray-500 dark:text-zinc-400">
                                                             {item.quantity}{' '}
@@ -527,23 +593,38 @@ export default function DashboardIndex({ success, info }) {
                         </div>
                     </div>
 
-                    <section className="grid gap-x-8 gap-y-10 sm:grid-cols-2">
-                        <div className="relative">
-                            <label
-                                htmlFor="pay"
-                                className="absolute -top-2 left-2 inline-block bg-white px-1 text-xs font-medium text-gray-900 dark:bg-zinc-900 dark:text-white"
-                            >
-                                Bayar
-                            </label>
-                            <input
-                                id="pay"
-                                name="pay"
-                                type="number"
-                                value={pay}
-                                onChange={handlePayChange}
+                    <section className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
+                        <div className="flex items-stretch gap-2">
+                            <div className="relative flex-1">
+                                <label
+                                    htmlFor="pay"
+                                    className="absolute -top-2 left-2 inline-block bg-white px-1 text-xs font-medium text-gray-900 dark:bg-zinc-900 dark:text-white"
+                                >
+                                    Bayar
+                                </label>
+                                <input
+                                    id="pay"
+                                    name="pay"
+                                    type="text"
+                                    inputMode="numeric"
+                                    value={
+                                        pay === ''
+                                            ? ''
+                                            : `Rp ${pay.toLocaleString('id-ID')}`
+                                    }
+                                    onChange={handlePayChange}
+                                    disabled={total === 0}
+                                    className="block w-full rounded-md border-0 bg-white px-3 py-2.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 dark:bg-white/5 dark:text-white dark:ring-white/10 dark:placeholder:text-zinc-500 sm:text-sm sm:leading-6"
+                                />
+                            </div>
+                            <Button
+                                outline
+                                className="shrink-0 cursor-pointer"
                                 disabled={total === 0}
-                                className="block h-[150%] w-full rounded-md border-0 bg-white py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 dark:bg-white/5 dark:text-white dark:ring-white/10 dark:placeholder:text-zinc-500 sm:text-sm sm:leading-6"
-                            />
+                                onClick={() => setPay(total)}
+                            >
+                                Uang pas
+                            </Button>
                         </div>
 
                         <div className="relative">
@@ -558,15 +639,27 @@ export default function DashboardIndex({ success, info }) {
                                 type="text"
                                 value={formatRupiah(cashback)}
                                 disabled={true}
-                                className="block h-[150%] w-full rounded-md border-0 bg-white py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 dark:bg-white/[2.5%] dark:text-white dark:ring-white/10 dark:placeholder:text-zinc-500 sm:text-sm sm:leading-6"
+                                className={`block w-full rounded-md border-0 bg-white px-3 py-2.5 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 dark:bg-white/[2.5%] dark:ring-white/10 dark:placeholder:text-zinc-500 sm:text-sm sm:leading-6 ${
+                                    cashback < 0
+                                        ? 'text-red-600 dark:text-red-400'
+                                        : 'text-gray-900 dark:text-white'
+                                }`}
                             />
                         </div>
                     </section>
 
                     <div className="mt-5">
+                        {isPayShort && (
+                            <p className="mb-3 text-sm text-red-600 dark:text-red-400">
+                                Uang bayar kurang {formatRupiah(-cashback)}. Isi
+                                kolom Bayar atau tekan "Uang pas" untuk
+                                menyimpan.
+                            </p>
+                        )}
                         {processing ||
                         items.length === 0 ||
-                        data.name === '' ? (
+                        data.name === '' ||
+                        isPayShort ? (
                             <Button
                                 type="submit"
                                 className={'mt-5 w-full cursor-not-allowed'}

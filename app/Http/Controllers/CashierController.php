@@ -2,11 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ProductStatus;
 use App\Enums\StockTransactionType;
 use App\Models\Product;
 use App\Models\Product_stock_history;
 use App\Models\Transaction;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class CashierController extends Controller
 {
@@ -47,83 +50,98 @@ class CashierController extends Controller
             'items.*.quantity.min' => 'Jumlah item minimal 1',
         ]);
 
-        foreach ($request->items as $item) {
-            $getProduct = Product::find($item['id']);
+        // Merge repeated lines of the same product so the stock check sees the total quantity.
+        $quantities = collect($request->items)
+            ->groupBy('id')
+            ->map(fn ($rows) => (int) $rows->sum('quantity'));
 
-            $currentStock = $getProduct->stock;
-            if ($currentStock < $item['quantity']) {
-                return redirect()->back()->with('info', 'Stok produk '.$getProduct->name.' tidak mencukupi. Stok saat ini: '.$currentStock);
+        $user = $request->user();
+        $customerType = $request->customer_type;
+
+        // One DB transaction with row locks: either the whole sale is saved or nothing is,
+        // and two cashiers cannot sell the same stock at the same time.
+        $failure = DB::transaction(function () use ($request, $quantities, $user, $customerType) {
+            $products = Product::whereIn('id', $quantities->keys())
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            foreach ($quantities as $productId => $quantity) {
+                $product = $products->get($productId);
+
+                if (! $product) {
+                    return 'Produk dengan ID '.$productId.' tidak ditemukan atau sudah dihapus.';
+                }
+
+                // Expired products may still be sold (the stored date can be out of date);
+                // the cashier page warns about them instead.
+                if ($product->status !== ProductStatus::ACTIVE->value) {
+                    return 'Produk '.$product->name.' sedang nonaktif dan tidak bisa dijual.';
+                }
+
+                if ($product->stock < $quantity) {
+                    return 'Stok produk '.$product->name.' tidak mencukupi. Stok saat ini: '.$product->stock;
+                }
             }
-        }
 
-        $totalPrice = 0;
-        $totalItems = 0;
+            $priceOf = fn (Product $product) => $customerType === 'general'
+                ? $product->general_sell_price
+                : $product->medical_sell_price;
 
-        foreach ($request->items as $item) {
-            $productId = $item['id'];
-            $product = $this->findProductById($productId);
+            $totalPrice = 0;
+            foreach ($quantities as $productId => $quantity) {
+                $totalPrice += $quantity * $priceOf($products[$productId]);
+            }
 
-            $totalPrice += $item['quantity'] * ($request->customer_type === 'general' ? $product->general_sell_price : $product->medical_sell_price);
-            $totalItems += $item['quantity'];
-        }
-
-        $transaction = Transaction::create([
-            'user_id' => $request->user()->id,
-            'date' => now(),
-            'customer_name' => $request->name,
-            'customer_phone_number' => $request->phone_number,
-            'total_price' => $totalPrice,
-            'total_items' => $totalItems,
-            'payment_type' => $request->payment_type,
-            'customer_type' => $request->customer_type,
-        ]);
-
-        foreach ($request->items as $item) {
-            $productId = $item['id'];
-            $product = $this->findProductById($productId);
-
-            $transaction->items()->create([
-                'product_id' => $product->id,
-                'price' => $request->customer_type === 'general' ? $product->general_sell_price : $product->medical_sell_price,
-                'quantity' => $item['quantity'],
-                'unit' => $product->unit,
+            $transaction = Transaction::create([
+                'user_id' => $user->id,
+                'date' => now(),
+                'customer_name' => $request->name,
+                'customer_phone_number' => $request->phone_number,
+                'total_price' => $totalPrice,
+                'total_items' => $quantities->sum(),
+                'payment_type' => $request->payment_type,
+                'customer_type' => $customerType,
             ]);
 
-            $getProduct = Product::find($productId);
+            foreach ($quantities as $productId => $quantity) {
+                $product = $products[$productId];
 
-            $beforeStock = $getProduct->stock;
-            $afterStock = $getProduct->stock - $item['quantity'];
-            $stockChange = $beforeStock - $afterStock;
+                $transaction->items()->create([
+                    'product_id' => $product->id,
+                    'price' => $priceOf($product),
+                    'quantity' => $quantity,
+                    'unit' => $product->unit,
+                ]);
 
-            Product::where('id', $productId)->update([
-                'stock' => $afterStock,
-            ]);
+                $beforeStock = $product->stock;
+                $afterStock = $beforeStock - $quantity;
 
-            Product_stock_history::create([
-                'user_id' => $request->user()->id,
-                'product_id' => $productId,
-                'transaction_type' => StockTransactionType::SALE->value,
-                'action_id' => $transaction->id,
-                'stock_before' => $beforeStock,
-                'stock_after' => $afterStock,
-                'stock_change' => $stockChange,
-                'description' => 'User '.$request->user()->name.' melakukan penjualan',
-            ]);
+                $product->update(['stock' => $afterStock]);
+
+                Product_stock_history::create([
+                    'user_id' => $user->id,
+                    'product_id' => $product->id,
+                    'transaction_type' => StockTransactionType::SALE->value,
+                    'action_id' => $transaction->id,
+                    'stock_before' => $beforeStock,
+                    'stock_after' => $afterStock,
+                    // Same rule everywhere: after - before, so a sale is negative.
+                    'stock_change' => $afterStock - $beforeStock,
+                    'description' => 'User '.$user->name.' melakukan penjualan',
+                ]);
+            }
+
+            return null;
+        });
+
+        if ($failure) {
+            // A validation error (not a flash message) so the page's onError runs
+            // instead of onSuccess, and the cart is kept for the cashier to fix.
+            throw ValidationException::withMessages(['items' => $failure]);
         }
 
         return redirect()->back()->with('success', 'Berhasil menambah transaksi');
-    }
-
-    private function findProductById($productId)
-    {
-        if (\Cache::has('product-'.$productId)) {
-            return \Cache::get('product-'.$productId);
-        }
-
-        $product = Product::findOrFail($productId);
-
-        \Cache::put('product-'.$productId, $product, now()->addDay());
-
-        return $product;
     }
 }

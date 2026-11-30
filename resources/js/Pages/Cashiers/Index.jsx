@@ -25,6 +25,7 @@ import {
     TableRow,
 } from '@/Components/Catalyst/table';
 import AdminLayout from '@/Layouts/AdminLayout';
+import CashierStatusBadge from './Partials/CashierStatusBadge';
 
 export default function CashiersIndex({ items, meta, success, searchQuery }) {
     const [search, setSearch] = useState(searchQuery ?? '');
@@ -100,6 +101,7 @@ export default function CashiersIndex({ items, meta, success, searchQuery }) {
                                     <TableHeader>#</TableHeader>
                                     <TableHeader>Nama</TableHeader>
                                     <TableHeader>Email</TableHeader>
+                                    <TableHeader>Status</TableHeader>
                                     <TableHeader></TableHeader>
                                 </TableRow>
                             </TableHead>
@@ -118,6 +120,11 @@ export default function CashiersIndex({ items, meta, success, searchQuery }) {
                                             </TableCell>
                                             <TableCell className="text-zinc-500 dark:text-zinc-400">
                                                 {item.email}
+                                            </TableCell>
+                                            <TableCell>
+                                                <CashierStatusBadge
+                                                    isActive={item.is_active}
+                                                />
                                             </TableCell>
                                             <TableCell className="flex justify-end gap-1">
                                                 <Button

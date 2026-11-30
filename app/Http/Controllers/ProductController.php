@@ -11,6 +11,9 @@ use App\Models\Product;
 use App\Models\Product_stock_history;
 use App\Models\Supplier;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class ProductController extends Controller
@@ -21,12 +24,37 @@ class ProductController extends Controller
     public function index()
     {
         $searchQuery = request('search');
-        $perPage = request('per_page', 10);
+        $perPage = $this->perPage();
+        $status = request('status');
+        $stock = request('stock');
+        $expiry = request('expiry');
+        $supplier = request('supplier');
+        $suppliers = Supplier::orderBy('name')->orderBy('id')->get(['id', 'name']);
+        $status = in_array($status, ProductStatus::values(), true) ? $status : null;
+        $stock = in_array($stock, ['available', 'empty'], true) ? $stock : null;
+        $expiry = in_array($expiry, ['expired', 'today', 'soon', 'none'], true) ? $expiry : null;
+        $supplierId = filter_var($supplier, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $supplier = $supplier === 'none' ? 'none' : ($supplierId && $suppliers->contains('id', $supplierId) ? (string) $supplierId : null);
+        $today = today();
 
         $products = Product::when($searchQuery, function ($query, $searchQuery) {
             return $query->where('name', 'LIKE', '%'.$searchQuery.'%');
         })
+            ->when($status, fn ($query) => $query->where('status', $status))
+            ->when($stock, fn ($query) => $query->where('stock', $stock === 'available' ? '>' : '<=', 0))
+            ->when($expiry, fn ($query) => match ($expiry) {
+                'expired' => $query->where('expire_date', '<', $today->toDateString()),
+                'today' => $query->whereDate('expire_date', $today),
+                'soon' => $query
+                    ->where('expire_date', '>=', $today->copy()->addDay()->toDateString())
+                    ->where('expire_date', '<', $today->copy()->addDays(31)->toDateString()),
+                'none' => $query->whereNull('expire_date'),
+            })
+            ->when($supplier, fn ($query) => $supplier === 'none'
+                ? $query->whereDoesntHave('supplier')
+                : $query->where('supplier_id', $supplier))
             ->with('productGroup', 'supplier')
+            ->orderBy('id')
             ->paginate($perPage);
 
         return Inertia::render('Products/Index', [
@@ -39,6 +67,9 @@ class ProductController extends Controller
             ],
             'success' => session('success'),
             'searchQuery' => $searchQuery,
+            'filters' => ['status' => $status, 'stock' => $stock, 'expiry' => $expiry, 'supplier' => $supplier],
+            'statuses' => ProductStatus::labels(),
+            'suppliers' => $suppliers,
         ]);
     }
 
@@ -49,7 +80,7 @@ class ProductController extends Controller
     {
         $suppliers = Supplier::all();
         $productTypes = ProductType::array();
-        $productStatuses = ProductStatus::array();
+        $productStatuses = ProductStatus::labels();
         $productUnits = ProductUnit::array();
 
         return Inertia::render('Products/Create', [
@@ -79,8 +110,8 @@ class ProductController extends Controller
             'purchase_price' => 'required|numeric|min:0',
             'general_sell_price' => 'required|numeric|min:0',
             'medical_sell_price' => 'required|numeric|min:0',
-            'supplier_id' => 'required|exists:suppliers,id',
-            'product_group_id' => 'required|exists:product_groups,id',
+            'supplier_id' => 'required|exists:suppliers,id,deleted_at,NULL',
+            'product_group_id' => 'required|exists:product_groups,id,deleted_at,NULL',
         ], [
             'batch_number.required' => 'Batch number tidak boleh kosong',
             'batch_number.string' => 'Batch number harus berupa teks',
@@ -150,11 +181,18 @@ class ProductController extends Controller
         $product->load('supplier', 'productGroup');
         $isAdmin = request()->user()->role === UserRole::ADMIN;
 
+        // Optional filter on the history type; unknown values are ignored.
+        $stockType = request('stock_type');
+        if (! in_array($stockType, StockTransactionType::values(), true)) {
+            $stockType = null;
+        }
+
         $stockHistories = $isAdmin
             ? $product->stockHistories()
                 ->with('user')
+                ->when($stockType, fn ($query) => $query->where('transaction_type', $stockType))
                 ->latest()
-                ->paginate(15, ['*'], 'stock_page')
+                ->paginate(10, ['*'], 'stock_page')
             : null;
 
         return Inertia::render('Products/Show', [
@@ -168,6 +206,12 @@ class ProductController extends Controller
                     'total_items' => $stockHistories->total(),
                 ],
             ] : null,
+            'stockType' => $stockType,
+            'stockTypes' => [
+                StockTransactionType::SALE->value => 'Penjualan',
+                StockTransactionType::STOCK_UPDATE->value => 'Update stok',
+                StockTransactionType::PRODUCT_CREATION->value => 'Produk baru',
+            ],
             'success' => session('success'),
         ]);
     }
@@ -181,7 +225,7 @@ class ProductController extends Controller
 
         $suppliers = Supplier::all();
         $productTypes = ProductType::array();
-        $productStatuses = ProductStatus::array();
+        $productStatuses = ProductStatus::labels();
         $productUnits = ProductUnit::array();
 
         return Inertia::render('Products/Edit', [
@@ -205,9 +249,16 @@ class ProductController extends Controller
             'barcode_content' => 'nullable|string|max:64|unique:products,barcode_content,'.$product->id,
             'name' => 'nullable|string|max:64',
             'stock' => 'required|integer|min:0',
+            'original_stock' => 'nullable|integer|min:0',
             'unit' => 'required|string|in:'.implode(',', \App\Enums\ProductUnit::values()),
             'type' => 'required|string|in:'.implode(',', \App\Enums\ProductType::values()),
-            'expire_date' => 'nullable|date|after:today',
+            // An unchanged expiry date is accepted even if it has passed, so expired
+            // products can still be edited (e.g. deactivated); a new date must be in the future.
+            'expire_date' => [
+                'nullable',
+                'date',
+                Rule::when($request->input('expire_date') !== $product->expire_date, 'after:today'),
+            ],
             'status' => 'required|string|in:'.implode(',', \App\Enums\ProductStatus::values()),
             'purchase_price' => 'required|numeric|min:0',
             'general_sell_price' => 'required|numeric|min:0',
@@ -272,21 +323,41 @@ class ProductController extends Controller
         $data['supplier_id'] = $data['supplier_id'] ?? $product->supplier_id;
         $data['product_group_id'] = $data['product_group_id'] ?? $product->product_group_id;
 
-        $beforeStock = $product->getOriginal('stock');
-        $afterStock = $data['stock'];
-        $stockChange = $afterStock - $beforeStock;
+        DB::transaction(function () use ($request, $product, $data) {
+            // Lock the row so a sale cannot change the stock between our read and write.
+            $locked = Product::whereKey($product->id)->lockForUpdate()->firstOrFail();
 
-        $product->update($data);
+            $currentStock = (int) $locked->stock;
+            $originalStock = (int) $request->input('original_stock', $currentStock);
+            $requestedStock = (int) $data['stock'];
 
-        Product_stock_history::create([
-            'user_id' => $request->user()->id,
-            'product_id' => $product->id,
-            'transaction_type' => StockTransactionType::STOCK_UPDATE->value,
-            'stock_before' => $beforeStock,
-            'stock_after' => $afterStock,
-            'stock_change' => $stockChange,
-            'description' => 'User '.$request->user()->name.' melakukan update data',
-        ]);
+            if ($requestedStock === $originalStock) {
+                // Stock field was not edited: keep the live stock so sales made while
+                // the form was open are not overwritten.
+                $data['stock'] = $currentStock;
+            } elseif ($currentStock !== $originalStock) {
+                throw ValidationException::withMessages([
+                    'stock' => 'Stok produk sudah berubah menjadi '.$currentStock.' sejak form dibuka (ada transaksi lain). Muat ulang halaman, periksa stok, lalu simpan lagi.',
+                ]);
+            }
+
+            $locked->update($data);
+
+            // Only record a stock history when the stock actually changed.
+            if ((int) $data['stock'] === $currentStock) {
+                return;
+            }
+
+            Product_stock_history::create([
+                'user_id' => $request->user()->id,
+                'product_id' => $locked->id,
+                'transaction_type' => StockTransactionType::STOCK_UPDATE->value,
+                'stock_before' => $currentStock,
+                'stock_after' => $data['stock'],
+                'stock_change' => $data['stock'] - $currentStock,
+                'description' => 'User '.$request->user()->name.' melakukan update data',
+            ]);
+        });
 
         \Cache::forget('product-'.$product->id);
 

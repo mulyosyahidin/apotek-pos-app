@@ -17,6 +17,7 @@ import {
     ChartPieIcon,
     CircleStackIcon,
     HomeIcon,
+    PaperAirplaneIcon,
     TagIcon,
     RocketLaunchIcon,
     CubeIcon,
@@ -152,6 +153,15 @@ export default function AdminLayout({ children }) {
                                 >
                                     <CircleStackIcon />
                                     <SidebarLabel>Backup Data</SidebarLabel>
+                                </SidebarItem>
+                                <SidebarItem
+                                    href={route('telegram-backups.index')}
+                                    current={pathname.startsWith(
+                                        '/telegram-backups',
+                                    )}
+                                >
+                                    <PaperAirplaneIcon />
+                                    <SidebarLabel>Backup Telegram</SidebarLabel>
                                 </SidebarItem>
                             </SidebarSection>
                         )}

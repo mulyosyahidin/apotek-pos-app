@@ -14,7 +14,13 @@ class EnsureUserHasRole
      */
     public function handle(Request $request, Closure $next, string ...$roles): Response
     {
-        $userRole = $request->user()?->role;
+        $user = $request->user();
+
+        if ($user && ! $user->is_active) {
+            abort(403, EnsureUserIsActive::INACTIVE_MESSAGE);
+        }
+
+        $userRole = $user?->role;
 
         if ($userRole instanceof UserRole) {
             $userRole = $userRole->value;

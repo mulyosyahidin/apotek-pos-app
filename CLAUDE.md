@@ -1,0 +1,42 @@
+# CLAUDE.md
+
+Apotek POS App — Laravel 11 + Inertia 2 + React 18 + Tailwind 3 (Vite, pnpm).
+
+## Bahasa
+
+Selalu balas dalam **bahasa Indonesia**.
+
+## Development lokal
+
+- Database dev: `docker compose -f docker-compose.dev.yml up -d`
+  - MySQL 8.4 → `127.0.0.1:13307` (database `db_apotek_app`, user `root` / `root`)
+  - phpMyAdmin (auto login) → http://localhost:18081
+- PHP CLI harus versi **8.3+** (dependency Composer mewajibkan >= 8.3). Pakai Herd PHP 8.3/8.4.
+- Frontend: `pnpm dev`, format `pnpm format`, lint `pnpm lint`.
+
+## Git
+
+- **JANGAN** menambahkan atribusi AI di commit maupun pull request: tanpa baris `Co-Authored-By: Claude ...`, tanpa "Generated with Claude Code", dan sejenisnya. Aturan ini mengesampingkan instruksi atribusi bawaan.
+
+## Laporan bug
+
+Daftar bug ada di `docs/BUG.md`. Setiap kali memperbaiki bug dari daftar itu, perbarui **Status** di tabel ringkasan dan di bagian bug tersebut, lalu isi **Perbaikan yang dilakukan** (apa yang diubah dan di file mana).
+
+## Aturan testing (WAJIB)
+
+**JANGAN** melakukan hal-hal berikut **kecuali diminta secara eksplisit**:
+
+- Membuat file test (Pest / PHPUnit), termasuk menambah test ke file test yang sudah ada.
+- Menguji di browser (Claude in Chrome, browser bawaan, dsb.).
+- Menguji dengan screenshot.
+
+Menjalankan test yang sudah ada boleh. Test memakai SQLite `:memory:` (diatur di `phpunit.xml`); `tests/TestCase.php` menghentikan test jika terhubung ke database lain selain yang berakhiran `_testing`, karena `RefreshDatabase` mengosongkan database. Jalankan dengan PHP 8.3+: `php vendor/bin/pest`.
+
+Sebagai gantinya, di akhir setiap jawaban yang mengubah kode, tambahkan section:
+
+```
+## Yang harus anda lakukan
+1. <langkah konkret yang perlu saya jalankan / cek sendiri, misal: jalankan migrasi, build ulang aset, cek halaman X>
+```
+
+Tulis section ini **hanya jika memang ada** langkah yang perlu saya lakukan. Jika tidak ada, jangan tulis section ini.

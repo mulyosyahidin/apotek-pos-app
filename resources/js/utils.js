@@ -7,6 +7,12 @@
  * @returns {string} - Teks yang telah diproses.
  */
 export const limitText = (value, max = -1, suffix = '...') => {
+    if (value === null || value === undefined) {
+        return '';
+    }
+
+    value = String(value);
+
     if (max === -1) {
         return value;
     }
@@ -100,4 +106,25 @@ export const productGroupCategory = (category) => {
         default:
             return 'Lainnya';
     }
+};
+
+/**
+ * Menentukan apakah tanggal kadaluarsa sudah lewat (sebelum hari ini, waktu lokal).
+ * Produk yang kadaluarsa hari ini belum dianggap kadaluarsa.
+ * @param {string|null} date - Tanggal kadaluarsa (YYYY-MM-DD).
+ * @returns {boolean}
+ */
+export const isExpired = (date) => {
+    if (!date) {
+        return false;
+    }
+
+    const now = new Date();
+    const today = [
+        now.getFullYear(),
+        String(now.getMonth() + 1).padStart(2, '0'),
+        String(now.getDate()).padStart(2, '0'),
+    ].join('-');
+
+    return String(date).slice(0, 10) < today;
 };

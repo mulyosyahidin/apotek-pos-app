@@ -1,15 +1,22 @@
-import { Head, useForm } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import BackButton from '@/Components/BackButton';
-import { Heading } from '@/Components/Catalyst/heading';
+import { Heading, Subheading } from '@/Components/Catalyst/heading';
+import { Select } from '@/Components/Catalyst/select';
 import {
     Table,
     TableBody,
     TableCell,
     TableHead,
+    TableHeader,
     TableRow,
 } from '@/Components/Catalyst/table';
-import { formatDate, formatRupiah } from '@/utils.js';
+import {
+    formatDate,
+    formatRupiah,
+    isExpired,
+    productGroupCategory,
+} from '@/utils.js';
 import { Button } from '@/Components/Catalyst/button';
 import { useMemo, useState } from 'react';
 import {
@@ -26,10 +33,73 @@ import {
     PaginationPrevious,
 } from '@/Components/Catalyst/pagination';
 
-export default function ProductShow({ product, stockHistories, success }) {
+const detailCardClass =
+    'min-w-0 rounded-xl border border-zinc-950/10 p-4 dark:border-white/10 sm:p-5';
+
+function DetailValue({ label, children, prominent = false }) {
+    return (
+        <div className={prominent ? detailCardClass : 'min-w-0'}>
+            <dt className="text-sm text-zinc-500 dark:text-zinc-400">
+                {label}
+            </dt>
+            <dd
+                className={`mt-1 break-words text-zinc-950 dark:text-white ${prominent ? 'text-lg font-semibold tabular-nums' : 'text-sm font-medium'}`}
+            >
+                {children}
+            </dd>
+        </div>
+    );
+}
+
+function DetailSection({ title, children, layout = 'space-y-3' }) {
+    return (
+        <section className={detailCardClass}>
+            <Subheading>{title}</Subheading>
+            <dl className={`mt-4 ${layout}`}>{children}</dl>
+        </section>
+    );
+}
+
+function displayPrice(price) {
+    return price != null && price !== '' ? formatRupiah(price) : '—';
+}
+
+export default function ProductShow({
+    product,
+    stockHistories,
+    stockType,
+    stockTypes,
+    success,
+}) {
+    const { auth } = usePage().props;
+    const isAdmin = auth.user.role === 'admin';
+    const isActive = product.status === 'active';
+    const expired = isExpired(product.expire_date);
+
     const { delete: destroy, processing } = useForm();
     const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
     const canViewStockHistories = Boolean(stockHistories);
+
+    // Keep the type filter in the pagination links.
+    const stockPageUrl = (page) => {
+        const params = new URLSearchParams({ stock_page: page });
+
+        if (stockType) {
+            params.set('stock_type', stockType);
+        }
+
+        return `?${params.toString()}`;
+    };
+
+    const handleStockTypeChange = (e) => {
+        const value = e.target.value;
+
+        router.get(
+            route('products.show', product.id),
+            value ? { stock_type: value } : {},
+            { preserveScroll: true, preserveState: true },
+        );
+    };
 
     const paginationPages = useMemo(() => {
         if (!stockHistories) {
@@ -68,188 +138,161 @@ export default function ProductShow({ product, stockHistories, success }) {
             <AdminLayout>
                 <BackButton link={route('products.index')} />
 
-                <Heading className={'mt-8'}>Data Produk</Heading>
+                <div className="mt-5 flex flex-wrap items-start justify-between gap-4">
+                    <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <Heading className="min-w-0 break-words">
+                                {product.name || 'Detail Produk'}
+                            </Heading>
+                            <span
+                                className={`rounded-md px-2 py-1 text-xs font-medium ring-1 ring-inset ${
+                                    isActive
+                                        ? 'bg-green-50 text-green-700 ring-green-600/20 dark:bg-green-500/10 dark:text-green-300 dark:ring-green-500/30'
+                                        : 'bg-yellow-50 text-yellow-800 ring-yellow-600/20 dark:bg-yellow-500/10 dark:text-yellow-200 dark:ring-yellow-500/30'
+                                }`}
+                            >
+                                {isActive ? 'Aktif' : 'Tidak Aktif'}
+                            </span>
+                        </div>
+                        {product.type && (
+                            <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+                                {productGroupCategory(product.type)}
+                            </p>
+                        )}
+                    </div>
+
+                    <div className="flex gap-2">
+                        <Button
+                            href={route('products.edit', product.id)}
+                            className="cursor-pointer"
+                        >
+                            Edit Produk
+                        </Button>
+                        {isAdmin && (
+                            <Button
+                                outline
+                                className="!cursor-pointer !text-rose-700 dark:!text-rose-300"
+                                onClick={() => setIsDeleteDialogOpen(true)}
+                            >
+                                Hapus
+                            </Button>
+                        )}
+                    </div>
+                </div>
 
                 {success && (
-                    <div className="mb-4 mt-2 text-sm font-medium text-green-600 dark:text-green-400">
+                    <p
+                        role="status"
+                        className="mt-4 text-sm font-medium text-green-600 dark:text-green-400"
+                    >
                         {success}
-                    </div>
+                    </p>
                 )}
 
-                <Table className="mt-8 [--gutter:theme(spacing.6)] lg:[--gutter:theme(spacing.10)]">
-                    <TableBody>
-                        <TableRow key={1}>
-                            <TableCell>Nama</TableCell>
-                            <TableCell>
-                                <strong>{product.name}</strong>
-                            </TableCell>
-                        </TableRow>
+                <dl
+                    className="mt-6 grid gap-4 sm:grid-cols-2"
+                    aria-label="Ringkasan produk"
+                >
+                    <DetailValue label="Stok" prominent>
+                        {product.stock}
+                        {product.unit && ` ${product.unit}`}
+                    </DetailValue>
+                    <DetailValue label="Tanggal Kedaluwarsa" prominent>
+                        <span
+                            className={
+                                expired
+                                    ? 'text-red-700 dark:text-red-400'
+                                    : undefined
+                            }
+                        >
+                            {product.expire_date
+                                ? formatDate(product.expire_date)
+                                : '—'}
+                        </span>
+                        {expired && (
+                            <span className="mt-1 block text-xs font-medium text-red-700 dark:text-red-400">
+                                Kedaluwarsa
+                            </span>
+                        )}
+                    </DetailValue>
+                </dl>
 
-                        <TableRow key={2}>
-                            <TableCell>Barang Utama</TableCell>
-                            <TableCell>
-                                <strong>
-                                    {product.product_group
-                                        ? `${product.product_group.name} (${product.product_group.category})`
-                                        : '-'}
-                                </strong>
-                            </TableCell>
-                        </TableRow>
-
-                        <TableRow key={3}>
-                            <TableCell>No. Batch</TableCell>
-                            <TableCell>
-                                <strong>{product.batch_number ?? '-'}</strong>
-                            </TableCell>
-                        </TableRow>
-
-                        <TableRow key={4}>
-                            <TableCell>No. PBF</TableCell>
-                            <TableCell>
-                                <strong>{product.pbf_number ?? '-'}</strong>
-                            </TableCell>
-                        </TableRow>
-
-                        <TableRow key={5}>
-                            <TableCell>Barcode</TableCell>
-                            <TableCell>
-                                <strong>
-                                    {product.barcode_content ?? '-'}
-                                </strong>
-                            </TableCell>
-                        </TableRow>
-
-                        <TableRow key={6}>
-                            <TableCell>Satuan</TableCell>
-                            <TableCell>
-                                <strong>{product.unit}</strong>
-                            </TableCell>
-                        </TableRow>
-
-                        <TableRow key={7}>
-                            <TableCell>Stok</TableCell>
-                            <TableCell>
-                                <strong>{product.stock}</strong>
-                            </TableCell>
-                        </TableRow>
-
-                        <TableRow key={8}>
-                            <TableCell>Jenis</TableCell>
-                            <TableCell>
-                                <strong>{product.type ?? '-'}</strong>
-                            </TableCell>
-                        </TableRow>
-
-                        <TableRow key={9}>
-                            <TableCell>Tanggal Kadaluarsa</TableCell>
-                            <TableCell>
-                                <strong>
-                                    {product.expire_date
-                                        ? formatDate(product.expire_date)
-                                        : '-'}
-                                </strong>
-                            </TableCell>
-                        </TableRow>
-
-                        <TableRow key={10}>
-                            <TableCell>Supplier</TableCell>
-                            <TableCell>
-                                <strong>
-                                    {product.supplier
-                                        ? product.supplier.name
-                                        : '-'}
-                                </strong>
-                            </TableCell>
-                        </TableRow>
-
-                        <TableRow key={11}>
-                            <TableCell>Status Jual</TableCell>
-                            <TableCell>
-                                {product.status === 'active' ? (
-                                    <span className="inline-flex items-center rounded-md bg-green-50 px-2 py-1 text-xs font-medium text-green-700 ring-1 ring-inset ring-green-600/20 dark:bg-green-500/10 dark:text-green-300 dark:ring-green-500/30">
-                                        Aktif
-                                    </span>
-                                ) : (
-                                    <span className="inline-flex items-center rounded-md bg-yellow-50 px-2 py-1 text-xs font-medium text-yellow-800 ring-1 ring-inset ring-yellow-600/20 dark:bg-yellow-500/10 dark:text-yellow-200 dark:ring-yellow-500/30">
-                                        Tidak Aktif
-                                    </span>
-                                )}
-                            </TableCell>
-                        </TableRow>
-
-                        <TableRow key={12}>
-                            <TableCell>Harga Beli</TableCell>
-                            <TableCell>
-                                <strong>
-                                    {product.purchase_price
-                                        ? formatRupiah(product.purchase_price)
-                                        : '-'}
-                                </strong>
-                            </TableCell>
-                        </TableRow>
-
-                        <TableRow key={13}>
-                            <TableCell>Harga Jual Umum</TableCell>
-                            <TableCell>
-                                <strong>
-                                    {product.general_sell_price
-                                        ? formatRupiah(
-                                              product.general_sell_price,
-                                          )
-                                        : '-'}
-                                </strong>
-                            </TableCell>
-                        </TableRow>
-
-                        <TableRow key={14}>
-                            <TableCell>Harga Jual Medis</TableCell>
-                            <TableCell>
-                                <strong>
-                                    {product.medical_sell_price
-                                        ? formatRupiah(
-                                              product.medical_sell_price,
-                                          )
-                                        : '-'}
-                                </strong>
-                            </TableCell>
-                        </TableRow>
-                    </TableBody>
-                </Table>
-
-                <div className="mt-5 flex justify-end gap-1">
-                    <Button
-                        href={route('products.edit', product.id)}
-                        size="small"
-                        outline
-                        className={'cursor-pointer'}
+                <div className="mt-4 grid gap-4 lg:grid-cols-3">
+                    <DetailSection
+                        title="Harga"
+                        layout="grid grid-cols-2 gap-x-4 gap-y-3 [&>div:first-child]:col-span-2"
                     >
-                        Edit
-                    </Button>
-                    <Button
-                        color="rose"
-                        size="small"
-                        outline
-                        className={'cursor-pointer'}
-                        onClick={() => setIsDeleteDialogOpen(true)}
-                    >
-                        Hapus
-                    </Button>
+                        <DetailValue label="Harga Beli">
+                            {displayPrice(product.purchase_price)}
+                        </DetailValue>
+                        <DetailValue label="Harga Jual Umum">
+                            {displayPrice(product.general_sell_price)}
+                        </DetailValue>
+                        <DetailValue label="Harga Jual Medis">
+                            {displayPrice(product.medical_sell_price)}
+                        </DetailValue>
+                    </DetailSection>
+                    <DetailSection title="Barang Utama dan Supplier">
+                        <DetailValue label="Barang Utama">
+                            {product.product_group
+                                ? `${product.product_group.name} (${productGroupCategory(product.product_group.category)})`
+                                : '—'}
+                        </DetailValue>
+                        <DetailValue label="Supplier">
+                            {product.supplier?.name || '—'}
+                        </DetailValue>
+                    </DetailSection>
+                    <DetailSection title="Kode Produk">
+                        <DetailValue label="No. Batch">
+                            {product.batch_number || '—'}
+                        </DetailValue>
+                        <DetailValue label="No. PBF">
+                            {product.pbf_number || '—'}
+                        </DetailValue>
+                        <DetailValue label="Barcode">
+                            {product.barcode_content || '—'}
+                        </DetailValue>
+                    </DetailSection>
                 </div>
 
                 {canViewStockHistories && (
                     <>
-                        <Heading className={'mt-8'}>Riwayat Stok</Heading>
+                        <div className="mt-8 flex flex-wrap items-center justify-between gap-4">
+                            <Heading level={2}>Riwayat Stok</Heading>
+                            <div className="flex items-center gap-2">
+                                <label
+                                    htmlFor="stock-type"
+                                    className="text-sm text-zinc-500 dark:text-zinc-400"
+                                >
+                                    Jenis
+                                </label>
+                                <Select
+                                    id="stock-type"
+                                    value={stockType ?? ''}
+                                    onChange={handleStockTypeChange}
+                                >
+                                    <option value="">Semua</option>
+                                    {Object.entries(stockTypes ?? {}).map(
+                                        ([value, label]) => (
+                                            <option key={value} value={value}>
+                                                {label}
+                                            </option>
+                                        ),
+                                    )}
+                                </Select>
+                            </div>
+                        </div>
 
                         <Table className="mt-8 [--gutter:theme(spacing.6)] lg:[--gutter:theme(spacing.10)]">
                             <TableHead>
                                 <TableRow>
-                                    <TableCell>#</TableCell>
-                                    <TableCell>User</TableCell>
-                                    <TableCell>Stok Sebelumnya</TableCell>
-                                    <TableCell>Stok Baru</TableCell>
-                                    <TableCell>Perubahan</TableCell>
-                                    <TableCell>Keterangan</TableCell>
-                                    <TableCell>Tanggal</TableCell>
+                                    <TableHeader>#</TableHeader>
+                                    <TableHeader>Pengguna</TableHeader>
+                                    <TableHeader>Stok Sebelumnya</TableHeader>
+                                    <TableHeader>Stok Baru</TableHeader>
+                                    <TableHeader>Perubahan</TableHeader>
+                                    <TableHeader>Keterangan</TableHeader>
+                                    <TableHeader>Tanggal</TableHeader>
                                 </TableRow>
                             </TableHead>
                             <TableBody>
@@ -275,8 +318,22 @@ export default function ProductShow({ product, stockHistories, success }) {
                                                 <TableCell>
                                                     {history.stock_after}
                                                 </TableCell>
-                                                <TableCell>
-                                                    {history.stock_change}
+                                                <TableCell
+                                                    className={
+                                                        history.stock_change > 0
+                                                            ? 'font-medium text-green-600 dark:text-green-400'
+                                                            : history.stock_change <
+                                                                0
+                                                              ? 'font-medium text-red-600 dark:text-red-400'
+                                                              : undefined
+                                                    }
+                                                >
+                                                    {history.stock_change > 0
+                                                        ? `+${history.stock_change}`
+                                                        : history.stock_change <
+                                                            0
+                                                          ? `−${Math.abs(history.stock_change)}`
+                                                          : history.stock_change}
                                                 </TableCell>
                                                 <TableCell>
                                                     {history.description}
@@ -308,7 +365,10 @@ export default function ProductShow({ product, stockHistories, success }) {
                                 <PaginationPrevious
                                     href={
                                         stockHistories.meta.current_page > 1
-                                            ? `?stock_page=${stockHistories.meta.current_page - 1}`
+                                            ? stockPageUrl(
+                                                  stockHistories.meta
+                                                      .current_page - 1,
+                                              )
                                             : null
                                     }
                                 />
@@ -317,7 +377,7 @@ export default function ProductShow({ product, stockHistories, success }) {
                                         ({ page, isCurrent }) => (
                                             <PaginationPage
                                                 key={page}
-                                                href={`?stock_page=${page}`}
+                                                href={stockPageUrl(page)}
                                                 current={isCurrent}
                                             >
                                                 {page}
@@ -329,7 +389,10 @@ export default function ProductShow({ product, stockHistories, success }) {
                                     href={
                                         stockHistories.meta.current_page <
                                         stockHistories.meta.total_pages
-                                            ? `?stock_page=${stockHistories.meta.current_page + 1}`
+                                            ? stockPageUrl(
+                                                  stockHistories.meta
+                                                      .current_page + 1,
+                                              )
                                             : null
                                     }
                                 />
@@ -362,6 +425,7 @@ export default function ProductShow({ product, stockHistories, success }) {
                         color={'rose'}
                         className="cursor-pointer text-red-500"
                         onClick={handleDelete}
+                        disabled={processing}
                     >
                         Hapus
                     </Button>

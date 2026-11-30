@@ -1,8 +1,10 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { Button } from '@/Components/Catalyst/button';
 import { Heading } from '@/Components/Catalyst/heading';
 import { Input } from '@/Components/Catalyst/input';
+import { Select } from '@/Components/Catalyst/select';
+import SupplierFilter from './Components/SupplierFilter';
 import {
     EyeIcon,
     MagnifyingGlassIcon,
@@ -10,7 +12,7 @@ import {
     TrashIcon,
     ExclamationTriangleIcon,
 } from '@heroicons/react/24/outline/index.js';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
     Table,
     TableBody,
@@ -34,30 +36,31 @@ import {
     PaginationPrevious,
 } from '@/Components/Catalyst/pagination';
 
-export default function ProductsIndex({ items, meta, success, searchQuery }) {
-    const [filteredItems, setFilteredItems] = useState(items);
+export default function ProductsIndex({
+    items,
+    meta,
+    success,
+    searchQuery,
+    filters,
+    statuses,
+    suppliers,
+}) {
+    const { auth } = usePage().props;
+    const isAdmin = auth.user.role === 'admin';
+
     const [search, setSearch] = useState(searchQuery ?? '');
-    const [perPage, setPerPage] = useState(meta.per_page);
+    const perPage = meta.per_page;
+    const queryParams = { ...filters, search: searchQuery, per_page: perPage };
 
-    useEffect(() => {
-        const urlParams = new URLSearchParams(window.location.search);
-        const initialPerPage =
-            Number(urlParams.get('per_page')) || meta.per_page;
-        setPerPage(initialPerPage);
-    }, []);
-
-    const performSearch = (perPage = 10) => {
-        const queryParams = { search, per_page: perPage };
-
-        router.get(route('products.index', queryParams), {
-            onSuccess: (response) => {
-                setFilteredItems(response.props.items);
-            },
-        });
+    const performSearch = (changes = {}) => {
+        router.get(
+            route('products.index', {
+                ...queryParams,
+                search: search || undefined,
+                ...changes,
+            }),
+        );
     };
-
-    // pagination: start
-    const [currentPage, setCurrentPage] = useState(meta.current_page);
 
     const paginationPages = useMemo(() => {
         const totalPages = meta.total_pages;
@@ -77,15 +80,8 @@ export default function ProductsIndex({ items, meta, success, searchQuery }) {
         return pages;
     }, [meta]);
 
-    const handlePageChange = (page, search, perPage) => {
-        const queryParams = { page, search, per_page: perPage };
-        router.get(route('products.index', queryParams), {
-            onSuccess: (response) => {
-                setFilteredItems(response.props.items);
-            },
-        });
-    };
-    // pagination: end
+    const pageHref = (page) =>
+        route('products.index', { ...queryParams, page });
 
     // delete action: start
     const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
@@ -129,47 +125,129 @@ export default function ProductsIndex({ items, meta, success, searchQuery }) {
                     </div>
                 )}
 
+                <form
+                    className="mt-5 space-y-3"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        performSearch();
+                    }}
+                >
+                    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                        <label className="min-w-0 text-sm text-zinc-600 dark:text-zinc-300">
+                            Status Jual
+                            <Select
+                                className="mt-1"
+                                value={filters.status ?? ''}
+                                onChange={(event) =>
+                                    performSearch({
+                                        status: event.target.value || undefined,
+                                    })
+                                }
+                            >
+                                <option value="">Semua status</option>
+                                {Object.entries(statuses).map(
+                                    ([value, label]) => (
+                                        <option key={value} value={value}>
+                                            {label}
+                                        </option>
+                                    ),
+                                )}
+                            </Select>
+                        </label>
+                        <label className="min-w-0 text-sm text-zinc-600 dark:text-zinc-300">
+                            Stok
+                            <Select
+                                className="mt-1"
+                                value={filters.stock ?? ''}
+                                onChange={(event) =>
+                                    performSearch({
+                                        stock: event.target.value || undefined,
+                                    })
+                                }
+                            >
+                                <option value="">Semua stok</option>
+                                <option value="available">Tersedia</option>
+                                <option value="empty">Habis</option>
+                            </Select>
+                        </label>
+                        <label className="min-w-0 text-sm text-zinc-600 dark:text-zinc-300">
+                            Tanggal Kedaluwarsa
+                            <Select
+                                className="mt-1"
+                                value={filters.expiry ?? ''}
+                                onChange={(event) =>
+                                    performSearch({
+                                        expiry: event.target.value || undefined,
+                                    })
+                                }
+                            >
+                                <option value="">Semua tanggal</option>
+                                <option value="expired">
+                                    Sudah kedaluwarsa
+                                </option>
+                                <option value="today">Hari ini</option>
+                                <option value="soon">30 hari ke depan</option>
+                                <option value="none">Tanpa tanggal</option>
+                            </Select>
+                        </label>
+                        <SupplierFilter
+                            suppliers={suppliers}
+                            value={filters.supplier}
+                            onChange={(supplier) =>
+                                performSearch({
+                                    supplier: supplier || undefined,
+                                })
+                            }
+                        />
+                    </div>
+                    <div className="flex items-end gap-3">
+                        <label className="w-24 shrink-0 text-sm text-zinc-600 dark:text-zinc-300">
+                            Per halaman
+                            <Select
+                                className="mt-1"
+                                value={perPage}
+                                onChange={(event) =>
+                                    performSearch({
+                                        per_page: event.target.value,
+                                    })
+                                }
+                            >
+                                {[...new Set([10, 25, 50, 100, perPage])]
+                                    .sort((a, b) => a - b)
+                                    .map((size) => (
+                                        <option key={size} value={size}>
+                                            {size}
+                                        </option>
+                                    ))}
+                            </Select>
+                        </label>
+                        <label className="min-w-0 flex-1 text-sm text-zinc-600 dark:text-zinc-300">
+                            Nama Produk
+                            <Input
+                                className="mt-1"
+                                onChange={(event) =>
+                                    setSearch(event.target.value)
+                                }
+                                placeholder="Cari produk"
+                                value={search}
+                            />
+                        </label>
+                        <Button
+                            type="submit"
+                            aria-label="Cari produk"
+                            className="cursor-pointer"
+                        >
+                            <MagnifyingGlassIcon className="size-5" />
+                        </Button>
+                    </div>
+                </form>
+
                 {items.length > 0 && (
                     <>
-                        <div className="mt-5 flex items-center gap-2">
-                            <select
-                                value={perPage}
-                                onChange={(e) => {
-                                    setPerPage(Number(e.target.value));
-                                    performSearch(Number(e.target.value));
-                                }}
-                                className="h-10 w-20 rounded-md border border-gray-300 bg-white p-2 text-gray-900 dark:border-white/10 dark:bg-white/5 dark:text-white dark:*:bg-zinc-800 dark:*:text-white"
-                            >
-                                <option value={10}>10</option>
-                                <option value={25}>25</option>
-                                <option value={50}>50</option>
-                                <option value={100}>100</option>
-                            </select>
-                            <div></div>
-                            <Input
-                                onChange={(e) => setSearch(e.target.value)}
-                                placeholder={'Cari produk'}
-                                value={search}
-                                onKeyPress={(e) => {
-                                    if (e.key === 'Enter') {
-                                        performSearch(perPage);
-                                    }
-                                }}
-                            />
-
-                            <Button
-                                onClick={() => performSearch(perPage)}
-                                className={'h-10 cursor-pointer'}
-                            >
-                                <MagnifyingGlassIcon className={'h-5 w-5'} />
-                            </Button>
-                        </div>
-
                         <Table className="mt-8 [--gutter:theme(spacing.6)] lg:[--gutter:theme(spacing.10)]">
                             <TableHead>
                                 <TableRow>
                                     <TableHeader>#</TableHeader>
-                                    <TableHeader>No. Batch</TableHeader>
                                     <TableHeader>Nama</TableHeader>
                                     <TableHeader>Status</TableHeader>
                                     <TableHeader>Stock</TableHeader>
@@ -179,7 +257,9 @@ export default function ProductsIndex({ items, meta, success, searchQuery }) {
                                     <TableHeader>
                                         Tanggal Kadaluarsa
                                     </TableHeader>
-                                    <TableHeader></TableHeader>
+                                    <TableHeader className="w-px text-right">
+                                        Aksi
+                                    </TableHeader>
                                 </TableRow>
                             </TableHead>
                             <TableBody>
@@ -192,14 +272,6 @@ export default function ProductsIndex({ items, meta, success, searchQuery }) {
                                         <TableRow key={item.id}>
                                             <TableCell>
                                                 {startIndex + index + 1}
-                                            </TableCell>
-                                            <TableCell className="text-zinc-500 dark:text-zinc-400">
-                                                {item.batch_number
-                                                    ? limitText(
-                                                          item.batch_number,
-                                                          12,
-                                                      )
-                                                    : '-'}
                                             </TableCell>
                                             <TableCell className="text-zinc-500 dark:text-zinc-400">
                                                 {item.name
@@ -242,41 +314,57 @@ export default function ProductsIndex({ items, meta, success, searchQuery }) {
                                                       )
                                                     : '-'}
                                             </TableCell>
-                                            <TableCell className="flex justify-end gap-1">
-                                                <Button
-                                                    outline={true}
-                                                    href={route(
-                                                        'products.show',
-                                                        item.id,
-                                                    )}
-                                                    size="small"
-                                                    className="cursor-pointer"
-                                                >
-                                                    <EyeIcon />
-                                                </Button>
-                                                <Button
-                                                    outline={true}
-                                                    href={route(
-                                                        'products.edit',
-                                                        item.id,
-                                                    )}
-                                                    size="small"
-                                                    className="cursor-pointer"
-                                                >
-                                                    <PencilSquareIcon />
-                                                </Button>
-                                                <Button
-                                                    outline={true}
-                                                    size="small"
-                                                    className="cursor-pointer text-red-500"
-                                                    onClick={() =>
-                                                        handleOpenDeleteDialog(
+                                            <TableCell className="w-px text-right align-middle">
+                                                <div className="inline-flex items-center gap-2">
+                                                    <Button
+                                                        outline={true}
+                                                        href={route(
+                                                            'products.show',
                                                             item.id,
-                                                        )
-                                                    }
-                                                >
-                                                    <TrashIcon />
-                                                </Button>
+                                                        )}
+                                                        aria-label="Lihat produk"
+                                                        title="Lihat produk"
+                                                        className="size-9 shrink-0 cursor-pointer !p-0"
+                                                    >
+                                                        <EyeIcon
+                                                            aria-hidden="true"
+                                                            className="size-4"
+                                                        />
+                                                    </Button>
+                                                    <Button
+                                                        outline={true}
+                                                        href={route(
+                                                            'products.edit',
+                                                            item.id,
+                                                        )}
+                                                        aria-label="Edit produk"
+                                                        title="Edit produk"
+                                                        className="size-9 shrink-0 cursor-pointer !p-0"
+                                                    >
+                                                        <PencilSquareIcon
+                                                            aria-hidden="true"
+                                                            className="size-4"
+                                                        />
+                                                    </Button>
+                                                    {isAdmin && (
+                                                        <Button
+                                                            outline={true}
+                                                            aria-label="Hapus produk"
+                                                            title="Hapus produk"
+                                                            className="size-9 shrink-0 cursor-pointer !p-0 text-red-500"
+                                                            onClick={() =>
+                                                                handleOpenDeleteDialog(
+                                                                    item.id,
+                                                                )
+                                                            }
+                                                        >
+                                                            <TrashIcon
+                                                                aria-hidden="true"
+                                                                className="size-4"
+                                                            />
+                                                        </Button>
+                                                    )}
+                                                </div>
                                             </TableCell>
                                         </TableRow>
                                     );
@@ -289,15 +377,8 @@ export default function ProductsIndex({ items, meta, success, searchQuery }) {
                                 <PaginationPrevious
                                     href={
                                         meta.current_page > 1
-                                            ? `?page=${meta.current_page - 1}&search=${search}&per_page=${perPage}`
+                                            ? pageHref(meta.current_page - 1)
                                             : null
-                                    }
-                                    onClick={() =>
-                                        handlePageChange(
-                                            meta.current_page - 1,
-                                            search,
-                                            perPage,
-                                        )
                                     }
                                 />
                                 <PaginationList>
@@ -305,15 +386,8 @@ export default function ProductsIndex({ items, meta, success, searchQuery }) {
                                         ({ page, isCurrent }) => (
                                             <PaginationPage
                                                 key={page}
-                                                href={`?page=${page + 1}&search=${search}&per_page=${perPage}`}
+                                                href={pageHref(page + 1)}
                                                 current={isCurrent}
-                                                onClick={() =>
-                                                    handlePageChange(
-                                                        page + 1,
-                                                        search,
-                                                        perPage,
-                                                    )
-                                                }
                                             >
                                                 {page + 1}
                                             </PaginationPage>
@@ -323,15 +397,8 @@ export default function ProductsIndex({ items, meta, success, searchQuery }) {
                                 <PaginationNext
                                     href={
                                         meta.current_page < meta.total_pages
-                                            ? `?page=${meta.current_page + 1}&search=${search}&per_page=${perPage}`
+                                            ? pageHref(meta.current_page + 1)
                                             : null
-                                    }
-                                    onClick={() =>
-                                        handlePageChange(
-                                            meta.current_page + 1,
-                                            search,
-                                            perPage,
-                                        )
                                     }
                                 />
                             </Pagination>
@@ -350,11 +417,10 @@ export default function ProductsIndex({ items, meta, success, searchQuery }) {
                             </div>
                             <div className="ml-3">
                                 <p className="text-sm text-yellow-700 dark:text-yellow-200">
-                                    <strong>Belum ada data.</strong>
-                                    <br />
-                                    Anda belum menambahkan data produk. Silahkan
-                                    tambahkan data dengan klik tombol "
-                                    <strong>Tambah</strong>"
+                                    {Object.values(filters).some(Boolean) ||
+                                    searchQuery
+                                        ? 'Tidak ada produk yang cocok dengan filter atau pencarian.'
+                                        : 'Belum ada produk.'}
                                 </p>
                             </div>
                         </div>

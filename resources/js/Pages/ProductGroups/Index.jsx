@@ -1,14 +1,16 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { Button } from '@/Components/Catalyst/button';
 import { Heading } from '@/Components/Catalyst/heading';
 import { Input } from '@/Components/Catalyst/input';
+import { Select } from '@/Components/Catalyst/select';
 import {
     MagnifyingGlassIcon,
+    EyeIcon,
     PencilSquareIcon,
     TrashIcon,
 } from '@heroicons/react/24/outline/index.js';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
     Table,
     TableBody,
@@ -38,21 +40,30 @@ export default function ProductGroupsIndex({
     meta,
     success,
     searchQuery,
+    filters,
+    categories,
+    statuses,
 }) {
+    const { auth } = usePage().props;
+    const isAdmin = auth.user.role === 'admin';
+
     const [search, setSearch] = useState(searchQuery ?? '');
-    const [perPage, setPerPage] = useState(meta.per_page);
+    const perPage = meta.per_page;
+    const queryParams = {
+        search: searchQuery,
+        category: filters.category,
+        status: filters.status,
+        per_page: perPage,
+    };
 
-    useEffect(() => {
-        const urlParams = new URLSearchParams(window.location.search);
-        const initialPerPage =
-            Number(urlParams.get('per_page')) || meta.per_page;
-        setPerPage(initialPerPage);
-    }, []);
-
-    const performSearch = (perPage = 10) => {
-        const queryParams = { search, per_page: perPage };
-
-        router.get(route('product-groups.index', queryParams));
+    const performSearch = (changes = {}) => {
+        router.get(
+            route('product-groups.index', {
+                ...queryParams,
+                search: search || undefined,
+                ...changes,
+            }),
+        );
     };
 
     // pagination: start
@@ -74,10 +85,8 @@ export default function ProductGroupsIndex({
         return pages;
     }, [meta]);
 
-    const handlePageChange = (page, search, perPage) => {
-        const queryParams = { page, search, per_page: perPage };
-        router.get(route('product-groups.index', queryParams));
-    };
+    const pageHref = (page) =>
+        route('product-groups.index', { ...queryParams, page });
     // pagination: end
 
     // delete action: start
@@ -122,42 +131,92 @@ export default function ProductGroupsIndex({
                     </div>
                 )}
 
+                <form
+                    className="mt-5 flex flex-wrap items-end gap-3"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        performSearch();
+                    }}
+                >
+                    <label className="w-24 text-sm text-zinc-600 dark:text-zinc-300">
+                        Per halaman
+                        <Select
+                            className="mt-1"
+                            value={perPage}
+                            onChange={(event) =>
+                                performSearch({ per_page: event.target.value })
+                            }
+                        >
+                            {[...new Set([10, 25, 50, 100, perPage])]
+                                .sort((a, b) => a - b)
+                                .map((size) => (
+                                    <option key={size} value={size}>
+                                        {size}
+                                    </option>
+                                ))}
+                        </Select>
+                    </label>
+                    <label className="min-w-36 text-sm text-zinc-600 dark:text-zinc-300">
+                        Kategori
+                        <Select
+                            className="mt-1"
+                            value={filters.category ?? ''}
+                            onChange={(event) =>
+                                performSearch({
+                                    category: event.target.value || undefined,
+                                })
+                            }
+                        >
+                            <option value="">Semua kategori</option>
+                            {categories.map((category) => (
+                                <option key={category} value={category}>
+                                    {productGroupCategory(category)}
+                                </option>
+                            ))}
+                            <option value="none">Tanpa kategori</option>
+                        </Select>
+                    </label>
+                    <label className="min-w-32 text-sm text-zinc-600 dark:text-zinc-300">
+                        Status
+                        <Select
+                            className="mt-1"
+                            value={filters.status ?? ''}
+                            onChange={(event) =>
+                                performSearch({
+                                    status: event.target.value || undefined,
+                                })
+                            }
+                        >
+                            <option value="">Semua status</option>
+                            {statuses.map((status) => (
+                                <option key={status} value={status}>
+                                    {status === 'active'
+                                        ? 'Aktif'
+                                        : 'Tidak Aktif'}
+                                </option>
+                            ))}
+                        </Select>
+                    </label>
+                    <label className="min-w-40 flex-1 text-sm text-zinc-600 dark:text-zinc-300">
+                        Nama grup
+                        <Input
+                            className="mt-1"
+                            onChange={(event) => setSearch(event.target.value)}
+                            placeholder="Cari grup produk"
+                            value={search}
+                        />
+                    </label>
+                    <Button
+                        type="submit"
+                        aria-label="Cari grup produk"
+                        className="cursor-pointer"
+                    >
+                        <MagnifyingGlassIcon className="size-5" />
+                    </Button>
+                </form>
+
                 {items.length > 0 && (
                     <>
-                        <div className="mt-5 flex items-center gap-2">
-                            <select
-                                value={perPage}
-                                onChange={(e) => {
-                                    setPerPage(Number(e.target.value));
-                                    performSearch(Number(e.target.value));
-                                }}
-                                className="h-10 w-20 rounded-md border border-gray-300 bg-white p-2 text-gray-900 dark:border-white/10 dark:bg-white/5 dark:text-white dark:*:bg-zinc-800 dark:*:text-white"
-                            >
-                                <option value={10}>10</option>
-                                <option value={25}>25</option>
-                                <option value={50}>50</option>
-                                <option value={100}>100</option>
-                            </select>
-                            <div></div>
-                            <Input
-                                onChange={(e) => setSearch(e.target.value)}
-                                placeholder={'Cari grup produk'}
-                                value={search}
-                                onKeyPress={(e) => {
-                                    if (e.key === 'Enter') {
-                                        performSearch(perPage);
-                                    }
-                                }}
-                            />
-
-                            <Button
-                                onClick={() => performSearch(perPage)}
-                                className={'h-10 cursor-pointer'}
-                            >
-                                <MagnifyingGlassIcon className={'h-5 w-5'} />
-                            </Button>
-                        </div>
-
                         <Table className="mt-8 [--gutter:theme(spacing.6)] lg:[--gutter:theme(spacing.10)]">
                             <TableHead>
                                 <TableRow>
@@ -198,30 +257,57 @@ export default function ProductGroupsIndex({
                                                     </span>
                                                 )}
                                             </TableCell>
-                                            <TableCell className="flex justify-end gap-1">
-                                                <Button
-                                                    outline={true}
-                                                    href={route(
-                                                        'product-groups.edit',
-                                                        item.id,
-                                                    )}
-                                                    size="small"
-                                                    className="cursor-pointer"
-                                                >
-                                                    <PencilSquareIcon />
-                                                </Button>
-                                                <Button
-                                                    outline={true}
-                                                    size="small"
-                                                    className="cursor-pointer text-red-500"
-                                                    onClick={() =>
-                                                        handleOpenDeleteDialog(
+                                            <TableCell className="w-px text-right align-middle">
+                                                <div className="inline-flex items-center gap-2">
+                                                    <Button
+                                                        outline
+                                                        href={route(
+                                                            'product-groups.show',
                                                             item.id,
-                                                        )
-                                                    }
-                                                >
-                                                    <TrashIcon />
-                                                </Button>
+                                                        )}
+                                                        className="size-9 shrink-0 cursor-pointer !p-0"
+                                                        aria-label="Lihat grup produk"
+                                                        title="Lihat grup produk"
+                                                    >
+                                                        <EyeIcon
+                                                            aria-hidden="true"
+                                                            className="size-4"
+                                                        />
+                                                    </Button>
+                                                    <Button
+                                                        outline={true}
+                                                        href={route(
+                                                            'product-groups.edit',
+                                                            item.id,
+                                                        )}
+                                                        className="size-9 shrink-0 cursor-pointer !p-0"
+                                                        aria-label="Edit grup produk"
+                                                        title="Edit grup produk"
+                                                    >
+                                                        <PencilSquareIcon
+                                                            aria-hidden="true"
+                                                            className="size-4"
+                                                        />
+                                                    </Button>
+                                                    {isAdmin && (
+                                                        <Button
+                                                            outline={true}
+                                                            className="size-9 shrink-0 cursor-pointer !p-0 text-red-500"
+                                                            aria-label="Hapus grup produk"
+                                                            title="Hapus grup produk"
+                                                            onClick={() =>
+                                                                handleOpenDeleteDialog(
+                                                                    item.id,
+                                                                )
+                                                            }
+                                                        >
+                                                            <TrashIcon
+                                                                aria-hidden="true"
+                                                                className="size-4"
+                                                            />
+                                                        </Button>
+                                                    )}
+                                                </div>
                                             </TableCell>
                                         </TableRow>
                                     );
@@ -234,15 +320,8 @@ export default function ProductGroupsIndex({
                                 <PaginationPrevious
                                     href={
                                         meta.current_page > 1
-                                            ? `?page=${meta.current_page - 1}&search=${search}&per_page=${perPage}`
+                                            ? pageHref(meta.current_page - 1)
                                             : null
-                                    }
-                                    onClick={() =>
-                                        handlePageChange(
-                                            meta.current_page - 1,
-                                            search,
-                                            perPage,
-                                        )
                                     }
                                 />
                                 <PaginationList>
@@ -250,15 +329,8 @@ export default function ProductGroupsIndex({
                                         ({ page, isCurrent }) => (
                                             <PaginationPage
                                                 key={page}
-                                                href={`?page=${page + 1}&search=${search}&per_page=${perPage}`}
+                                                href={pageHref(page + 1)}
                                                 current={isCurrent}
-                                                onClick={() =>
-                                                    handlePageChange(
-                                                        page + 1,
-                                                        search,
-                                                        perPage,
-                                                    )
-                                                }
                                             >
                                                 {page + 1}
                                             </PaginationPage>
@@ -268,15 +340,8 @@ export default function ProductGroupsIndex({
                                 <PaginationNext
                                     href={
                                         meta.current_page < meta.total_pages
-                                            ? `?page=${meta.current_page + 1}&search=${search}&per_page=${perPage}`
+                                            ? pageHref(meta.current_page + 1)
                                             : null
-                                    }
-                                    onClick={() =>
-                                        handlePageChange(
-                                            meta.current_page + 1,
-                                            search,
-                                            perPage,
-                                        )
                                     }
                                 />
                             </Pagination>
@@ -295,11 +360,11 @@ export default function ProductGroupsIndex({
                             </div>
                             <div className="ml-3">
                                 <p className="text-sm text-yellow-700 dark:text-yellow-200">
-                                    <strong>Belum ada data.</strong>
-                                    <br />
-                                    Anda belum menambahkan data grup produk.
-                                    Silahkan tambahkan data dengan klik tombol "
-                                    <strong>Tambah</strong>"
+                                    {filters.category ||
+                                    filters.status ||
+                                    searchQuery
+                                        ? 'Tidak ada grup produk yang cocok dengan filter atau pencarian.'
+                                        : 'Belum ada grup produk.'}
                                 </p>
                             </div>
                         </div>
@@ -314,9 +379,9 @@ export default function ProductGroupsIndex({
                 <DialogTitle>Hapus Grup Produk?</DialogTitle>
                 <DialogBody>
                     <p className="text-sm text-zinc-600 dark:text-zinc-300">
-                        Yakin ingin menghapus grup produk ini? Semua produk
-                        dalam grup ini juga akan dihapus. Tindakan ini tidak
-                        dapat dibatalkan!
+                        Yakin ingin menghapus grup produk ini? Produk dalam grup
+                        ini tidak ikut terhapus, tetapi akan tampil tanpa grup.
+                        Tindakan ini tidak dapat dibatalkan!
                     </p>
                 </DialogBody>
                 <DialogActions>

@@ -3,7 +3,9 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import { Button } from '@/Components/Catalyst/button';
 import { Heading } from '@/Components/Catalyst/heading';
 import { Input } from '@/Components/Catalyst/input';
+import { Select } from '@/Components/Catalyst/select';
 import {
+    EyeIcon,
     MagnifyingGlassIcon,
     PencilSquareIcon,
     TrashIcon,
@@ -33,16 +35,22 @@ import {
     PaginationPrevious,
 } from '@/Components/Catalyst/pagination';
 
-export default function SuppliersIndex({ items, meta, success, searchQuery }) {
-    const [filteredItems, setFilteredItems] = useState(items);
+export default function SuppliersIndex({
+    items,
+    meta,
+    success,
+    searchQuery,
+    status,
+}) {
     const [search, setSearch] = useState(searchQuery ?? '');
 
-    const performSearch = () => {
-        router.get(route('suppliers.index', { search }), {
-            onSuccess: (response) => {
-                setFilteredItems(response.props.items);
-            },
-        });
+    const performSearch = (selectedStatus = status) => {
+        router.get(
+            route('suppliers.index', {
+                search: search || undefined,
+                status: selectedStatus || undefined,
+            }),
+        );
     };
 
     // delete action: start
@@ -64,11 +72,6 @@ export default function SuppliersIndex({ items, meta, success, searchQuery }) {
     };
     // delete action: end
 
-    const [perPage, setPerPage] = useState(meta.per_page);
-
-    // pagination: start
-    const [currentPage, setCurrentPage] = useState(meta.current_page);
-
     const paginationPages = useMemo(() => {
         const totalPages = meta.total_pages;
         const currentPage = meta.current_page;
@@ -87,15 +90,8 @@ export default function SuppliersIndex({ items, meta, success, searchQuery }) {
         return pages;
     }, [meta]);
 
-    const handlePageChange = (page, search, perPage) => {
-        const queryParams = { page, search, per_page: perPage };
-        router.get(route('suppliers.index', queryParams), {
-            onSuccess: (response) => {
-                setFilteredItems(response.props.items);
-            },
-        });
-    };
-    // pagination: end
+    const pageHref = (page) =>
+        route('suppliers.index', { page, search: searchQuery, status });
 
     return (
         <>
@@ -120,27 +116,47 @@ export default function SuppliersIndex({ items, meta, success, searchQuery }) {
                     </div>
                 )}
 
+                <form
+                    className="mt-5 flex flex-wrap items-end gap-3"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        performSearch();
+                    }}
+                >
+                    <label className="text-sm text-zinc-600 dark:text-zinc-300">
+                        Status
+                        <Select
+                            className="mt-1"
+                            value={status ?? ''}
+                            onChange={(event) =>
+                                performSearch(event.target.value)
+                            }
+                        >
+                            <option value="">Semua status</option>
+                            <option value="active">Aktif</option>
+                            <option value="inactive">Tidak Aktif</option>
+                        </Select>
+                    </label>
+                    <label className="min-w-40 flex-1 text-sm text-zinc-600 dark:text-zinc-300">
+                        Cari supplier
+                        <Input
+                            className="mt-1"
+                            onChange={(event) => setSearch(event.target.value)}
+                            placeholder="Nama, provinsi, atau kabupaten"
+                            value={search}
+                        />
+                    </label>
+                    <Button
+                        type="submit"
+                        aria-label="Cari supplier"
+                        className="cursor-pointer"
+                    >
+                        <MagnifyingGlassIcon className="size-5" />
+                    </Button>
+                </form>
+
                 {items.length > 0 && (
                     <>
-                        <div className="mt-5 flex gap-2">
-                            <Input
-                                onChange={(e) => setSearch(e.target.value)}
-                                placeholder={'Cari supplier'}
-                                value={search}
-                                onKeyPress={(e) => {
-                                    if (e.key === 'Enter') {
-                                        performSearch();
-                                    }
-                                }}
-                            />
-                            <Button
-                                onClick={performSearch}
-                                className={'cursor-pointer'}
-                            >
-                                <MagnifyingGlassIcon className={'h-5 w-5'} />
-                            </Button>
-                        </div>
-
                         <Table className="mt-8 [--gutter:theme(spacing.6)] lg:[--gutter:theme(spacing.10)]">
                             <TableHead>
                                 <TableRow>
@@ -153,7 +169,9 @@ export default function SuppliersIndex({ items, meta, success, searchQuery }) {
                                         Provinsi / Kabupaten
                                     </TableHeader>
                                     <TableHeader>Status</TableHeader>
-                                    <TableHeader></TableHeader>
+                                    <TableHeader className="w-px text-right">
+                                        Aksi
+                                    </TableHeader>
                                 </TableRow>
                             </TableHead>
                             <TableBody>
@@ -209,30 +227,55 @@ export default function SuppliersIndex({ items, meta, success, searchQuery }) {
                                                     </span>
                                                 )}
                                             </TableCell>
-                                            <TableCell className="flex justify-end gap-1">
-                                                <Button
-                                                    outline={true}
-                                                    href={route(
-                                                        'suppliers.edit',
-                                                        item.id,
-                                                    )}
-                                                    size="small"
-                                                    className="cursor-pointer"
-                                                >
-                                                    <PencilSquareIcon />
-                                                </Button>
-                                                <Button
-                                                    outline={true}
-                                                    size="small"
-                                                    className="cursor-pointer text-red-500"
-                                                    onClick={() =>
-                                                        handleOpenDeleteDialog(
+                                            <TableCell className="w-px text-right align-middle">
+                                                <div className="inline-flex items-center gap-2">
+                                                    <Button
+                                                        outline
+                                                        href={route(
+                                                            'suppliers.show',
                                                             item.id,
-                                                        )
-                                                    }
-                                                >
-                                                    <TrashIcon />
-                                                </Button>
+                                                        )}
+                                                        className="size-9 shrink-0 cursor-pointer !p-0"
+                                                        aria-label="Lihat supplier"
+                                                        title="Lihat supplier"
+                                                    >
+                                                        <EyeIcon
+                                                            aria-hidden="true"
+                                                            className="size-4"
+                                                        />
+                                                    </Button>
+                                                    <Button
+                                                        outline
+                                                        href={route(
+                                                            'suppliers.edit',
+                                                            item.id,
+                                                        )}
+                                                        className="size-9 shrink-0 cursor-pointer !p-0"
+                                                        aria-label="Edit supplier"
+                                                        title="Edit supplier"
+                                                    >
+                                                        <PencilSquareIcon
+                                                            aria-hidden="true"
+                                                            className="size-4"
+                                                        />
+                                                    </Button>
+                                                    <Button
+                                                        outline
+                                                        className="size-9 shrink-0 cursor-pointer !p-0 text-red-500"
+                                                        aria-label="Hapus supplier"
+                                                        title="Hapus supplier"
+                                                        onClick={() =>
+                                                            handleOpenDeleteDialog(
+                                                                item.id,
+                                                            )
+                                                        }
+                                                    >
+                                                        <TrashIcon
+                                                            aria-hidden="true"
+                                                            className="size-4"
+                                                        />
+                                                    </Button>
+                                                </div>
                                             </TableCell>
                                         </TableRow>
                                     );
@@ -245,15 +288,8 @@ export default function SuppliersIndex({ items, meta, success, searchQuery }) {
                                 <PaginationPrevious
                                     href={
                                         meta.current_page > 1
-                                            ? `?page=${meta.current_page - 1}&search=${search}&per_page=${perPage}`
+                                            ? pageHref(meta.current_page - 1)
                                             : null
-                                    }
-                                    onClick={() =>
-                                        handlePageChange(
-                                            meta.current_page - 1,
-                                            search,
-                                            perPage,
-                                        )
                                     }
                                 />
                                 <PaginationList>
@@ -261,15 +297,8 @@ export default function SuppliersIndex({ items, meta, success, searchQuery }) {
                                         ({ page, isCurrent }) => (
                                             <PaginationPage
                                                 key={page}
-                                                href={`?page=${page + 1}&search=${search}&per_page=${perPage}`}
+                                                href={pageHref(page + 1)}
                                                 current={isCurrent}
-                                                onClick={() =>
-                                                    handlePageChange(
-                                                        page + 1,
-                                                        search,
-                                                        perPage,
-                                                    )
-                                                }
                                             >
                                                 {page + 1}
                                             </PaginationPage>
@@ -279,15 +308,8 @@ export default function SuppliersIndex({ items, meta, success, searchQuery }) {
                                 <PaginationNext
                                     href={
                                         meta.current_page < meta.total_pages
-                                            ? `?page=${meta.current_page + 1}&search=${search}&per_page=${perPage}`
+                                            ? pageHref(meta.current_page + 1)
                                             : null
-                                    }
-                                    onClick={() =>
-                                        handlePageChange(
-                                            meta.current_page + 1,
-                                            search,
-                                            perPage,
-                                        )
                                     }
                                 />
                             </Pagination>
@@ -306,11 +328,9 @@ export default function SuppliersIndex({ items, meta, success, searchQuery }) {
                             </div>
                             <div className="ml-3">
                                 <p className="text-sm text-yellow-700 dark:text-yellow-200">
-                                    <strong>Belum ada data.</strong>
-                                    <br />
-                                    Anda belum menambahkan data supplier.
-                                    Silahkan tambahkan data dengan klik tombol "
-                                    <strong>Tambah</strong>"
+                                    {status || searchQuery
+                                        ? 'Tidak ada supplier yang cocok dengan filter atau pencarian.'
+                                        : 'Belum ada supplier.'}
                                 </p>
                             </div>
                         </div>
