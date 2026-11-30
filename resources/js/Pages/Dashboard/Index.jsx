@@ -44,6 +44,7 @@ export default function DashboardIndex({ success }) {
     const [tempProduct, setTempProduct] = useState(null);
     const [tempQuantity, setTempQuantity] = useState(1);
     const [tempMaxStock, setTempMaxStock] = useState(0);
+    const [checkingStock, setCheckingStock] = useState(false);
 
     const [pay, setPay] = useState(0);
 
@@ -60,6 +61,8 @@ export default function DashboardIndex({ success }) {
     );
     // Negative when the payment is short, so the cashier sees how much is missing.
     const cashback = Number(pay || 0) - total;
+    // The sale is always recorded as paid off, so the payment must cover the total.
+    const isPayShort = items.length > 0 && cashback < 0;
     const expiredItems = items.filter((item) => isExpired(item.expire_date));
 
     const handleChange = (e) => {
@@ -71,13 +74,70 @@ export default function DashboardIndex({ success }) {
         }));
     };
 
-    const handleAddItem = () => {
-        if (!tempProduct || tempQuantity <= 0) return;
+    // Ask the server for the live stock, for the total quantity of this product
+    // in the cart (already in the cart + the new quantity).
+    const checkAvailability = async (product, quantity) => {
+        const response = await fetch(
+            route('api.products.availability', {
+                product: product.id,
+                quantity,
+            }),
+            { headers: { Accept: 'application/json' } },
+        );
 
-        if (tempQuantity > tempMaxStock) {
+        if (response.status === 404) {
+            return {
+                available: false,
+                reason: 'deleted',
+                message: `Produk ${product.name} sudah dihapus dan tidak bisa dijual.`,
+            };
+        }
+
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
+
+        return response.json();
+    };
+
+    const handleAddItem = async () => {
+        if (!tempProduct || Number(tempQuantity) <= 0 || checkingStock) return;
+
+        const inCart =
+            items.find((item) => item.id === tempProduct.id)?.quantity ?? 0;
+
+        let availability;
+        setCheckingStock(true);
+
+        try {
+            availability = await checkAvailability(
+                tempProduct,
+                inCart + Number(tempQuantity),
+            );
+        } catch (error) {
+            console.error('Error checking stock:', error);
             showAlert({
-                title: 'Stok tidak mencukupi',
-                text: `Stok ${tempProduct.name} saat ini hanya ${tempMaxStock}`,
+                title: 'Gagal memeriksa stok',
+                text: 'Stok tidak dapat diperiksa ke server. Periksa koneksi lalu coba lagi.',
+                icon: 'error',
+            });
+
+            return;
+        } finally {
+            setCheckingStock(false);
+        }
+
+        if (!availability.available) {
+            const isStockShort = availability.reason === 'insufficient_stock';
+
+            showAlert({
+                title: isStockShort
+                    ? 'Stok tidak mencukupi'
+                    : 'Produk tidak bisa dijual',
+                text:
+                    isStockShort && inCart > 0
+                        ? `${availability.message} Di keranjang sudah ${inCart}.`
+                        : availability.message,
                 icon: 'error',
             });
 
@@ -387,6 +447,7 @@ export default function DashboardIndex({ success }) {
                                     aria-label="Tambah produk"
                                     className="flex h-10 w-11 shrink-0 cursor-pointer items-center justify-center px-0 xl:w-full xl:px-3"
                                     onClick={handleAddItem}
+                                    disabled={checkingStock}
                                 >
                                     <PlusIcon
                                         aria-hidden="true"
@@ -532,28 +593,38 @@ export default function DashboardIndex({ success }) {
                         </div>
                     </div>
 
-                    <section className="grid gap-x-8 gap-y-10 sm:grid-cols-2">
-                        <div className="relative">
-                            <label
-                                htmlFor="pay"
-                                className="absolute -top-2 left-2 inline-block bg-white px-1 text-xs font-medium text-gray-900 dark:bg-zinc-900 dark:text-white"
-                            >
-                                Bayar
-                            </label>
-                            <input
-                                id="pay"
-                                name="pay"
-                                type="text"
-                                inputMode="numeric"
-                                value={
-                                    pay === ''
-                                        ? ''
-                                        : `Rp ${pay.toLocaleString('id-ID')}`
-                                }
-                                onChange={handlePayChange}
+                    <section className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
+                        <div className="flex items-stretch gap-2">
+                            <div className="relative flex-1">
+                                <label
+                                    htmlFor="pay"
+                                    className="absolute -top-2 left-2 inline-block bg-white px-1 text-xs font-medium text-gray-900 dark:bg-zinc-900 dark:text-white"
+                                >
+                                    Bayar
+                                </label>
+                                <input
+                                    id="pay"
+                                    name="pay"
+                                    type="text"
+                                    inputMode="numeric"
+                                    value={
+                                        pay === ''
+                                            ? ''
+                                            : `Rp ${pay.toLocaleString('id-ID')}`
+                                    }
+                                    onChange={handlePayChange}
+                                    disabled={total === 0}
+                                    className="block w-full rounded-md border-0 bg-white px-3 py-2.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 dark:bg-white/5 dark:text-white dark:ring-white/10 dark:placeholder:text-zinc-500 sm:text-sm sm:leading-6"
+                                />
+                            </div>
+                            <Button
+                                outline
+                                className="shrink-0 cursor-pointer"
                                 disabled={total === 0}
-                                className="block h-[150%] w-full rounded-md border-0 bg-white py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 dark:bg-white/5 dark:text-white dark:ring-white/10 dark:placeholder:text-zinc-500 sm:text-sm sm:leading-6"
-                            />
+                                onClick={() => setPay(total)}
+                            >
+                                Uang pas
+                            </Button>
                         </div>
 
                         <div className="relative">
@@ -568,7 +639,7 @@ export default function DashboardIndex({ success }) {
                                 type="text"
                                 value={formatRupiah(cashback)}
                                 disabled={true}
-                                className={`block h-[150%] w-full rounded-md border-0 bg-white py-1.5 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 dark:bg-white/[2.5%] dark:ring-white/10 dark:placeholder:text-zinc-500 sm:text-sm sm:leading-6 ${
+                                className={`block w-full rounded-md border-0 bg-white px-3 py-2.5 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 dark:bg-white/[2.5%] dark:ring-white/10 dark:placeholder:text-zinc-500 sm:text-sm sm:leading-6 ${
                                     cashback < 0
                                         ? 'text-red-600 dark:text-red-400'
                                         : 'text-gray-900 dark:text-white'
@@ -578,9 +649,17 @@ export default function DashboardIndex({ success }) {
                     </section>
 
                     <div className="mt-5">
+                        {isPayShort && (
+                            <p className="mb-3 text-sm text-red-600 dark:text-red-400">
+                                Uang bayar kurang {formatRupiah(-cashback)}. Isi
+                                kolom Bayar atau tekan "Uang pas" untuk
+                                menyimpan.
+                            </p>
+                        )}
                         {processing ||
                         items.length === 0 ||
-                        data.name === '' ? (
+                        data.name === '' ||
+                        isPayShort ? (
                             <Button
                                 type="submit"
                                 className={'mt-5 w-full cursor-not-allowed'}

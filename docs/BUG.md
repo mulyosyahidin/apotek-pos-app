@@ -25,7 +25,7 @@ Keterangan status: ⏳ Belum diperbaiki · 🔧 Sedang dikerjakan · ✅ Sudah d
 | [11](#bug-11) | Tanda `stock_change` tidak konsisten | 🟡 Sedang | ✅ Sudah diperbaiki |
 | [12](#bug-12) | Riwayat stok kosong menumpuk | 🟡 Sedang | ✅ Sudah diperbaiki |
 | [13](#bug-13) | Kasir bisa menghapus produk serta mengubah harga dan stok | 🟡 Sedang | ⏳ Belum diperbaiki |
-| [14](#bug-14) | Item yang sama ditambahkan berkali-kali bisa melebihi stok | 🟡 Sedang | ⏳ Belum diperbaiki |
+| [14](#bug-14) | Item yang sama ditambahkan berkali-kali bisa melebihi stok | 🟡 Sedang | ✅ Sudah diperbaiki |
 | [15](#bug-15) | Backup bisa macet atau kehilangan cadangan lama | 🟡 Sedang | ⏳ Belum diperbaiki |
 | [16](#bug-16) | Backup Telegram menumpuk di disk | 🟡 Sedang | ⏳ Belum diperbaiki |
 | [17](#bug-17) | Filter laporan custom tanpa tanggal salah label / error 500 | 🟢 Rendah | ⏳ Belum diperbaiki |
@@ -295,9 +295,21 @@ Lokasi: `CashierController.php:50-112`
 - `handleAddItem` hanya mengecek `tempQuantity` terhadap stok, bukan jumlahnya ditambah kuantitas yang sudah ada di keranjang. Server tetap menolak, tetapi lalu terkena bug #4.
 - Tidak ada pengecekan bahwa jumlah bayar ≥ total.
 
-**Status:** ⏳ Belum diperbaiki
+**Status:** ✅ Sudah diperbaiki (30 November 2026)
 
-**Perbaikan yang dilakukan:** -
+**Perbaikan yang dilakukan:**
+
+- **A. Cek stok ke server saat menekan "Tambah".** Endpoint baru `GET /api/products/{product}/availability?quantity=N` (`App\Http\Controllers\API\ProductController@availability`, route `api.products.availability`, middleware sama dengan API pencarian: `auth:sanctum` dan `role:admin,cashier`). Endpoint memeriksa **stok terkini di database** dan status produk:
+  - stok kurang → `available: false`, `reason: insufficient_stock`, pesan "Stok ... saat ini hanya N."
+  - produk nonaktif → `reason: inactive`
+  - produk sudah dihapus → 404 (route model binding mengabaikan produk yang di-soft delete)
+  - Halaman kasir (`Dashboard/Index.jsx`) mengirim **jumlah total** produk itu (yang sudah di keranjang + jumlah baru). Bila ditolak, muncul popup, misalnya "Stok AMOXAN SIRUP saat ini hanya 7. Di keranjang sudah 6." Tombol Tambah nonaktif selama pengecekan berjalan, dan bila server tidak bisa dihubungi muncul popup "Gagal memeriksa stok".
+  - Pengecekan lama yang memakai stok dari hasil pencarian (bisa basi) dihapus. Pengecekan di server saat Simpan (perbaikan #3) tetap ada sebagai pengaman terakhir.
+- **B. Simpan hanya jika uang bayar cukup.** Tombol **Simpan** nonaktif selama Bayar kurang dari Total, dengan keterangan merah "Uang bayar kurang Rp ...". Transaksi selalu tercatat Lunas, jadi pembayaran harus menutup total.
+- **Tombol "Uang pas"** di samping kanan kolom Bayar mengisi Bayar sama dengan Total, supaya kasir tidak perlu mengetik nominal untuk pembayaran pas. Tombol ini bertipe `button`, jadi tidak ikut menyimpan transaksi.
+- **Tata letak kolom Bayar dan Kembali diperbaiki.** Kedua kolom sebelumnya memakai `h-[150%]` sehingga tingginya meluber keluar wadah dan menimpa elemen di bawahnya (tombol Uang pas dan keterangan "Uang bayar kurang" menumpuk di tombol Simpan). Sekarang tingginya normal seperti kolom lain.
+- Dicek lewat tinker: AMOXAN SIRUP (stok 7) jumlah 7 → tersedia, jumlah 11 → stok tidak cukup; produk nonaktif → ditolak; jumlah 0 → ditolak validasi; produk terhapus → 404.
+- Dicek di browser (Google Chrome): menambah produk memanggil endpoint availability; dengan Bayar Rp 0 tombol Simpan nonaktif dan muncul "Uang bayar kurang Rp 38.000…"; tombol Uang pas mengisi Bayar Rp 38.000, Kembali Rp 0, dan Simpan aktif. Popup penolakan stok dari endpoint belum dicek di browser. Tidak ada test baru (tidak diminta); test yang ada tetap lolos dan `pnpm build` berhasil.
 
 <a id="bug-15"></a>
 
