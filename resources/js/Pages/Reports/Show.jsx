@@ -18,7 +18,7 @@ import {
 } from '@/utils.js';
 import { useEffect } from 'react';
 
-export default function TransactionShow({ transaction }) {
+export default function TransactionShow({ transaction, backUrl }) {
     useEffect(() => {
         console.log(transaction);
     }, []);
@@ -27,7 +27,7 @@ export default function TransactionShow({ transaction }) {
             <Head title="Laporan Penjualan" />
 
             <AdminLayout>
-                <BackButton link={route('reports.index')} />
+                <BackButton link={backUrl} />
 
                 <Heading className={'mt-8'}>Laporan Penjualan</Heading>
 
