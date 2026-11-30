@@ -19,6 +19,9 @@ rm -rf /var/www/html/storage-init
 
 # Run tasks only for the main app container
 if [ "$1" = "php-fpm" ]; then
+  # The public volume keeps old files across deploys; refresh it from the image.
+  /usr/local/bin/sync-public.sh
+
   # Run Laravel migrations
   echo "Running migrations..."
   php artisan migrate --force
