@@ -122,7 +122,14 @@ COPY --from=builder /var/www/html /var/www/html
 WORKDIR /var/www/html
 
 RUN chown -R www-data:www-data /var/www/html \
-    && chmod -R 775 /var/www/html/storage /var/www/html/bootstrap/cache
+    && chmod -R 775 /var/www/html/storage /var/www/html/bootstrap/cache \
+    && cp -a /var/www/html/public /var/www/public-dist
+
+# public/ is a named volume shared with nginx. A named volume keeps its old
+# contents across image updates, so the entrypoint copies this pristine copy
+# into it on every start (see sync-public.sh).
+COPY ./docker/production/app/sync-public.sh /usr/local/bin/sync-public.sh
+RUN chmod +x /usr/local/bin/sync-public.sh
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 
