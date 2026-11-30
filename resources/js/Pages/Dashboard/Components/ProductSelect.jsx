@@ -6,7 +6,7 @@ import {
     useImperativeHandle,
 } from 'react';
 import { Input } from '@/Components/Catalyst/input.jsx';
-import { formatDate, formatRupiah } from '@/utils.js';
+import { formatDate, formatRupiah, isExpired } from '@/utils.js';
 
 const ProductSelect = forwardRef(({ value, onChange, onClick }, ref) => {
     const [query, setQuery] = useState('');
@@ -95,7 +95,21 @@ const ProductSelect = forwardRef(({ value, onChange, onClick }, ref) => {
                                 {formatRupiah(item.general_sell_price)} | Jual
                                 Medis: {formatRupiah(item.medical_sell_price)} |
                                 Stok: {item.stock} | Expire:{' '}
-                                {formatDate(item.expire_date)}
+                                {item.expire_date ? (
+                                    <span
+                                        className={
+                                            isExpired(item.expire_date)
+                                                ? 'font-semibold text-red-600 dark:text-red-400'
+                                                : undefined
+                                        }
+                                    >
+                                        {formatDate(item.expire_date)}
+                                        {isExpired(item.expire_date) &&
+                                            ' (kadaluarsa)'}
+                                    </span>
+                                ) : (
+                                    '-'
+                                )}
                             </li>
                         ))
                     ) : (

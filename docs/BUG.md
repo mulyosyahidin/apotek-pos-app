@@ -19,7 +19,7 @@ Keterangan status: ⏳ Belum diperbaiki · 🔧 Sedang dikerjakan · ✅ Sudah d
 | [5](#bug-5) | Halaman detail laporan crash kalau ada produk yang sudah dihapus | 🟠 Tinggi | ✅ Sudah diperbaiki |
 | [6](#bug-6) | Menjual produk yang sudah dihapus menyebabkan error 500 | 🟠 Tinggi | ✅ Sudah diperbaiki |
 | [7](#bug-7) | Total yang ditampilkan bisa berbeda dengan yang ditagih | 🟠 Tinggi | ✅ Sudah diperbaiki |
-| [8](#bug-8) | Produk kedaluwarsa dan nonaktif tetap bisa dijual | 🟠 Tinggi | ⏳ Belum diperbaiki |
+| [8](#bug-8) | Produk kedaluwarsa dan nonaktif tetap bisa dijual | 🟠 Tinggi | ✅ Sudah diperbaiki |
 | [9](#bug-9) | Produk kedaluwarsa tidak bisa diedit | 🟠 Tinggi | ⏳ Belum diperbaiki |
 | [10](#bug-10) | Cache harga produk tidak selalu dihapus | 🟡 Sedang | ✅ Sudah diperbaiki |
 | [11](#bug-11) | Tanda `stock_change` tidak konsisten | 🟡 Sedang | ⏳ Belum diperbaiki |
@@ -33,6 +33,7 @@ Keterangan status: ⏳ Belum diperbaiki · 🔧 Sedang dikerjakan · ✅ Sudah d
 | [19](#bug-19) | API pencarian produk tanpa `limit` | 🟢 Rendah | ⏳ Belum diperbaiki |
 | [20](#bug-20) | Password database terlihat di argumen `mysqldump` | 🟢 Rendah | ⏳ Belum diperbaiki |
 | [21](#bug-21) | `limitText(null)` menyebabkan crash | 🟢 Rendah | ⏳ Belum diperbaiki |
+| [22](#bug-22) | Status produk tidak bisa diubah dari form; memilih status merusak satuan | 🟠 Tinggi | ⏳ Belum diperbaiki |
 
 Detail perbaikan untuk setiap bug ada di bagian **Perbaikan yang dilakukan** pada masing-masing bug.
 
@@ -189,9 +190,21 @@ Lokasi: `CashierController.php:50-112`
 - Data produksi: ada **80 item terjual setelah tanggal kedaluwarsanya**.
 - Ini juga berlaku untuk produk yang dinonaktifkan selama dia sudah ada di keranjang atau dikirim langsung ke API.
 
-**Status:** ⏳ Belum diperbaiki
+**Status:** ✅ Sudah diperbaiki (30 November 2026)
 
-**Perbaikan yang dilakukan:** -
+**Keputusan:** produk **nonaktif tidak boleh dijual**. Produk **kadaluarsa tetap boleh dijual** karena tanggal di sistem bisa saja belum diperbarui admin, tetapi kasir harus diberi peringatan.
+
+**Perbaikan yang dilakukan:**
+
+- **Produk nonaktif ditolak server** (`CashierController@store`): di dalam transaction, produk dengan status selain `active` membatalkan penjualan dengan pesan "Produk ... sedang nonaktif dan tidak bisa dijual." Pesan tampil di popup "Transaksi gagal" (perbaikan #4). Ini menutup kasus produk dinonaktifkan saat sudah ada di keranjang, atau request yang dikirim langsung ke server; pencarian produk di kasir sejak awal hanya menampilkan produk aktif.
+- **Peringatan produk kadaluarsa di halaman kasir:**
+  - Hasil pencarian produk (`Dashboard/Components/ProductSelect.jsx`): tanggal expire yang sudah lewat ditampilkan merah dengan keterangan "(kadaluarsa)". Produk tanpa tanggal expire menampilkan "-" (sebelumnya tampil "1/1/1970").
+  - Keranjang (`Dashboard/Index.jsx`): badge merah **"Kadaluarsa dd/mm/yyyy"** di samping nama produk.
+  - Banner kuning di atas keranjang bila ada item kadaluarsa, berisi jumlah item dan anjuran memeriksa tanggal pada kemasan serta meminta admin memperbarui tanggal di sistem.
+- Helper baru `isExpired()` di `resources/js/utils.js`: produk dianggap kadaluarsa bila tanggal expire **sebelum hari ini** (waktu lokal); produk yang kadaluarsa hari ini belum dianggap kadaluarsa.
+- Data lokal saat perbaikan: 276 produk nonaktif dan 202 produk aktif yang tanggal expire-nya sudah lewat.
+- Diverifikasi di browser (Google Chrome): CARMED CR 10% (expire 23/11/2026) tampil merah "(kadaluarsa)" di pencarian, mendapat badge dan banner peringatan di keranjang, dan tetap terjual (transaksi #35010). ANDALAN 3 BLN 3 CC yang dinonaktifkan saat sudah di keranjang ditolak dengan popup "Transaksi gagal: Produk ANDALAN 3 BLN 3 CC sedang nonaktif dan tidak bisa dijual." dan tidak ada transaksi tersimpan. Karena bug #22, produk dinonaktifkan langsung di database untuk pengujian ini, lalu diaktifkan kembali.
+- Tidak ada test baru (tidak diminta); test yang ada tetap lolos dan `pnpm build` berhasil.
 
 <a id="bug-9"></a>
 
@@ -338,6 +351,25 @@ Lokasi: `CashierController.php:50-112`
 ### 21. `limitText(null)` menyebabkan crash
 
 - `limitText(null)` (`resources/js/utils.js:9`) menyebabkan crash. Nama produk boleh kosong (`nullable`), jadi ini berisiko di halaman yang memanggil `limitText` dengan nama produk.
+
+**Status:** ⏳ Belum diperbaiki
+
+**Perbaikan yang dilakukan:** -
+
+---
+
+## Temuan tambahan (setelah scan awal)
+
+<a id="bug-22"></a>
+
+### 22. Status produk tidak bisa diubah dari form; memilih status merusak satuan
+
+- Ditemukan saat verifikasi #8 (30 November 2026).
+- Di `resources/js/Pages/Products/Edit.jsx:303` dan `resources/js/Pages/Products/Create.jsx:275`, dropdown **Status Jual** memakai `name="unit"`, padahal seharusnya `name="status"`.
+- Akibatnya memilih status menulis nilai `active`/`inactive` ke field `unit`, bukan ke `status`:
+  - Simpan gagal dengan pesan "Satuan produk tidak valid", dan dropdown Satuan berubah menjadi "Pilih Satuan".
+  - Status produk tidak pernah berubah, jadi admin tidak bisa menonaktifkan (atau mengaktifkan kembali) produk lewat aplikasi. Di form tambah produk, status selalu tetap nilai awalnya.
+- Ini juga membuat perbaikan #8 (produk nonaktif tidak bisa dijual) sulit dimanfaatkan dari aplikasi.
 
 **Status:** ⏳ Belum diperbaiki
 

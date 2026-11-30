@@ -3,7 +3,7 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import { Heading, Subheading } from '@/Components/Catalyst/heading';
 import { Divider } from '@/Components/Catalyst/divider';
 import { useRef, useState } from 'react';
-import { formatRupiah } from '@/utils.js';
+import { formatDate, formatRupiah, isExpired } from '@/utils.js';
 import {
     BanknotesIcon,
     PhoneIcon,
@@ -60,6 +60,7 @@ export default function DashboardIndex({ success }) {
     );
     // Negative when the payment is short, so the cashier sees how much is missing.
     const cashback = Number(pay || 0) - total;
+    const expiredItems = items.filter((item) => isExpired(item.expire_date));
 
     const handleChange = (e) => {
         const { name, value } = e.target;
@@ -109,6 +110,7 @@ export default function DashboardIndex({ success }) {
                 id: tempProduct.id,
                 unit: tempProduct.unit,
                 product: tempProduct.name,
+                expire_date: tempProduct.expire_date,
                 quantity: Number(tempQuantity),
                 general_price: Number(tempProduct.general_sell_price),
                 medical_price: Number(tempProduct.medical_sell_price),
@@ -398,6 +400,24 @@ export default function DashboardIndex({ success }) {
                         </div>
                     </section>
 
+                    {expiredItems.length > 0 && (
+                        <div
+                            className="mt-8 border-l-4 border-yellow-400 bg-yellow-50 p-4 text-sm text-yellow-800 dark:bg-yellow-950/40 dark:text-yellow-200"
+                            role="alert"
+                        >
+                            <p className="font-semibold">
+                                Ada {expiredItems.length} item yang sudah
+                                melewati tanggal kadaluarsa di sistem.
+                            </p>
+                            <p className="mt-1">
+                                Periksa tanggal kadaluarsa pada kemasan sebelum
+                                menjual. Jika produk masih layak dan tanggal di
+                                sistem belum diperbarui, minta admin memperbarui
+                                tanggal kadaluarsanya.
+                            </p>
+                        </div>
+                    )}
+
                     <div className="mb-8 mt-8 flow-root">
                         <div className="-mx-4 -my-2 overflow-x-auto sm:-mx-6 lg:-mx-8">
                             <div className="inline-block min-w-full py-2 align-middle sm:px-6 lg:px-8">
@@ -455,6 +475,16 @@ export default function DashboardIndex({ success }) {
                                                     <tr key={index}>
                                                         <td className="whitespace-nowrap py-4 pl-4 pr-3 text-sm font-medium text-gray-900 dark:text-white sm:pl-6">
                                                             {item.product}
+                                                            {isExpired(
+                                                                item.expire_date,
+                                                            ) && (
+                                                                <span className="ml-2 inline-flex items-center rounded-md bg-red-50 px-1.5 py-0.5 text-xs font-medium text-red-700 ring-1 ring-inset ring-red-600/20 dark:bg-red-500/10 dark:text-red-300 dark:ring-red-500/30">
+                                                                    Kadaluarsa{' '}
+                                                                    {formatDate(
+                                                                        item.expire_date,
+                                                                    )}
+                                                                </span>
+                                                            )}
                                                         </td>
                                                         <td className="whitespace-nowrap px-3 py-4 text-center text-sm text-gray-500 dark:text-zinc-400">
                                                             {item.quantity}{' '}

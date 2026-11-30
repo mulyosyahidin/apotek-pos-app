@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ProductStatus;
 use App\Enums\StockTransactionType;
 use App\Models\Product;
 use App\Models\Product_stock_history;
@@ -71,6 +72,12 @@ class CashierController extends Controller
 
                 if (! $product) {
                     return 'Produk dengan ID '.$productId.' tidak ditemukan atau sudah dihapus.';
+                }
+
+                // Expired products may still be sold (the stored date can be out of date);
+                // the cashier page warns about them instead.
+                if ($product->status !== ProductStatus::ACTIVE->value) {
+                    return 'Produk '.$product->name.' sedang nonaktif dan tidak bisa dijual.';
                 }
 
                 if ($product->stock < $quantity) {
