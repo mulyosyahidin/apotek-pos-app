@@ -13,7 +13,7 @@ Keterangan status: ⏳ Belum diperbaiki · 🔧 Sedang dikerjakan · ✅ Sudah d
 | # | Bug | Tingkat | Status |
 |---|-----|---------|--------|
 | [1](#bug-1) | Menghapus supplier, grup produk, atau user ikut menghapus permanen riwayat penjualan | 🔴 Kritis | ✅ Sudah diperbaiki |
-| [2](#bug-2) | Siapa pun bisa mendaftar lalu langsung menjadi kasir | 🔴 Kritis | ⏳ Belum diperbaiki |
+| [2](#bug-2) | Siapa pun bisa mendaftar lalu langsung menjadi kasir | 🔴 Kritis | ✅ Sudah diperbaiki |
 | [3](#bug-3) | Proses penjualan tidak memakai DB transaction maupun lock | 🔴 Kritis | ⏳ Belum diperbaiki |
 | [4](#bug-4) | Transaksi yang gagal karena stok kurang tetap terlihat "Berhasil" di layar | 🔴 Kritis | ⏳ Belum diperbaiki |
 | [5](#bug-5) | Halaman detail laporan crash kalau ada produk yang sudah dihapus | 🟠 Tinggi | ⏳ Belum diperbaiki |
@@ -70,9 +70,14 @@ Detail perbaikan untuk setiap bug ada di bagian **Perbaikan yang dilakukan** pad
 - `User` tidak mengimplementasikan `MustVerifyEmail`, sehingga middleware `verified` selalu lolos.
 - Akibatnya orang luar bisa masuk ke kasir, mengedit stok dan harga, bahkan menghapus produk.
 
-**Status:** ⏳ Belum diperbaiki
+**Status:** ✅ Sudah diperbaiki (30 November 2026)
 
-**Perbaikan yang dilakukan:** -
+**Perbaikan yang dilakukan:**
+
+- **Registrasi publik dihapus seluruhnya.** Aplikasi ini tidak membutuhkannya karena akun kasir dibuat admin lewat menu Kasir (`CashierUserController`).
+  - Route `GET /register` dan `POST /register` dihapus dari `routes/auth.php`. `/register` sekarang mengembalikan 404.
+  - Dihapus: `app/Http/Controllers/Auth/RegisteredUserController.php`, `resources/js/Pages/Auth/Register.jsx`, dan test lama `tests/Feature/Auth/RegistrationTest.php`.
+  - Dihapus juga `resources/js/Pages/Welcome.jsx`, sisa bawaan Breeze yang tidak pernah dirender tetapi masih menautkan ke route `register`.
 
 <a id="bug-3"></a>
 
