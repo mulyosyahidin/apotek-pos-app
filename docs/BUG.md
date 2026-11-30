@@ -22,7 +22,7 @@ Keterangan status: ⏳ Belum diperbaiki · 🔧 Sedang dikerjakan · ✅ Sudah d
 | [8](#bug-8) | Produk kedaluwarsa dan nonaktif tetap bisa dijual | 🟠 Tinggi | ✅ Sudah diperbaiki |
 | [9](#bug-9) | Produk kedaluwarsa tidak bisa diedit | 🟠 Tinggi | ✅ Sudah diperbaiki |
 | [10](#bug-10) | Cache harga produk tidak selalu dihapus | 🟡 Sedang | ✅ Sudah diperbaiki |
-| [11](#bug-11) | Tanda `stock_change` tidak konsisten | 🟡 Sedang | ⏳ Belum diperbaiki |
+| [11](#bug-11) | Tanda `stock_change` tidak konsisten | 🟡 Sedang | ✅ Sudah diperbaiki |
 | [12](#bug-12) | Riwayat stok kosong menumpuk | 🟡 Sedang | ⏳ Belum diperbaiki |
 | [13](#bug-13) | Kasir bisa menghapus produk serta mengubah harga dan stok | 🟡 Sedang | ⏳ Belum diperbaiki |
 | [14](#bug-14) | Item yang sama ditambahkan berkali-kali bisa melebihi stok | 🟡 Sedang | ⏳ Belum diperbaiki |
@@ -249,9 +249,18 @@ Lokasi: `CashierController.php:50-112`
 - Untuk penjualan, nilainya positif (`before - after`, `CashierController.php:96`). Untuk update stok, pengurangan dicatat negatif (`after - before`, `ProductController.php:277`).
 - Data produksi: semua 65.246 riwayat penjualan bertanda positif.
 
-**Status:** ⏳ Belum diperbaiki
+**Status:** ✅ Sudah diperbaiki (30 November 2026)
 
-**Perbaikan yang dilakukan:** -
+**Perbaikan yang dilakukan:**
+
+- **Satu aturan untuk semua riwayat:** `stock_change = stok sesudah − stok sebelum`. Pengurangan selalu negatif, penambahan selalu positif. `CashierController@store` sekarang mencatat penjualan sebagai negatif (misalnya 7 → 5 tercatat −2); `ProductController@update` sudah memakai aturan ini.
+- **Data lama diperbaiki** lewat migration `database/migrations/2026_11_30_000200_make_sale_stock_change_negative.php`: semua riwayat penjualan dihitung ulang menjadi `stock_after − stock_before`. Kolom stok sebelum dan sesudah tidak berubah. Migration bisa di-rollback (`down()` mengembalikan rumus lama untuk penjualan).
+  - Sebelum migration dicek: 65.252 baris penjualan memakai rumus lama dan 6.482 baris update stok sudah memakai rumus baru; tidak ada baris yang tidak cocok dengan salah satunya.
+  - Setelah migration di database lokal: 100% baris (penjualan dan update stok) sesuai aturan baru; semua 65.252 penjualan negatif.
+- **Tampilan riwayat stok** (`resources/js/Pages/Products/Show.jsx`): kolom "Perubahan" menampilkan tanda dan warna, positif hijau dengan "+" (misalnya +10) dan negatif merah (misalnya −3).
+- **Tambahan: filter jenis riwayat stok.** Di halaman Detail Produk ada dropdown **Jenis** (Semua / Penjualan / Update stok / Produk baru) di samping judul "Riwayat Stok". `ProductController@show` menerima parameter `stock_type` (nilai tak dikenal diabaikan), dan pagination mempertahankan filter. Dicek lewat tinker untuk AMOXAN SIRUP: semua 14, penjualan 9, update stok 5.
+- Diperlihatkan di browser (Google Chrome) sebelum perbaikan: riwayat AMOXAN SIRUP menampilkan penjualan 2 → 0 sebagai "2" sementara update 10 → 7 tampil "-3". Setelah perbaikan dicek lewat tinker (rollback): penjualan baru 7 → 5 tercatat −2. Belum dicek ulang di browser; test yang ada tetap lolos.
+- **Perlu dijalankan di produksi:** `php artisan migrate --force` untuk membalik tanda riwayat penjualan lama.
 
 <a id="bug-12"></a>
 

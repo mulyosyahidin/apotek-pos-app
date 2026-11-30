@@ -127,7 +127,8 @@ class CashierController extends Controller
                     'action_id' => $transaction->id,
                     'stock_before' => $beforeStock,
                     'stock_after' => $afterStock,
-                    'stock_change' => $beforeStock - $afterStock,
+                    // Same rule everywhere: after - before, so a sale is negative.
+                    'stock_change' => $afterStock - $beforeStock,
                     'description' => 'User '.$user->name.' melakukan penjualan',
                 ]);
             }

@@ -153,9 +153,16 @@ class ProductController extends Controller
         $product->load('supplier', 'productGroup');
         $isAdmin = request()->user()->role === UserRole::ADMIN;
 
+        // Optional filter on the history type; unknown values are ignored.
+        $stockType = request('stock_type');
+        if (! in_array($stockType, StockTransactionType::values(), true)) {
+            $stockType = null;
+        }
+
         $stockHistories = $isAdmin
             ? $product->stockHistories()
                 ->with('user')
+                ->when($stockType, fn ($query) => $query->where('transaction_type', $stockType))
                 ->latest()
                 ->paginate(15, ['*'], 'stock_page')
             : null;
@@ -171,6 +178,12 @@ class ProductController extends Controller
                     'total_items' => $stockHistories->total(),
                 ],
             ] : null,
+            'stockType' => $stockType,
+            'stockTypes' => [
+                StockTransactionType::SALE->value => 'Penjualan',
+                StockTransactionType::STOCK_UPDATE->value => 'Update stok',
+                StockTransactionType::PRODUCT_CREATION->value => 'Produk baru',
+            ],
             'success' => session('success'),
         ]);
     }

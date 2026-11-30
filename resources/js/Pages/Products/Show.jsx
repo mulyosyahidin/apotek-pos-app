@@ -1,7 +1,8 @@
-import { Head, useForm } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import BackButton from '@/Components/BackButton';
 import { Heading } from '@/Components/Catalyst/heading';
+import { Select } from '@/Components/Catalyst/select';
 import {
     Table,
     TableBody,
@@ -26,10 +27,37 @@ import {
     PaginationPrevious,
 } from '@/Components/Catalyst/pagination';
 
-export default function ProductShow({ product, stockHistories, success }) {
+export default function ProductShow({
+    product,
+    stockHistories,
+    stockType,
+    stockTypes,
+    success,
+}) {
     const { delete: destroy, processing } = useForm();
     const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
     const canViewStockHistories = Boolean(stockHistories);
+
+    // Keep the type filter in the pagination links.
+    const stockPageUrl = (page) => {
+        const params = new URLSearchParams({ stock_page: page });
+
+        if (stockType) {
+            params.set('stock_type', stockType);
+        }
+
+        return `?${params.toString()}`;
+    };
+
+    const handleStockTypeChange = (e) => {
+        const value = e.target.value;
+
+        router.get(
+            route('products.show', product.id),
+            value ? { stock_type: value } : {},
+            { preserveScroll: true, preserveState: true },
+        );
+    };
 
     const paginationPages = useMemo(() => {
         if (!stockHistories) {
@@ -238,7 +266,31 @@ export default function ProductShow({ product, stockHistories, success }) {
 
                 {canViewStockHistories && (
                     <>
-                        <Heading className={'mt-8'}>Riwayat Stok</Heading>
+                        <div className="mt-8 flex flex-wrap items-center justify-between gap-4">
+                            <Heading>Riwayat Stok</Heading>
+                            <div className="flex items-center gap-2">
+                                <label
+                                    htmlFor="stock-type"
+                                    className="text-sm text-zinc-500 dark:text-zinc-400"
+                                >
+                                    Jenis
+                                </label>
+                                <Select
+                                    id="stock-type"
+                                    value={stockType ?? ''}
+                                    onChange={handleStockTypeChange}
+                                >
+                                    <option value="">Semua</option>
+                                    {Object.entries(stockTypes ?? {}).map(
+                                        ([value, label]) => (
+                                            <option key={value} value={value}>
+                                                {label}
+                                            </option>
+                                        ),
+                                    )}
+                                </Select>
+                            </div>
+                        </div>
 
                         <Table className="mt-8 [--gutter:theme(spacing.6)] lg:[--gutter:theme(spacing.10)]">
                             <TableHead>
@@ -275,8 +327,19 @@ export default function ProductShow({ product, stockHistories, success }) {
                                                 <TableCell>
                                                     {history.stock_after}
                                                 </TableCell>
-                                                <TableCell>
-                                                    {history.stock_change}
+                                                <TableCell
+                                                    className={
+                                                        history.stock_change > 0
+                                                            ? 'font-medium text-green-600 dark:text-green-400'
+                                                            : history.stock_change <
+                                                                0
+                                                              ? 'font-medium text-red-600 dark:text-red-400'
+                                                              : undefined
+                                                    }
+                                                >
+                                                    {history.stock_change > 0
+                                                        ? `+${history.stock_change}`
+                                                        : history.stock_change}
                                                 </TableCell>
                                                 <TableCell>
                                                     {history.description}
@@ -308,7 +371,10 @@ export default function ProductShow({ product, stockHistories, success }) {
                                 <PaginationPrevious
                                     href={
                                         stockHistories.meta.current_page > 1
-                                            ? `?stock_page=${stockHistories.meta.current_page - 1}`
+                                            ? stockPageUrl(
+                                                  stockHistories.meta
+                                                      .current_page - 1,
+                                              )
                                             : null
                                     }
                                 />
@@ -317,7 +383,7 @@ export default function ProductShow({ product, stockHistories, success }) {
                                         ({ page, isCurrent }) => (
                                             <PaginationPage
                                                 key={page}
-                                                href={`?stock_page=${page}`}
+                                                href={stockPageUrl(page)}
                                                 current={isCurrent}
                                             >
                                                 {page}
@@ -329,7 +395,10 @@ export default function ProductShow({ product, stockHistories, success }) {
                                     href={
                                         stockHistories.meta.current_page <
                                         stockHistories.meta.total_pages
-                                            ? `?stock_page=${stockHistories.meta.current_page + 1}`
+                                            ? stockPageUrl(
+                                                  stockHistories.meta
+                                                      .current_page + 1,
+                                              )
                                             : null
                                     }
                                 />
