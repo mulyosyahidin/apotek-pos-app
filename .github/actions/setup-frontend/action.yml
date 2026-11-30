@@ -1,0 +1,14 @@
+name: Set up frontend
+description: Install Node and the pnpm version pinned in package.json, then the dependencies
+runs:
+  using: composite
+  steps:
+    # Reads the pnpm version from package.json "packageManager".
+    - uses: pnpm/action-setup@v4
+    - uses: actions/setup-node@v6
+      with:
+        node-version: "22"
+        cache: pnpm
+    - name: Install pnpm dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile

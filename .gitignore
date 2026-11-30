@@ -21,3 +21,6 @@ yarn-error.log
 /.nova
 /.vscode
 /.zed
+
+# Lock file created by scripts/deploy.sh on the server
+.deploy.lock

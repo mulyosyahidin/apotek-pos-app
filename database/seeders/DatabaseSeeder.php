@@ -14,16 +14,19 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        $email = 'admin@apotek.app';
-
-        if (User::query()->where('email', $email)->doesntExist()) {
-            User::create([
-                'name' => 'Admin',
-                'email' => $email,
-                'role' => UserRole::ADMIN->value,
-                'password' => bcrypt('password'),
-                'email_verified_at' => now(),
-            ]);
+        // The production entrypoint runs this seeder on every container start, so it
+        // must only create the first admin of an empty install. Once any admin
+        // exists (whatever its email), nothing is created.
+        if (User::query()->where('role', UserRole::ADMIN->value)->exists()) {
+            return;
         }
+
+        User::create([
+            'name' => 'Admin',
+            'email' => 'admin@apotek.app',
+            'role' => UserRole::ADMIN->value,
+            'password' => bcrypt('password'),
+            'email_verified_at' => now(),
+        ]);
     }
 }
