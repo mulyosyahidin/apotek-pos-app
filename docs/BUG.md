@@ -18,7 +18,7 @@ Keterangan status: ⏳ Belum diperbaiki · 🔧 Sedang dikerjakan · ✅ Sudah d
 | [4](#bug-4) | Transaksi yang gagal karena stok kurang tetap terlihat "Berhasil" di layar | 🔴 Kritis | ✅ Sudah diperbaiki |
 | [5](#bug-5) | Halaman detail laporan crash kalau ada produk yang sudah dihapus | 🟠 Tinggi | ✅ Sudah diperbaiki |
 | [6](#bug-6) | Menjual produk yang sudah dihapus menyebabkan error 500 | 🟠 Tinggi | ✅ Sudah diperbaiki |
-| [7](#bug-7) | Total yang ditampilkan bisa berbeda dengan yang ditagih | 🟠 Tinggi | ⏳ Belum diperbaiki |
+| [7](#bug-7) | Total yang ditampilkan bisa berbeda dengan yang ditagih | 🟠 Tinggi | ✅ Sudah diperbaiki |
 | [8](#bug-8) | Produk kedaluwarsa dan nonaktif tetap bisa dijual | 🟠 Tinggi | ⏳ Belum diperbaiki |
 | [9](#bug-9) | Produk kedaluwarsa tidak bisa diedit | 🟠 Tinggi | ⏳ Belum diperbaiki |
 | [10](#bug-10) | Cache harga produk tidak selalu dihapus | 🟡 Sedang | ✅ Sudah diperbaiki |
@@ -170,9 +170,16 @@ Lokasi: `CashierController.php:50-112`
 - Setelah transaksi bertipe Medis, `reset()` mengembalikan `data.customer_type` ke `general`. Tetapi state `customerType` (`resources/js/Pages/Dashboard/Index.jsx:29`) tetap `medical`.
 - Untuk transaksi berikutnya, dropdown menampilkan "Umum" tetapi total dihitung dengan harga Medis. Server sendiri menagih dengan harga Umum.
 
-**Status:** ⏳ Belum diperbaiki
+**Status:** ✅ Sudah diperbaiki (30 November 2026)
 
-**Perbaikan yang dilakukan:** -
+**Perbaikan yang dilakukan:**
+
+- **Satu sumber untuk tipe pembeli** (`resources/js/Pages/Dashboard/Index.jsx`). State `customerType` yang terpisah dihapus; tipe pembeli sekarang selalu dibaca dari `data.customer_type`, yaitu nilai yang tampil di dropdown dan yang dikirim ke server. Setelah `reset()` keduanya tidak bisa lagi berbeda.
+- **Total dihitung dari isi keranjang** setiap render, bukan disimpan sebagai state yang ditambah/dikurangi manual (`setTotal` dihapus dari tambah item, hapus item, ganti tipe pembeli, dan reset).
+- **Kembalian ikut dihitung ulang.** Sebelumnya kembalian hanya dihitung saat kolom "Bayar" diketik, sehingga jadi basi kalau setelah itu item ditambah/dihapus atau tipe pembeli diganti. Sekarang kembalian dihitung dari "Bayar" dan total terkini.
+- **Kembalian negatif saat uang kurang.** Kalau "Bayar" lebih kecil dari total, kolom "Kembali" sekarang menampilkan kekurangannya sebagai angka negatif berwarna merah (misalnya -Rp 38.000), bukan Rp 0.
+- **Kolom "Bayar" berformat Rupiah.** Kolom ini sekarang menampilkan "Rp 50.000" seperti kolom "Kembali"; kasir cukup mengetik angka, dan hanya digitnya yang dipakai sebagai nilai.
+- Diverifikasi di browser (Google Chrome): setelah transaksi Medis (#35008, Rp 34.400) disimpan, dropdown kembali ke Umum dan produk yang sama langsung dihitung Rp 38.000. Kembalian ikut berubah saat tipe pembeli diganti (Rp 12.000 → Rp 15.600) dan saat item ditambah (→ Rp 0 saat diuji; sejak perubahan berikutnya kekurangan ditampilkan negatif berwarna merah, dan perubahan itu serta format Rupiah di kolom "Bayar" belum dicek ulang di browser). Transaksi Umum berikutnya (#35009) tersimpan Rp 76.000 dengan harga Rp 38.000 per item, sama dengan yang tampil di layar.
 
 <a id="bug-8"></a>
 

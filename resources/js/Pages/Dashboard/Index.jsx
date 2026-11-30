@@ -26,8 +26,6 @@ export default function DashboardIndex({ success }) {
         items: [],
     });
 
-    const [customerType, setCustomerType] = useState('general');
-
     const [swalProps, setSwalProps] = useState({});
 
     // react-sweetalert2 only opens when `show` changes, so reset it on close;
@@ -42,37 +40,33 @@ export default function DashboardIndex({ success }) {
 
     const productSelectRef = useRef(null);
 
-    const [total, setTotal] = useState(0);
     const [items, setItems] = useState([]);
     const [tempProduct, setTempProduct] = useState(null);
     const [tempQuantity, setTempQuantity] = useState(1);
     const [tempMaxStock, setTempMaxStock] = useState(0);
 
     const [pay, setPay] = useState(0);
-    const [cashback, setCashback] = useState(0);
+
+    // Derived from the form on every render, so the total, item prices and
+    // change always match the customer type that is sent to the server.
+    const customerType = data.customer_type;
+    const total = items.reduce(
+        (sum, item) =>
+            sum +
+            (customerType === 'general'
+                ? item.general_subtotal
+                : item.medical_subtotal),
+        0,
+    );
+    // Negative when the payment is short, so the cashier sees how much is missing.
+    const cashback = Number(pay || 0) - total;
 
     const handleChange = (e) => {
-        const { name, value, type } = e.target;
-
-        if (name === 'customer_type') {
-            setCustomerType(value);
-
-            // update total
-            setTotal(
-                items.reduce(
-                    (sum, item) =>
-                        sum +
-                        (value === 'general'
-                            ? item.general_subtotal
-                            : item.medical_subtotal),
-                    0,
-                ),
-            );
-        }
+        const { name, value } = e.target;
 
         setData((prevData) => ({
             ...prevData,
-            [name]: type === 'select-one' ? value : value,
+            [name]: value,
         }));
     };
 
@@ -132,17 +126,6 @@ export default function DashboardIndex({ success }) {
         setItems(updatedItems);
         setData((prevData) => ({ ...prevData, items: updatedItems }));
 
-        setTotal(
-            updatedItems.reduce(
-                (sum, item) =>
-                    sum +
-                    (customerType === 'general'
-                        ? item.general_subtotal
-                        : item.medical_subtotal),
-                0,
-            ),
-        );
-
         if (productSelectRef.current) {
             productSelectRef.current.reset();
         }
@@ -151,32 +134,17 @@ export default function DashboardIndex({ success }) {
     };
 
     const handleRemoveItem = (index) => {
-        const removedItem = items[index];
         const updatedItems = items.filter((_, i) => i !== index);
 
         setItems(updatedItems);
         setData((prevData) => ({ ...prevData, items: updatedItems }));
-        setTotal(
-            (prevTotal) =>
-                prevTotal -
-                (customerType === 'general'
-                    ? removedItem.general_subtotal
-                    : removedItem.medical_subtotal),
-        );
     };
 
+    // The field shows "Rp 50.000"; keep only the digits as the numeric value.
     const handlePayChange = (e) => {
-        let value = e.target.value;
+        const digits = e.target.value.replace(/\D/g, '');
 
-        if (value.startsWith('0') && value.length > 1) {
-            value = value.replace(/^0+/, '');
-        }
-
-        value = value === '' ? '' : Number(value);
-
-        setPay(value);
-
-        setCashback(value >= total ? value - total : 0);
+        setPay(digits === '' ? '' : Number(digits));
     };
 
     const submit = (e) => {
@@ -187,10 +155,8 @@ export default function DashboardIndex({ success }) {
                 reset();
 
                 setItems([]);
-                setTotal(0);
                 setTempProduct(null);
                 setTempQuantity(1);
-                setCashback(0);
                 setPay(0);
 
                 if (productSelectRef.current) {
@@ -547,8 +513,13 @@ export default function DashboardIndex({ success }) {
                             <input
                                 id="pay"
                                 name="pay"
-                                type="number"
-                                value={pay}
+                                type="text"
+                                inputMode="numeric"
+                                value={
+                                    pay === ''
+                                        ? ''
+                                        : `Rp ${pay.toLocaleString('id-ID')}`
+                                }
                                 onChange={handlePayChange}
                                 disabled={total === 0}
                                 className="block h-[150%] w-full rounded-md border-0 bg-white py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 dark:bg-white/5 dark:text-white dark:ring-white/10 dark:placeholder:text-zinc-500 sm:text-sm sm:leading-6"
@@ -567,7 +538,11 @@ export default function DashboardIndex({ success }) {
                                 type="text"
                                 value={formatRupiah(cashback)}
                                 disabled={true}
-                                className="block h-[150%] w-full rounded-md border-0 bg-white py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 dark:bg-white/[2.5%] dark:text-white dark:ring-white/10 dark:placeholder:text-zinc-500 sm:text-sm sm:leading-6"
+                                className={`block h-[150%] w-full rounded-md border-0 bg-white py-1.5 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 dark:bg-white/[2.5%] dark:ring-white/10 dark:placeholder:text-zinc-500 sm:text-sm sm:leading-6 ${
+                                    cashback < 0
+                                        ? 'text-red-600 dark:text-red-400'
+                                        : 'text-gray-900 dark:text-white'
+                                }`}
                             />
                         </div>
                     </section>
