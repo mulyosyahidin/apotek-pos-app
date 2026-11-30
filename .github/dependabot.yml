@@ -1,0 +1,11 @@
+version: 2
+updates:
+  # Base images in the Dockerfile are pinned by digest; this proposes new digests
+  # (e.g. PHP/Debian security patches) as pull requests to development, where
+  # the full CI runs before they can reach main.
+  - package-ecosystem: docker
+    directory: /
+    target-branch: development
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3

@@ -1,5 +1,8 @@
 # Stage 1: Build environment and Composer dependencies
-FROM php:8.3-fpm-bookworm AS builder
+# Base images are pinned by digest: the server keeps these layers cached, so a
+# normal deploy only downloads the application layer. Dependabot proposes digest
+# updates (security patches) as pull requests to development.
+FROM php:8.3-fpm-bookworm@sha256:ad13a726ec26a35fef5a1a0e0002ebf37dae4f2a9c51f9744ebc046581e1f7c3 AS builder
 
 ENV PNPM_VERSION=10.33.2
 ENV NODE_VERSION=22.23.3
@@ -57,13 +60,16 @@ RUN pnpm install --frozen-lockfile
 
 COPY . .
 
+# node_modules is only needed to build the Vite assets; dropping it keeps it out
+# of the production image (public/build holds the result).
 RUN composer dump-autoload --optimize \
     && pnpm build \
+    && rm -rf node_modules \
     && chown -R www-data:www-data /var/www/html \
     && chmod -R 775 /var/www/html/storage /var/www/html/bootstrap/cache
 
 # Stage 2: Production environment
-FROM php:8.3-fpm-bookworm AS production
+FROM php:8.3-fpm-bookworm@sha256:ad13a726ec26a35fef5a1a0e0002ebf37dae4f2a9c51f9744ebc046581e1f7c3 AS production
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -86,7 +92,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Alpine mysql-client is MariaDB's client and fails against MySQL 8.
-COPY --from=mysql:8.4 /usr/bin/mysqldump /usr/local/bin/mysqldump
+COPY --from=mysql:8.4@sha256:8c233bad33d520a7aae1c1e619c3a9775f4a1ba2d463d692fada04ec7f40be00 /usr/bin/mysqldump /usr/local/bin/mysqldump
 
 RUN mysqldump --version
 
