@@ -25,11 +25,36 @@ class ProductController extends Controller
     {
         $searchQuery = request('search');
         $perPage = $this->perPage();
+        $status = request('status');
+        $stock = request('stock');
+        $expiry = request('expiry');
+        $supplier = request('supplier');
+        $suppliers = Supplier::orderBy('name')->orderBy('id')->get(['id', 'name']);
+        $status = in_array($status, ProductStatus::values(), true) ? $status : null;
+        $stock = in_array($stock, ['available', 'empty'], true) ? $stock : null;
+        $expiry = in_array($expiry, ['expired', 'today', 'soon', 'none'], true) ? $expiry : null;
+        $supplierId = filter_var($supplier, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $supplier = $supplier === 'none' ? 'none' : ($supplierId && $suppliers->contains('id', $supplierId) ? (string) $supplierId : null);
+        $today = today();
 
         $products = Product::when($searchQuery, function ($query, $searchQuery) {
             return $query->where('name', 'LIKE', '%'.$searchQuery.'%');
         })
+            ->when($status, fn ($query) => $query->where('status', $status))
+            ->when($stock, fn ($query) => $query->where('stock', $stock === 'available' ? '>' : '<=', 0))
+            ->when($expiry, fn ($query) => match ($expiry) {
+                'expired' => $query->where('expire_date', '<', $today->toDateString()),
+                'today' => $query->whereDate('expire_date', $today),
+                'soon' => $query
+                    ->where('expire_date', '>=', $today->copy()->addDay()->toDateString())
+                    ->where('expire_date', '<', $today->copy()->addDays(31)->toDateString()),
+                'none' => $query->whereNull('expire_date'),
+            })
+            ->when($supplier, fn ($query) => $supplier === 'none'
+                ? $query->whereDoesntHave('supplier')
+                : $query->where('supplier_id', $supplier))
             ->with('productGroup', 'supplier')
+            ->orderBy('id')
             ->paginate($perPage);
 
         return Inertia::render('Products/Index', [
@@ -42,6 +67,9 @@ class ProductController extends Controller
             ],
             'success' => session('success'),
             'searchQuery' => $searchQuery,
+            'filters' => ['status' => $status, 'stock' => $stock, 'expiry' => $expiry, 'supplier' => $supplier],
+            'statuses' => ProductStatus::labels(),
+            'suppliers' => $suppliers,
         ]);
     }
 
@@ -52,7 +80,7 @@ class ProductController extends Controller
     {
         $suppliers = Supplier::all();
         $productTypes = ProductType::array();
-        $productStatuses = ProductStatus::array();
+        $productStatuses = ProductStatus::labels();
         $productUnits = ProductUnit::array();
 
         return Inertia::render('Products/Create', [
@@ -164,7 +192,7 @@ class ProductController extends Controller
                 ->with('user')
                 ->when($stockType, fn ($query) => $query->where('transaction_type', $stockType))
                 ->latest()
-                ->paginate(15, ['*'], 'stock_page')
+                ->paginate(10, ['*'], 'stock_page')
             : null;
 
         return Inertia::render('Products/Show', [
@@ -197,7 +225,7 @@ class ProductController extends Controller
 
         $suppliers = Supplier::all();
         $productTypes = ProductType::array();
-        $productStatuses = ProductStatus::array();
+        $productStatuses = ProductStatus::labels();
         $productUnits = ProductUnit::array();
 
         return Inertia::render('Products/Edit', [

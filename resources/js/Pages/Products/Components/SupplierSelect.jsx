@@ -7,7 +7,7 @@ import {
 } from 'react';
 import { Input } from '@/Components/Catalyst/input';
 
-const SupplierSelect = forwardRef(({ value, onChange }, ref) => {
+const SupplierSelect = forwardRef(({ id, placeholder, onChange }, ref) => {
     const [query, setQuery] = useState('');
     const [options, setOptions] = useState([]);
     const [loading, setLoading] = useState(false);
@@ -67,7 +67,8 @@ const SupplierSelect = forwardRef(({ value, onChange }, ref) => {
         <div className="relative">
             <Input
                 type="text"
-                placeholder="Cari Supplier..."
+                id={id}
+                placeholder={placeholder ?? 'Cari Supplier...'}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 className="w-full"

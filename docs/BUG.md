@@ -8,7 +8,7 @@ Ringkasan: ada **4 bug kritis**. Dua bisa menghapus atau merusak riwayat penjual
 
 ## Status perbaikan
 
-Keterangan status: ⏳ Belum diperbaiki · 🔧 Sedang dikerjakan · ✅ Sudah diperbaiki · ➖ Tidak diperbaiki (disengaja / diterima)
+Keterangan status: ⏳ Belum diperbaiki · 🔧 Sedang dikerjakan / sebagian diperbaiki · ✅ Sudah diperbaiki · ➖ Tidak diperbaiki (disengaja / diterima)
 
 | # | Bug | Tingkat | Status |
 |---|-----|---------|--------|
@@ -24,7 +24,7 @@ Keterangan status: ⏳ Belum diperbaiki · 🔧 Sedang dikerjakan · ✅ Sudah d
 | [10](#bug-10) | Cache harga produk tidak selalu dihapus | 🟡 Sedang | ✅ Sudah diperbaiki |
 | [11](#bug-11) | Tanda `stock_change` tidak konsisten | 🟡 Sedang | ✅ Sudah diperbaiki |
 | [12](#bug-12) | Riwayat stok kosong menumpuk | 🟡 Sedang | ✅ Sudah diperbaiki |
-| [13](#bug-13) | Kasir bisa menghapus produk serta mengubah harga dan stok | 🟡 Sedang | ⏳ Belum diperbaiki |
+| [13](#bug-13) | Kasir bisa menghapus produk serta mengubah harga dan stok | 🟡 Sedang | 🔧 Sebagian diperbaiki |
 | [14](#bug-14) | Item yang sama ditambahkan berkali-kali bisa melebihi stok | 🟡 Sedang | ✅ Sudah diperbaiki |
 | [15](#bug-15) | Backup bisa macet atau kehilangan cadangan lama | 🟡 Sedang | ✅ Sudah diperbaiki |
 | [16](#bug-16) | Backup Telegram menumpuk di disk | 🟡 Sedang | ✅ Sudah diperbaiki |
@@ -284,9 +284,13 @@ Lokasi: `CashierController.php:50-112`
 - `Route::resource('products')` berada di grup `role:admin,cashier` (`routes/web.php:15`).
 - Perlu dikonfirmasi apakah ini memang disengaja.
 
-**Status:** ⏳ Belum diperbaiki
+**Status:** 🔧 Sebagian diperbaiki (30 November 2026). Kasir sudah tidak bisa menghapus; mengubah harga dan stok masih boleh, menunggu keputusan.
 
-**Perbaikan yang dilakukan:** -
+**Perbaikan yang dilakukan:**
+
+- **Hapus produk dan grup produk khusus admin.** Di `routes/web.php`, `products.destroy` dan `product-groups.destroy` dikeluarkan dari resource di grup `role:admin,cashier` dan didaftarkan ulang di grup `role:admin`. Kasir yang mencoba menghapus lewat request langsung mendapat 403.
+- **Tombol hapus disembunyikan untuk kasir** di `resources/js/Pages/Products/Index.jsx`, `resources/js/Pages/Products/Show.jsx`, dan `resources/js/Pages/ProductGroups/Index.jsx`.
+- Kasir masih bisa menambah dan mengedit produk (termasuk harga dan stok). Bagian ini belum diubah karena belum ada keputusan.
 
 <a id="bug-14"></a>
 

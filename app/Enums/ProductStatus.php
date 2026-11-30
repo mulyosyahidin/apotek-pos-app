@@ -10,4 +10,12 @@ enum ProductStatus: string
 
     case ACTIVE = 'active';
     case INACTIVE = 'inactive';
+
+    public static function labels(): array
+    {
+        return [
+            self::ACTIVE->value => 'Aktif',
+            self::INACTIVE->value => 'Tidak Aktif',
+        ];
+    }
 }

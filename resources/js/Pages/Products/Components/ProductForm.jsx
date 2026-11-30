@@ -1,0 +1,249 @@
+import { Head } from '@inertiajs/react';
+import AdminLayout from '@/Layouts/AdminLayout';
+import BackButton from '@/Components/BackButton';
+import { Heading, Subheading } from '@/Components/Catalyst/heading';
+import { Select } from '@/Components/Catalyst/select';
+import { Input } from '@/Components/Catalyst/input';
+import InputError from '@/Components/InputError';
+import { Button } from '@/Components/Catalyst/button';
+import ProductGroupSelect from '@/Pages/Products/Components/ProductGroupSelect';
+import PriceInput from '@/Pages/Products/Components/PriceInput';
+import SupplierSelect from '@/Pages/Products/Components/SupplierSelect';
+
+function ProductSection({ title, children }) {
+    return (
+        <section className="rounded-xl border border-zinc-950/10 p-4 dark:border-white/10 sm:p-5">
+            <Subheading className="mb-4">{title}</Subheading>
+            {children}
+        </section>
+    );
+}
+
+function selectOptions(options, placeholder) {
+    return (
+        <>
+            <option value="">{placeholder}</option>
+            {Object.entries(options).map(([value, label]) => (
+                <option key={value} value={value}>
+                    {label}
+                </option>
+            ))}
+        </>
+    );
+}
+
+export default function ProductForm({
+    title,
+    product,
+    productUnits,
+    productTypes,
+    productStatuses,
+    success,
+    form: { data, setData, processing, errors },
+    onSubmit,
+    productGroupSelectRef,
+    supplierSelectRef,
+}) {
+    const handleChange = (e) => {
+        const { name, value } = e.target;
+
+        setData((prevData) => ({
+            ...prevData,
+            [name]: value,
+        }));
+    };
+
+    const field = (name, label, Control = Input, props = {}) => (
+        <div className="min-w-0">
+            <label
+                htmlFor={name}
+                className="mb-2 block text-sm font-medium text-zinc-900 dark:text-zinc-100"
+            >
+                {label}
+            </label>
+            <Control
+                id={name}
+                name={name}
+                value={data[name] ?? ''}
+                onChange={handleChange}
+                aria-invalid={Boolean(errors[name])}
+                aria-describedby={errors[name] ? `${name}-error` : undefined}
+                {...props}
+            />
+            <InputError
+                id={`${name}-error`}
+                message={errors[name]}
+                className="mt-2"
+            />
+        </div>
+    );
+
+    return (
+        <>
+            <Head title={title} />
+
+            <AdminLayout>
+                <div className="mx-auto max-w-5xl">
+                    <BackButton link={route('products.index')} />
+
+                    <Heading className="mt-5">{title}</Heading>
+                    {product?.name && (
+                        <p className="mt-1 break-words text-sm text-zinc-600 dark:text-zinc-400">
+                            {product.name}
+                        </p>
+                    )}
+
+                    {success && (
+                        <p
+                            role="status"
+                            className="mt-4 text-sm font-medium text-green-600 dark:text-green-400"
+                        >
+                            {success}
+                        </p>
+                    )}
+
+                    <form onSubmit={onSubmit} className="mt-6 space-y-5">
+                        <ProductSection title="Informasi Produk">
+                            <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+                                <div className="sm:col-span-2">
+                                    {field('name', 'Nama Barang')}
+                                </div>
+                                {field('type', 'Jenis', Select, {
+                                    children: selectOptions(
+                                        productTypes,
+                                        'Pilih Jenis',
+                                    ),
+                                })}
+                                {field('status', 'Status Jual', Select, {
+                                    children: selectOptions(
+                                        productStatuses,
+                                        'Pilih Status Jual',
+                                    ),
+                                })}
+                            </div>
+                        </ProductSection>
+
+                        <ProductSection title="Stok dan Kedaluwarsa">
+                            <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+                                {field('stock', 'Stok', Input, {
+                                    type: 'number',
+                                })}
+                                {field('unit', 'Satuan', Select, {
+                                    children: selectOptions(
+                                        productUnits,
+                                        'Pilih Satuan',
+                                    ),
+                                })}
+                                {field(
+                                    'expire_date',
+                                    'Tanggal Kedaluwarsa',
+                                    Input,
+                                    { type: 'date' },
+                                )}
+                            </div>
+                        </ProductSection>
+
+                        <ProductSection title="Harga">
+                            <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+                                {field(
+                                    'purchase_price',
+                                    'Harga Beli',
+                                    PriceInput,
+                                )}
+                                {field(
+                                    'general_sell_price',
+                                    'Harga Jual (Umum)',
+                                    PriceInput,
+                                )}
+                                {field(
+                                    'medical_sell_price',
+                                    'Harga Jual (Medis)',
+                                    PriceInput,
+                                )}
+                            </div>
+                        </ProductSection>
+
+                        <ProductSection title="Barang Utama dan Supplier">
+                            <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+                                <div className="min-w-0">
+                                    <label
+                                        htmlFor="product_group_id"
+                                        className="mb-2 block text-sm font-medium text-zinc-900 dark:text-zinc-100"
+                                    >
+                                        Barang Utama
+                                    </label>
+                                    {product?.product_group?.name && (
+                                        <p className="mb-2 break-words rounded-md bg-zinc-100 px-3 py-2 text-sm text-zinc-700 dark:bg-white/5 dark:text-zinc-300">
+                                            {product.product_group.name}
+                                        </p>
+                                    )}
+                                    <ProductGroupSelect
+                                        key={product?.product_group_id}
+                                        ref={productGroupSelectRef}
+                                        id="product_group_id"
+                                        placeholder={
+                                            product?.product_group?.name
+                                                ? 'Cari barang utama pengganti'
+                                                : 'Cari barang utama'
+                                        }
+                                        onChange={(id) =>
+                                            setData('product_group_id', id)
+                                        }
+                                    />
+                                    <InputError
+                                        message={errors.product_group_id}
+                                        className="mt-2"
+                                    />
+                                </div>
+                                <div className="min-w-0">
+                                    <label
+                                        htmlFor="supplier_id"
+                                        className="mb-2 block text-sm font-medium text-zinc-900 dark:text-zinc-100"
+                                    >
+                                        Supplier
+                                    </label>
+                                    {product?.supplier?.name && (
+                                        <p className="mb-2 break-words rounded-md bg-zinc-100 px-3 py-2 text-sm text-zinc-700 dark:bg-white/5 dark:text-zinc-300">
+                                            {product.supplier.name}
+                                        </p>
+                                    )}
+                                    <SupplierSelect
+                                        key={product?.supplier_id}
+                                        ref={supplierSelectRef}
+                                        id="supplier_id"
+                                        placeholder={
+                                            product?.supplier?.name
+                                                ? 'Cari supplier pengganti'
+                                                : 'Cari supplier'
+                                        }
+                                        onChange={(id) =>
+                                            setData('supplier_id', id)
+                                        }
+                                    />
+                                    <InputError
+                                        message={errors.supplier_id}
+                                        className="mt-2"
+                                    />
+                                </div>
+                            </div>
+                        </ProductSection>
+
+                        <ProductSection title="Kode Produk">
+                            <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+                                {field('batch_number', 'Nomor Batch')}
+                                {field('pbf_number', 'Nomor PBF')}
+                                {field('barcode_content', 'Barcode')}
+                            </div>
+                        </ProductSection>
+
+                        <div className="flex justify-end pt-1">
+                            <Button type="submit" disabled={processing}>
+                                {processing ? 'Menyimpan…' : 'Simpan'}
+                            </Button>
+                        </div>
+                    </form>
+                </div>
+            </AdminLayout>
+        </>
+    );
+}

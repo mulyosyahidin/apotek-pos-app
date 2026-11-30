@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\ProductGroupCategory;
+use App\Enums\ProductGroupStatus;
 use App\Models\Product_group;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -16,10 +17,19 @@ class ProductGroupController extends Controller
     {
         $searchQuery = request('search');
         $perPage = $this->perPage();
+        $category = request('category');
+        $status = request('status');
+        $categories = ProductGroupCategory::values();
+        $statuses = ProductGroupStatus::values();
+        $category = in_array($category, [...$categories, 'none'], true) ? $category : null;
+        $status = in_array($status, $statuses, true) ? $status : null;
 
         $productGroups = Product_group::when($searchQuery, function ($query, $searchQuery) {
             return $query->where('name', 'LIKE', '%'.$searchQuery.'%');
         })
+            ->when($category, fn ($query) => $query->where('category', $category === 'none' ? null : $category))
+            ->when($status, fn ($query) => $query->where('status', $status))
+            ->orderBy('id')
             ->paginate($perPage);
 
         return Inertia::render('ProductGroups/Index', [
@@ -32,6 +42,9 @@ class ProductGroupController extends Controller
             ],
             'success' => session('success'),
             'searchQuery' => $searchQuery,
+            'filters' => ['category' => $category, 'status' => $status],
+            'categories' => $categories,
+            'statuses' => $statuses,
         ]);
     }
 
@@ -75,7 +88,15 @@ class ProductGroupController extends Controller
      */
     public function show(Product_group $product_group)
     {
-        //
+        $products = $product_group->products()
+            ->orderBy('name')
+            ->orderBy('id')
+            ->paginate(10, ['id', 'name', 'status', 'stock', 'unit', 'general_sell_price']);
+
+        return Inertia::render('ProductGroups/Show', [
+            'productGroup' => $product_group->only('id', 'name', 'category', 'status'),
+            'products' => $products,
+        ]);
     }
 
     /**
@@ -117,10 +138,14 @@ class ProductGroupController extends Controller
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(Product_group $product_group)
+    public function destroy(Request $request, Product_group $product_group)
     {
         $product_group->delete();
 
-        return redirect()->back()->with('success', 'Berhasil menghapus data grup produk');
+        $redirect = $request->boolean('from_detail')
+            ? redirect()->route('product-groups.index')
+            : redirect()->back();
+
+        return $redirect->with('success', 'Berhasil menghapus data grup produk');
     }
 }
