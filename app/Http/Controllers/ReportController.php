@@ -70,7 +70,11 @@ class ReportController extends Controller
 
     public function show(Transaction $transaction)
     {
-        $transaction->load('items.product', 'cashier');
+        // Include soft-deleted products: the sale history must still show what was sold.
+        $transaction->load([
+            'items.product' => fn ($query) => $query->withTrashed(),
+            'cashier',
+        ]);
 
         return Inertia::render('Reports/Show', [
             'transaction' => $transaction,

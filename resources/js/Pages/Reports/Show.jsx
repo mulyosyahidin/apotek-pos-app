@@ -120,7 +120,14 @@ export default function TransactionShow({ transaction }) {
                         {transaction.items.map((item, index) => (
                             <TableRow key={index}>
                                 <TableCell>{index + 1}</TableCell>
-                                <TableCell>{item.product.name}</TableCell>
+                                <TableCell>
+                                    {item.product?.name ?? '-'}
+                                    {item.product?.deleted_at && (
+                                        <span className="ml-2 inline-flex items-center rounded-md bg-zinc-100 px-1.5 py-0.5 text-xs font-medium text-zinc-600 ring-1 ring-inset ring-zinc-500/20 dark:bg-white/5 dark:text-zinc-400 dark:ring-white/10">
+                                            produk dihapus
+                                        </span>
+                                    )}
+                                </TableCell>
                                 <TableCell>
                                     {formatRupiah(item.price)}
                                 </TableCell>

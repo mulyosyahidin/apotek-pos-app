@@ -16,7 +16,7 @@ Keterangan status: ⏳ Belum diperbaiki · 🔧 Sedang dikerjakan · ✅ Sudah d
 | [2](#bug-2) | Siapa pun bisa mendaftar lalu langsung menjadi kasir | 🔴 Kritis | ✅ Sudah diperbaiki |
 | [3](#bug-3) | Proses penjualan tidak memakai DB transaction maupun lock | 🔴 Kritis | ✅ Sudah diperbaiki |
 | [4](#bug-4) | Transaksi yang gagal karena stok kurang tetap terlihat "Berhasil" di layar | 🔴 Kritis | ✅ Sudah diperbaiki |
-| [5](#bug-5) | Halaman detail laporan crash kalau ada produk yang sudah dihapus | 🟠 Tinggi | ⏳ Belum diperbaiki |
+| [5](#bug-5) | Halaman detail laporan crash kalau ada produk yang sudah dihapus | 🟠 Tinggi | ✅ Sudah diperbaiki |
 | [6](#bug-6) | Menjual produk yang sudah dihapus menyebabkan error 500 | 🟠 Tinggi | ✅ Sudah diperbaiki |
 | [7](#bug-7) | Total yang ditampilkan bisa berbeda dengan yang ditagih | 🟠 Tinggi | ⏳ Belum diperbaiki |
 | [8](#bug-8) | Produk kedaluwarsa dan nonaktif tetap bisa dijual | 🟠 Tinggi | ⏳ Belum diperbaiki |
@@ -140,9 +140,14 @@ Lokasi: `CashierController.php:50-112`
 - `resources/js/Pages/Reports/Show.jsx:123` memanggil `item.product.name`. Relasi ke produk yang sudah di-soft delete mengembalikan `null`, sehingga halaman menjadi putih (TypeError).
 - Data produksi: ada **198 produk terhapus**, dan **348 transaksi** tidak bisa dibuka detailnya.
 
-**Status:** ⏳ Belum diperbaiki
+**Status:** ✅ Sudah diperbaiki (30 November 2026)
 
-**Perbaikan yang dilakukan:** -
+**Perbaikan yang dilakukan:**
+
+- **Backend** (`ReportController@show`): relasi `items.product` dimuat dengan `withTrashed()`, sehingga produk yang sudah di-soft delete tetap ikut dan nama aslinya tampil di detail laporan.
+- **Frontend** (`resources/js/Pages/Reports/Show.jsx`): produk yang sudah dihapus diberi label kecil **"produk dihapus"** di samping namanya, dan nama produk memakai pengaman (`item.product?.name ?? '-'`) supaya halaman tidak crash kalau data produk benar-benar tidak ada.
+- Pola serupa di halaman lain sudah dicek: `cashier.name` dan `history.user.name` aman karena user tidak bisa dihapus lagi sejak perbaikan #1; supplier dan grup produk di detail produk sudah dijaga dengan pengecekan `null`.
+- Diverifikasi di browser (Google Chrome): sebelum perbaikan, transaksi #22269 (3 item, 1 produk terhapus) tampil sebagai halaman putih dengan error `TypeError: Cannot read properties of null (reading 'name')` di console. Setelah perbaikan halaman tampil lengkap, item ke-3 "HOTIN TUBE PTH 60 GR" diberi label "produk dihapus", tanpa error di console. Transaksi normal (#35007) tetap tampil seperti biasa.
 
 <a id="bug-6"></a>
 
