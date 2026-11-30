@@ -2,6 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Models\TelegramBackup;
+use App\Services\TelegramSettings;
 use DefStudio\Telegraph\Facades\Telegraph;
 use Illuminate\Console\Command;
 use Symfony\Component\Process\Process;
@@ -23,11 +25,13 @@ class BackupDatabaseToTelegram extends Command
             return self::FAILURE;
         }
 
-        $botToken = config('services.telegram.bot_token');
-        $chatId = config('services.telegram.chat_id');
+        // Saved from the "Backup Telegram" page, or TELEGRAM_* from .env.
+        $settings = app(TelegramSettings::class);
+        $botToken = $settings->botToken();
+        $chatId = $settings->chatId();
 
         if (blank($botToken) || blank($chatId)) {
-            $this->error('TELEGRAM_BOT_TOKEN dan TELEGRAM_CHAT_ID wajib diisi.');
+            $this->error('Token bot dan chat ID Telegram belum diatur (menu Backup Telegram atau TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID di .env).');
 
             return self::FAILURE;
         }
@@ -47,13 +51,44 @@ class BackupDatabaseToTelegram extends Command
         $archiveFilename = $filenamePrefix.'.tar.gz';
         $archivePath = $backupDirectory.DIRECTORY_SEPARATOR.$archiveFilename;
 
+        try {
+            return $this->dumpAndSend($connection, $botToken, $chatId, $backupDirectory, $sqlFilename, $sqlPath, $archiveFilename, $archivePath);
+        } finally {
+            // The dump and the archive are only needed until the archive is sent.
+            // Remove them whatever happened, so they never pile up on disk (bug #16).
+            foreach ([$sqlPath, $archivePath] as $path) {
+                if (is_file($path) && ! unlink($path)) {
+                    $this->warn("File sementara gagal dihapus: {$path}");
+                }
+            }
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $connection
+     */
+    private function dumpAndSend(
+        array $connection,
+        string $botToken,
+        string $chatId,
+        string $backupDirectory,
+        string $sqlFilename,
+        string $sqlPath,
+        string $archiveFilename,
+        string $archivePath,
+    ): int {
+        $database = $connection['database'];
+
         $process = new Process($this->buildDumpCommand($connection, $sqlPath));
         $process->setTimeout(600);
         $process->run();
 
         if (! $process->isSuccessful()) {
+            $output = $process->getErrorOutput() ?: $process->getOutput();
+
             $this->error('Backup database gagal.');
-            $this->line($process->getErrorOutput() ?: $process->getOutput());
+            $this->line($output);
+            $this->recordBackup($archiveFilename, TelegramBackup::STATUS_FAILED, error: 'Backup database gagal: '.trim($output));
 
             return self::FAILURE;
         }
@@ -71,16 +106,16 @@ class BackupDatabaseToTelegram extends Command
         $archiveProcess->run();
 
         if (! $archiveProcess->isSuccessful()) {
+            $output = $archiveProcess->getErrorOutput() ?: $archiveProcess->getOutput();
+
             $this->error('Kompresi backup database gagal.');
-            $this->line($archiveProcess->getErrorOutput() ?: $archiveProcess->getOutput());
+            $this->line($output);
+            $this->recordBackup($archiveFilename, TelegramBackup::STATUS_FAILED, error: 'Kompresi backup gagal: '.trim($output));
 
             return self::FAILURE;
         }
 
-        if (! unlink($sqlPath)) {
-            $this->warn("File SQL sementara gagal dihapus: {$sqlPath}");
-        }
-
+        $archiveSize = filesize($archivePath) ?: null;
         $appName = config('app.name', 'Apotek POS App');
 
         $response = Telegraph::bot($botToken)
@@ -92,13 +127,49 @@ class BackupDatabaseToTelegram extends Command
         if ($response->telegraphError()) {
             $this->error('Gagal mengirim backup ke Telegram.');
             $this->line($response->body());
+            $this->recordBackup($archiveFilename, TelegramBackup::STATUS_FAILED, $archiveSize, error: 'Gagal mengirim ke Telegram: '.$response->body());
 
             return self::FAILURE;
         }
 
+        $this->recordBackup(
+            $archiveFilename,
+            TelegramBackup::STATUS_SENT,
+            $archiveSize,
+            $response->telegraphMessageId(),
+            $response->json('result.document.file_id'),
+        );
+
         $this->info("Backup database berhasil dikirim ke Telegram: {$archiveFilename}");
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Log the backup so the backup page can list it (the Bot API cannot list a
+     * channel's history). A logging failure must never fail the backup itself.
+     */
+    private function recordBackup(
+        string $filename,
+        string $status,
+        ?int $fileSize = null,
+        ?int $messageId = null,
+        ?string $fileId = null,
+        ?string $error = null,
+    ): void {
+        try {
+            TelegramBackup::query()->create([
+                'filename' => $filename,
+                'file_size' => $fileSize,
+                'status' => $status,
+                'telegram_message_id' => $messageId,
+                'telegram_file_id' => $fileId,
+                'error_message' => $error !== null ? mb_substr($error, 0, 2000) : null,
+            ]);
+        } catch (\Throwable $exception) {
+            report($exception);
+            $this->warn('Backup tidak tercatat di daftar backup Telegram: '.$exception->getMessage());
+        }
     }
 
     /**

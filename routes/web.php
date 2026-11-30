@@ -23,6 +23,10 @@ Route::group(['middleware' => ['auth', 'verified']], function () {
         Route::get('/backups', [\App\Http\Controllers\DatabaseBackupController::class, 'index'])->name('backups.index');
         Route::post('/backups', [\App\Http\Controllers\DatabaseBackupController::class, 'store'])->name('backups.store');
         Route::get('/backups/{backup}/download', [\App\Http\Controllers\DatabaseBackupController::class, 'download'])->name('backups.download');
+        Route::get('/telegram-backups', [\App\Http\Controllers\TelegramBackupController::class, 'index'])->name('telegram-backups.index');
+        Route::get('/telegram-backups/settings', [\App\Http\Controllers\TelegramBackupController::class, 'settings'])->name('telegram-backups.settings');
+        Route::put('/telegram-backups/settings', [\App\Http\Controllers\TelegramBackupController::class, 'updateSettings'])->name('telegram-backups.settings.update');
+        Route::get('/telegram-backups/{telegramBackup}/download', [\App\Http\Controllers\TelegramBackupController::class, 'download'])->name('telegram-backups.download');
 
         Route::patch('/cashiers/{cashier}/deactivate', [\App\Http\Controllers\CashierUserController::class, 'deactivate'])->name('cashiers.deactivate');
         Route::patch('/cashiers/{cashier}/activate', [\App\Http\Controllers\CashierUserController::class, 'activate'])->name('cashiers.activate');

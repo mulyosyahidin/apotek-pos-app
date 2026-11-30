@@ -27,7 +27,7 @@ Keterangan status: ⏳ Belum diperbaiki · 🔧 Sedang dikerjakan · ✅ Sudah d
 | [13](#bug-13) | Kasir bisa menghapus produk serta mengubah harga dan stok | 🟡 Sedang | ⏳ Belum diperbaiki |
 | [14](#bug-14) | Item yang sama ditambahkan berkali-kali bisa melebihi stok | 🟡 Sedang | ✅ Sudah diperbaiki |
 | [15](#bug-15) | Backup bisa macet atau kehilangan cadangan lama | 🟡 Sedang | ✅ Sudah diperbaiki |
-| [16](#bug-16) | Backup Telegram menumpuk di disk | 🟡 Sedang | ⏳ Belum diperbaiki |
+| [16](#bug-16) | Backup Telegram menumpuk di disk | 🟡 Sedang | ✅ Sudah diperbaiki |
 | [17](#bug-17) | Filter laporan custom tanpa tanggal salah label / error 500 | 🟢 Rendah | ⏳ Belum diperbaiki |
 | [18](#bug-18) | `per_page` tidak dibatasi | 🟢 Rendah | ⏳ Belum diperbaiki |
 | [19](#bug-19) | API pencarian produk tanpa `limit` | 🟢 Rendah | ⏳ Belum diperbaiki |
@@ -340,9 +340,21 @@ Lokasi: `CashierController.php:50-112`
 - `BackupDatabaseToTelegram` tidak pernah menghapus file `.tar.gz` setelah dikirim. Satu file bertambah setiap hari di `storage/app/backups/database`.
 - Kalau proses gagal, file `.sql` sementara juga tertinggal.
 
-**Status:** ⏳ Belum diperbaiki
+**Status:** ✅ Sudah diperbaiki (30 November 2026)
 
-**Perbaikan yang dilakukan:** -
+**Perbaikan yang dilakukan:**
+
+- **File sementara selalu dihapus** (`app/Console/Commands/BackupDatabaseToTelegram.php`). Proses dump → kompres → kirim dipindah ke method `dumpAndSend()` dan dibungkus `try/finally`: file `.sql` dan `.tar.gz` dihapus apa pun hasilnya (berhasil, dump gagal, kompres gagal, atau kirim ke Telegram gagal), jadi tidak ada lagi file yang menumpuk setiap hari.
+- **Tambahan fitur: menu "Backup Telegram"** (sidebar, di bawah "Backup Data"; khusus admin; `App\Http\Controllers\TelegramBackupController`). Terdiri dari dua halaman dengan tab: **Riwayat** (`/telegram-backups`, `TelegramBackups/Index.jsx`) dan **Pengaturan** (`/telegram-backups/settings`, `TelegramBackups/Settings.jsx`, berisi informasi bot dan form pengaturan).
+  - **Informasi bot:** nama bot dan @username (Bot API `getMe`) serta nama channel/grup tujuan (`getChat`). Dimuat setelah halaman tampil (`Inertia::defer`), dengan pesan error bila bot atau chat tidak dapat diakses.
+  - **Pengaturan token bot dan chat ID dari aplikasi.** Disimpan di tabel baru `settings` (migration `2026_11_30_000400_create_settings_table.php`, model `App\Models\Setting`, layanan `App\Services\TelegramSettings`). Token disimpan **terenkripsi** dengan `APP_KEY` dan tidak pernah dikirim ke browser; halaman hanya menampilkan 4 karakter terakhir dan sumbernya (aplikasi atau `.env`). Saat disimpan, token dan chat ID diuji ke Telegram dulu (format, `getMe`, `getChat`) sehingga token salah atau bot yang belum masuk channel langsung ditolak dengan pesan jelas. Bila belum diatur di aplikasi, `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` dari `.env` tetap dipakai. Perintah backup harian memakai pengaturan yang sama.
+  - **Riwayat backup:** aplikasi mencatat sendiri setiap pengiriman karena bot Telegram tidak bisa membaca riwayat channel. Tabel baru `telegram_backups` (migration `2026_11_30_000300_create_telegram_backups_table.php`, model `App\Models\TelegramBackup`) menyimpan nama file, ukuran, status `sent`/`failed`, ID pesan dan ID file Telegram, serta pesan error; kegagalan mencatat tidak menggagalkan backup. Halaman menampilkan 60 catatan terakhir.
+  - **Download ulang dari Telegram** lewat Bot API `getFile` (route `telegram-backups.download`; batas Bot API 20 MB, backup saat ini ±2,4 MB). Bila gagal muncul pesan error tanpa membocorkan token (`App\Services\TelegramBotApi`).
+  - Backup yang terkirim sebelum fitur ini ada tidak tercatat dan tidak muncul di riwayat.
+  - Dicek lewat tinker dengan Telegram tiruan (`Http::fake`): token salah format, token ditolak Telegram, dan chat yang tidak bisa diakses ditolak dengan pesan masing-masing; token dan chat yang benar tersimpan (token terenkripsi); menyimpan ulang tanpa token memakai token lama; info bot dan channel terbaca.
+- Test yang ada (`tests/Unit/BackupDatabaseToTelegramTest.php`) disesuaikan: sekarang memeriksa bahwa file `.sql` dan `.tar.gz` sudah terhapus setelah terkirim. Pemeriksaan isi arsip dan perbandingan lampiran dihapus karena arsipnya sudah tidak ada saat diperiksa; nama arsip tetap dicek lewat output perintah.
+- Dicek lewat tinker dengan Telegram palsu (`Telegraph::fake()`, tidak ada pesan terkirim) dan dump database lokal sungguhan: pengiriman berhasil tercatat `sent` (±2,4 MB), dump gagal tercatat `failed` dengan pesannya, dan pada kedua kasus folder `storage/app/backups/database/` kosong.
+- Belum dicek: halaman Backup Telegram di browser dan unduhan dari Telegram sungguhan (butuh catatan dengan ID file asli dari pengiriman nyata).
 
 ---
 
