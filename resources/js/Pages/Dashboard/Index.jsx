@@ -17,7 +17,7 @@ import { Button } from '@/Components/Catalyst/button';
 import InputError from '@/Components/InputError';
 import SweetAlert2 from 'react-sweetalert2';
 
-export default function DashboardIndex({ success, info }) {
+export default function DashboardIndex({ success }) {
     const { data, setData, post, processing, errors, reset } = useForm({
         name: '',
         phone_number: '',
@@ -29,6 +29,16 @@ export default function DashboardIndex({ success, info }) {
     const [customerType, setCustomerType] = useState('general');
 
     const [swalProps, setSwalProps] = useState({});
+
+    // react-sweetalert2 only opens when `show` changes, so reset it on close;
+    // otherwise a second popup on the same page would never appear.
+    const showAlert = (props) => {
+        setSwalProps({
+            ...props,
+            show: true,
+            onResolve: () => setSwalProps({ show: false }),
+        });
+    };
 
     const productSelectRef = useRef(null);
 
@@ -70,8 +80,7 @@ export default function DashboardIndex({ success, info }) {
         if (!tempProduct || tempQuantity <= 0) return;
 
         if (tempQuantity > tempMaxStock) {
-            setSwalProps({
-                show: true,
+            showAlert({
                 title: 'Stok tidak mencukupi',
                 text: `Stok ${tempProduct.name} saat ini hanya ${tempMaxStock}`,
                 icon: 'error',
@@ -188,11 +197,20 @@ export default function DashboardIndex({ success, info }) {
                     productSelectRef.current.reset();
                 }
 
-                setSwalProps({
-                    show: true,
+                showAlert({
                     title: 'Berhasil!',
                     text: 'Berhasil menambah transaksi',
                     icon: 'success',
+                });
+            },
+            onError: (errors) => {
+                // Keep the cart and form so the cashier can adjust and retry.
+                showAlert({
+                    title: 'Transaksi gagal',
+                    text:
+                        Object.values(errors)[0] ??
+                        'Transaksi tidak dapat disimpan.',
+                    icon: 'error',
                 });
             },
         });
@@ -204,15 +222,6 @@ export default function DashboardIndex({ success, info }) {
 
             <AdminLayout>
                 <Heading>KASIR</Heading>
-
-                {info && (
-                    <div
-                        className="mb-5 mt-5 border-l-4 border-yellow-400 bg-yellow-50 p-4 text-yellow-700 dark:bg-yellow-950/40 dark:text-yellow-200"
-                        role="alert"
-                    >
-                        <p>{info}</p>
-                    </div>
-                )}
 
                 <Divider className="my-10" soft />
 

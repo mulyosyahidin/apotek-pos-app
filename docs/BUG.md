@@ -15,7 +15,7 @@ Keterangan status: ⏳ Belum diperbaiki · 🔧 Sedang dikerjakan · ✅ Sudah d
 | [1](#bug-1) | Menghapus supplier, grup produk, atau user ikut menghapus permanen riwayat penjualan | 🔴 Kritis | ✅ Sudah diperbaiki |
 | [2](#bug-2) | Siapa pun bisa mendaftar lalu langsung menjadi kasir | 🔴 Kritis | ✅ Sudah diperbaiki |
 | [3](#bug-3) | Proses penjualan tidak memakai DB transaction maupun lock | 🔴 Kritis | ✅ Sudah diperbaiki |
-| [4](#bug-4) | Transaksi yang gagal karena stok kurang tetap terlihat "Berhasil" di layar | 🔴 Kritis | ⏳ Belum diperbaiki |
+| [4](#bug-4) | Transaksi yang gagal karena stok kurang tetap terlihat "Berhasil" di layar | 🔴 Kritis | ✅ Sudah diperbaiki |
 | [5](#bug-5) | Halaman detail laporan crash kalau ada produk yang sudah dihapus | 🟠 Tinggi | ⏳ Belum diperbaiki |
 | [6](#bug-6) | Menjual produk yang sudah dihapus menyebabkan error 500 | 🟠 Tinggi | ✅ Sudah diperbaiki |
 | [7](#bug-7) | Total yang ditampilkan bisa berbeda dengan yang ditagih | 🟠 Tinggi | ⏳ Belum diperbaiki |
@@ -118,9 +118,16 @@ Lokasi: `CashierController.php:50-112`
 - Bagi Inertia, respons ini termasuk sukses, jadi `onSuccess` di `resources/js/Pages/Dashboard/Index.jsx:177` tetap jalan: keranjang dikosongkan dan muncul popup **"Berhasil menambah transaksi"**.
 - Kasir bisa menyangka transaksi sudah tersimpan, padahal tidak.
 
-**Status:** ⏳ Belum diperbaiki
+**Status:** ✅ Sudah diperbaiki (30 November 2026)
 
-**Perbaikan yang dilakukan:** -
+**Perbaikan yang dilakukan:**
+
+- **Server mengirim validation error, bukan pesan `info`.** `CashierController@store` sekarang melempar `ValidationException` dengan key `items` ketika stok kurang atau produk sudah dihapus. Inertia lalu menjalankan `onError`, bukan `onSuccess`.
+- **Halaman kasir** (`resources/js/Pages/Dashboard/Index.jsx`): saat gagal muncul popup **"Transaksi gagal"** berisi alasannya, dan keranjang, nama, serta isian lain **tidak dikosongkan** sehingga kasir tinggal menyesuaikan jumlah. Error validasi lain (misalnya nama kosong) juga tampil di popup yang sama.
+- **Popup bisa muncul berulang kali.** `react-sweetalert2` hanya membuka popup ketika nilai `show` berubah, jadi popup kedua di halaman yang sama (misalnya "Berhasil!" setelah "Transaksi gagal") sebelumnya tidak akan muncul. Sekarang semua popup lewat helper `showAlert` yang mereset `show` saat popup ditutup.
+- Banner kuning `info` dan prop `info` di `DashboardController` dihapus karena tidak dipakai lagi.
+- Test yang ada di `tests/Feature/CashierSaleTest.php` disesuaikan: kegagalan sekarang diperiksa dengan `assertSessionHasErrors(['items' => ...])`.
+- Diverifikasi di browser (Google Chrome): sebelum perbaikan, menyimpan 6 botol saat stok 5 menampilkan popup "Berhasil!" dan mengosongkan keranjang walau transaksi tidak tersimpan. Setelah perbaikan muncul popup "Transaksi gagal" dengan keranjang tetap utuh, lalu setelah jumlah dikurangi transaksi tersimpan dan popup "Berhasil!" muncul.
 
 ---
 
@@ -149,7 +156,7 @@ Lokasi: `CashierController.php:50-112`
 **Perbaikan yang dilakukan:**
 
 - `CashierController@store` sekarang memuat produk lewat query yang otomatis mengabaikan produk yang di-soft delete. Kalau ada produk terhapus di keranjang, transaksi dibatalkan seluruhnya dan kasir mendapat pesan "Produk dengan ID ... tidak ditemukan atau sudah dihapus", bukan error 500.
-- Pesan ini masih dikirim sebagai `info` (redirect biasa), jadi masih terkena bug #4.
+- Sejak perbaikan #4, pesan ini dikirim sebagai validation error dan tampil di popup "Transaksi gagal".
 
 <a id="bug-7"></a>
 

@@ -8,6 +8,7 @@ use App\Models\Product_stock_history;
 use App\Models\Transaction;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class CashierController extends Controller
 {
@@ -128,7 +129,9 @@ class CashierController extends Controller
         });
 
         if ($failure) {
-            return redirect()->back()->with('info', $failure);
+            // A validation error (not a flash message) so the page's onError runs
+            // instead of onSuccess, and the cart is kept for the cashier to fix.
+            throw ValidationException::withMessages(['items' => $failure]);
         }
 
         return redirect()->back()->with('success', 'Berhasil menambah transaksi');

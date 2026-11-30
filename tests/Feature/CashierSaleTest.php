@@ -81,7 +81,7 @@ test('baris produk yang sama digabung sebelum cek stok', function () {
             ['id' => $product->id, 'quantity' => 3],
         ]))
         ->assertRedirect('/dashboard')
-        ->assertSessionHas('info', fn ($message) => str_contains($message, 'tidak mencukupi'));
+        ->assertSessionHasErrors(['items' => 'Stok produk Produk Uji tidak mencukupi. Stok saat ini: 5']);
 
     expect(Transaction::count())->toBe(0)
         ->and(Product_stock_history::count())->toBe(0)
@@ -114,7 +114,7 @@ test('stok kurang pada salah satu produk membatalkan seluruh penjualan', functio
             ['id' => $enough->id, 'quantity' => 2],
             ['id' => $short->id, 'quantity' => 5],
         ]))
-        ->assertSessionHas('info', fn ($message) => str_contains($message, 'Kurang'));
+        ->assertSessionHasErrors(['items' => 'Stok produk Kurang tidak mencukupi. Stok saat ini: 1']);
 
     expect(Transaction::count())->toBe(0)
         ->and($enough->fresh()->stock)->toBe(10)
@@ -159,7 +159,7 @@ test('produk yang sudah dihapus membatalkan penjualan tanpa error 500', function
             ['id' => $deleted->id, 'quantity' => 1],
         ]))
         ->assertRedirect('/dashboard')
-        ->assertSessionHas('info', fn ($message) => str_contains($message, 'sudah dihapus'));
+        ->assertSessionHasErrors(['items' => 'Produk dengan ID '.$deleted->id.' tidak ditemukan atau sudah dihapus.']);
 
     expect(Transaction::count())->toBe(0)
         ->and($active->fresh()->stock)->toBe(10);
