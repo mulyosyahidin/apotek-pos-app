@@ -1,72 +1,433 @@
-name: CI
+name: CI and Production Deployment
+run-name: >-
+  ${{ github.event_name == 'push' && format('CI development ({0})', github.sha) || format('Deploy production PR #{0}', github.event.pull_request.number) }}
 
+# Flow:
+# 1. Push to development: checks, MySQL migration test, build a candidate image
+#    (immutable digest), smoke test it, then the Quality Gate records the tested digest and opens
+#    or reuses the development -> main PR and notifies Telegram.
+# 2. Merging that PR into main: verify the development CI for the exact source
+#    commit, deploy the tested digest over Tailscale, notify Telegram.
 on:
   push:
-    branches:
-      - main
-  workflow_dispatch:
+    branches: [development]
+  pull_request:
+    branches: [main]
+    types: [closed]
 
 permissions:
   contents: read
-  packages: write
-
-env:
-  REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository_owner }}/${{ vars.IMAGE_NAME }}
 
 jobs:
-  build:
-    name: Build & Push Docker Image
+  frontend_checks:
+    name: Frontend Checks
+    if: github.event_name == 'push' && github.ref == 'refs/heads/development'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v3
+      - uses: actions/checkout@v4
         with:
-          registry: ${{ env.REGISTRY }}
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-frontend
+      - run: pnpm lint:check
+
+  php_checks:
+    name: PHP Checks
+    if: github.event_name == 'push' && github.ref == 'refs/heads/development'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      APP_ENV: testing
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-php
+      - run: composer validate --no-check-publish
+      - run: vendor/bin/pint --test
+      - run: composer typecheck
+
+  tests:
+    name: Laravel Tests
+    if: github.event_name == 'push' && github.ref == 'refs/heads/development'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-php
+      - uses: ./.github/actions/setup-frontend
+      # Tests run on in-memory SQLite (phpunit.xml); .env only provides APP_KEY.
+      - run: cp .env.example .env && php artisan key:generate --no-interaction
+      - name: Build assets for feature tests
+        run: pnpm build
+      - run: php artisan test
+
+  migration_tests:
+    name: Migration Test (MySQL 8.4)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/development'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The feature tests run on SQLite; this checks the migrations on the same
+    # MySQL major version as production, the way the app entrypoint runs them.
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-only-password
+          MYSQL_DATABASE: apotek_ci_testing
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci-only-password"
+          --health-interval=5s --health-timeout=5s --health-retries=24
+    env:
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: apotek_ci_testing
+      DB_USERNAME: root
+      DB_PASSWORD: ci-only-password
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-php
+      - run: cp .env.example .env && php artisan key:generate --no-interaction
+      - name: Migrate an empty database
+        run: php artisan migrate --force
+      - name: Seed twice; the entrypoint seeds on every start, so it must create one admin only
+        shell: bash
+        run: |
+          set -euo pipefail
+          php artisan db:seed --force
+          php artisan db:seed --force
+          admins="$(php artisan tinker --execute='echo App\Models\User::where("role", "admin")->count();')"
+          [[ "$admins" == 1 ]] || { echo "Expected 1 admin after seeding twice, got: $admins" >&2; exit 1; }
+      - name: Roll every migration back, then migrate again
+        run: |
+          php artisan migrate:reset --force
+          php artisan migrate --force
+
+  build_image:
+    name: Build Image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/development'
+    runs-on: ${{ vars.SERVER_ARCH == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      app: ${{ steps.images.outputs.app }}
+      platform: ${{ steps.repository.outputs.platform }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Set candidate image, unique tag and native platform
+        id: repository
+        env:
+          IMAGE_NAME: ${{ vars.IMAGE_NAME }}
+          SERVER_ARCH: ${{ vars.SERVER_ARCH }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$IMAGE_NAME" =~ ^[a-zA-Z0-9][a-zA-Z0-9._/-]*$ ]] || { echo "Set vars.IMAGE_NAME" >&2; exit 1; }
+          case "$SERVER_ARCH" in
+            x86_64) platform=linux/amd64 ;;
+            aarch64) platform=linux/arm64 ;;
+            *) echo "Set vars.SERVER_ARCH to the server's uname -m output (x86_64 or aarch64)." >&2; exit 1 ;;
+          esac
+          [[ "$(uname -m)" == "$SERVER_ARCH" ]] || { echo "The build runner does not match SERVER_ARCH." >&2; exit 1; }
+          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${IMAGE_NAME,,}" >> "$GITHUB_OUTPUT"
+          echo "tag=ci-$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          echo "platform=$platform" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build and Push
+      - name: Build and push the candidate image
         uses: docker/build-push-action@v6
+        id: app
         with:
           context: .
+          target: production
+          platforms: ${{ steps.repository.outputs.platform }}
           push: true
-          tags: |
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          tags: ${{ steps.repository.outputs.image }}:${{ steps.repository.outputs.tag }}
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=apotek-pos-app
+          cache-to: type=gha,scope=apotek-pos-app,mode=max
+      - name: Record the immutable candidate reference
+        id: images
+        env:
+          IMAGE: ${{ steps.repository.outputs.image }}
+          APP_DIGEST: ${{ steps.app.outputs.digest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$APP_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          echo "app=$IMAGE@$APP_DIGEST" >> "$GITHUB_OUTPUT"
+
+  smoke_test:
+    name: Smoke Test Image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/development'
+    needs: build_image
+    runs-on: ${{ vars.SERVER_ARCH == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Check the exact candidate digest
+        env:
+          APP_IMAGE: ${{ needs.build_image.outputs.app }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull "$APP_IMAGE"
+          # Bypass the entrypoint: it runs migrations against a real database.
+          run() { docker run --rm --entrypoint "$1" "$APP_IMAGE" "${@:2}"; }
+          run php artisan --version
+          run php -r 'foreach (["pdo_mysql", "gd", "intl", "zip", "bcmath"] as $e) { if (! extension_loaded($e)) { fwrite(STDERR, "Missing PHP extension $e\n"); exit(1); } }'
+          run php-fpm -t
+          run mysqldump --version
+          run test -f public/build/manifest.json
+
+  quality:
+    name: Quality Gate
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/development'
+    needs:
+      [
+        frontend_checks,
+        php_checks,
+        tests,
+        migration_tests,
+        build_image,
+        smoke_test,
+      ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every quality job to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          jq -e 'all(.[]; .result == "success")' <<< "$RESULTS" >/dev/null
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Certify the image tested by this source commit and CI attempt
+        env:
+          APP_IMAGE: ${{ needs.build_image.outputs.app }}
+          PLATFORM: ${{ needs.build_image.outputs.platform }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_tree="$(git rev-parse 'HEAD^{tree}')"
+          jq -n --arg repository "$GITHUB_REPOSITORY" \
+            --arg sourceSha "$GITHUB_SHA" --arg treeSha "$source_tree" \
+            --arg runId "$GITHUB_RUN_ID" --arg runAttempt "$GITHUB_RUN_ATTEMPT" \
+            --arg platform "$PLATFORM" --arg app "$APP_IMAGE" \
+            '{schemaVersion: 1, platform: $platform, repository: $repository,
+              sourceSha: $sourceSha, treeSha: $treeSha, runId: $runId,
+              runAttempt: $runAttempt, app: $app}' \
+            > "$RUNNER_TEMP/tested-images.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tested-images-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tested-images.json
+          retention-days: 90
+          if-no-files-found: error
+
+  release_pr:
+    name: Create Release PR and Notify Telegram
+    if: github.event_name == 'push' && github.ref == 'refs/heads/development' && needs.quality.result == 'success'
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Delivery errors stay visible on this job without invalidating the tested image.
+    continue-on-error: true
+    environment: notifications
+    concurrency:
+      group: apotek-pos-release-pr
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: Create or reuse the release PR and send its review link
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: node scripts/release-notifications.mjs pr
+
+  verify-ci:
+    name: Verify Development CI
+    if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      revision: ${{ steps.verify.outputs.revision }}
+      app: ${{ steps.images.outputs.app }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: Reuse the successful CI result for the exact source commit
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+          SOURCE_BRANCH: ${{ github.event.pull_request.head.ref }}
+          SOURCE_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_BRANCH" == development && "$SOURCE_REPOSITORY" == "$GITHUB_REPOSITORY" ]] || { echo "Production releases must come from this repository's development branch." >&2; exit 1; }
+          [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ && "$MERGE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          ci_run="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/pipeline.yml/runs" \
+            -f branch=development -f event=push -f head_sha="$SOURCE_SHA" -F per_page=1 \
+            --jq '.workflow_runs[0] // null')"
+          if ! jq -e --arg sha "$SOURCE_SHA" --arg repository "$GITHUB_REPOSITORY" \
+            '.head_sha == $sha and .head_branch == "development" and .event == "push" and .head_repository.full_name == $repository and .status == "completed" and .conclusion == "success"' \
+            <<< "$ci_run" >/dev/null; then
+            echo "The latest development CI run for the PR source commit must finish successfully before release. Once it passes, re-run the failed deployment jobs." >&2
+            exit 1
+          fi
+          ci_run_id="$(jq -r '.id' <<< "$ci_run")"
+          ci_attempt="$(jq -r '.run_attempt' <<< "$ci_run")"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ci_run_id/attempts/$ci_attempt/jobs?per_page=100" \
+            --jq '.jobs' > "$RUNNER_TEMP/development-ci-jobs.json"
+          jq -e --arg sha "$SOURCE_SHA" \
+            'any(.[]; .name == "Quality Gate" and .head_sha == $sha and .status == "completed" and .conclusion == "success")' \
+            "$RUNNER_TEMP/development-ci-jobs.json" >/dev/null || { echo "The source commit has no successful Quality Gate job in that CI attempt." >&2; exit 1; }
+          # A merge SHA can differ from its tested source SHA. Reuse CI only
+          # when both commits contain exactly the same repository contents.
+          source_tree="$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$SOURCE_SHA" --jq '.tree.sha')"
+          merge_tree="$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$MERGE_SHA" --jq '.tree.sha')"
+          [[ "$source_tree" =~ ^[a-f0-9]{40}$ && "$merge_tree" == "$source_tree" ]] || { echo "Merged contents differ from tested development. Merge main into development, pass CI, then open a new production PR." >&2; exit 1; }
+          echo "Verified development CI run $ci_run_id (attempt $ci_attempt)."
+          echo "revision=$MERGE_SHA" >> "$GITHUB_OUTPUT"
+          echo "source_sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
+          echo "source_tree=$source_tree" >> "$GITHUB_OUTPUT"
+          echo "run_id=$ci_run_id" >> "$GITHUB_OUTPUT"
+          echo "run_attempt=$ci_attempt" >> "$GITHUB_OUTPUT"
+
+      - name: Download and validate the tested image digest from that CI attempt
+        id: images
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ steps.verify.outputs.source_sha }}
+          SOURCE_TREE: ${{ steps.verify.outputs.source_tree }}
+          CI_RUN_ID: ${{ steps.verify.outputs.run_id }}
+          CI_ATTEMPT: ${{ steps.verify.outputs.run_attempt }}
+          IMAGE_NAME: ${{ vars.IMAGE_NAME }}
+          SERVER_ARCH: ${{ vars.SERVER_ARCH }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$IMAGE_NAME" =~ ^[a-zA-Z0-9][a-zA-Z0-9._/-]*$ ]] || { echo "Set vars.IMAGE_NAME" >&2; exit 1; }
+          case "$SERVER_ARCH" in
+            x86_64) export EXPECTED_PLATFORM=linux/amd64 ;;
+            aarch64) export EXPECTED_PLATFORM=linux/arm64 ;;
+            *) echo "Set vars.SERVER_ARCH to x86_64 or aarch64." >&2; exit 1 ;;
+          esac
+          export EXPECTED_IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${IMAGE_NAME,,}"
+          evidence="$RUNNER_TEMP/tested-images"
+          gh run download "$CI_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name "tested-images-$CI_ATTEMPT" --dir "$evidence"
+          node scripts/release-images.mjs "$evidence/tested-images.json" >> "$GITHUB_OUTPUT"
 
   deploy:
-    name: Deploy to Server
+    name: Deploy Production over Tailscale
+    timeout-minutes: 30
+    needs: verify-ci
+    if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main'
     runs-on: ubuntu-latest
-    needs: build
-    if: github.event_name == 'push'
+    environment: production
+    concurrency:
+      group: apotek-pos-production
+      cancel-in-progress: false
+    env:
+      REVISION: ${{ needs.verify-ci.outputs.revision }}
+      # Tested digest. Not DOCKER_IMAGE: that is the server's local tag in its .env.
+      APP_IMAGE: ${{ needs.verify-ci.outputs.app }}
+      DEPLOY_HOST: ${{ vars.HOST }}
+      DEPLOY_USER: ${{ vars.USERNAME }}
+      APP_PATH: ${{ vars.APP_PATH }}
+      SERVER_ARCH: ${{ vars.SERVER_ARCH }}
+      REGISTRY_USER: ${{ github.repository_owner }}
     steps:
-      - name: Debug Variables
+      - name: Validate deployment parameters and reject an obsolete release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
-          echo "IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}"
-          echo "HOST: ${{ vars.HOST }}"
-          echo "USERNAME: ${{ vars.USERNAME }}"
-          echo "APP_PATH: ${{ vars.APP_PATH }}"
-
-      - name: Tailscale
-        uses: tailscale/github-action@v4
+          set -euo pipefail
+          [[ "$REVISION" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$APP_IMAGE" =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$ ]] || { echo "The tested image digest is missing." >&2; exit 1; }
+          [[ "$DEPLOY_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || { echo "Set vars.HOST to a Tailscale IP/MagicDNS name." >&2; exit 1; }
+          [[ "$DEPLOY_USER" =~ ^[a-z_][a-z0-9_-]*$ ]] || { echo "Set vars.USERNAME." >&2; exit 1; }
+          [[ "$APP_PATH" =~ ^/[a-zA-Z0-9_./-]+$ && "$APP_PATH" != / && "$APP_PATH" != *..* ]] || { echo "Set vars.APP_PATH to a dedicated absolute directory without spaces or dot-dot." >&2; exit 1; }
+          [[ "$SERVER_ARCH" == x86_64 || "$SERVER_ARCH" == aarch64 ]] || { echo "Set vars.SERVER_ARCH." >&2; exit 1; }
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          [[ "$latest" == "$REVISION" ]] || { echo "Main has a newer revision; refusing stale rollout." >&2; exit 1; }
+      - name: Validate deployment SSH key and show its public fingerprint
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$SSH_KEY" || { echo "SSH_KEY is missing for this deployment environment." >&2; exit 1; }
+          umask 077
+          key_file="$(mktemp "$RUNNER_TEMP/apotek-pos-ssh.XXXXXX")"
+          trap 'rm -f -- "$key_file"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$key_file"
+          if ! public_key="$(ssh-keygen -y -P '' -f "$key_file" 2>/dev/null)"; then
+            echo "SSH_KEY must contain a complete private key. Check its format; encrypted keys require passphrase configuration, which this workflow does not currently provide." >&2
+            exit 1
+          fi
+          echo "Deployment public key fingerprint (compare with the target user's authorized_keys):"
+          printf '%s\n' "$public_key" | ssh-keygen -lf -
+      - uses: tailscale/github-action@v4
         with:
           oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
           oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
           tags: tag:ci
           ping: ${{ vars.HOST }}
-
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1.2.0
         env:
@@ -75,14 +436,49 @@ jobs:
           host: ${{ vars.HOST }}
           username: ${{ vars.USERNAME }}
           key: ${{ secrets.SSH_KEY }}
-          envs: GHCR_PAT
+          command_timeout: 25m
+          envs: GHCR_PAT,APP_PATH,REVISION,APP_IMAGE,REGISTRY_USER,SERVER_ARCH
           script: |
-            cd ${{ vars.APP_PATH }}
+            bash -se <<'REMOTE'
+            set -euo pipefail
+            test -n "$GHCR_PAT"
+            [[ "$(uname -m)" == "$SERVER_ARCH" ]] || { echo "The server architecture does not match SERVER_ARCH." >&2; exit 1; }
+            cd "$APP_PATH"
+            # The server keeps its own .env (git-ignored); sync only the versioned files.
             git fetch origin main
-            git reset --hard origin/main
-            echo "$GHCR_PAT" | docker login ghcr.io -u ${{ github.repository_owner }} --password-stdin
-            set +e
-            ./scripts/deploy.sh remote ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
-            status=$?
-            docker logout ghcr.io
-            exit $status
+            [[ "$(git rev-parse FETCH_HEAD)" == "$REVISION" ]] || { echo "Main has advanced; refusing stale rollout." >&2; exit 1; }
+            git reset --hard "$REVISION"
+            export DOCKER_CONFIG
+            DOCKER_CONFIG="$(mktemp -d)"
+            trap 'docker logout ghcr.io >/dev/null 2>&1 || true; rm -rf "$DOCKER_CONFIG"' EXIT
+            printf '%s' "$GHCR_PAT" | docker login ghcr.io --username "$REGISTRY_USER" --password-stdin
+            unset GHCR_PAT
+            # The app entrypoint runs the database migrations when it starts.
+            bash scripts/deploy.sh remote "$APP_IMAGE"
+            REMOTE
+
+  notify_deployment:
+    name: Notify Deployment Result on Telegram
+    if: always() && github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main'
+    needs: [verify-ci, deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    environment: notifications
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: Send the actual verification and deployment result
+        env:
+          VERIFY_RESULT: ${{ needs.verify-ci.result }}
+          DEPLOY_RESULT: ${{ needs.deploy.result }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: node scripts/release-notifications.mjs deploy

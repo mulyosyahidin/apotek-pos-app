@@ -99,6 +99,13 @@ export default [
         },
     },
     {
+        // CI release scripts run on Node (GitHub Actions), not in the browser.
+        files: ['scripts/**/*.mjs'],
+        languageOptions: {
+            globals: globals.node,
+        },
+    },
+    {
         files: ['**/*.jsx'],
         // eslint-plugin-import's order fixer uses a SourceCode API removed in ESLint 10.
         rules: { 'import/order': 'off' },
