@@ -67,9 +67,8 @@ test('stok yang tidak diubah di form tidak menimpa penjualan yang terjadi saat f
     expect($product->stock)->toBe(7)
         ->and($product->name)->toBe('Nama Baru');
 
-    $history = Product_stock_history::sole();
-    expect($history->stock_before)->toBe(7)
-        ->and($history->stock_after)->toBe(7);
+    // Stock did not change, so no stock history is recorded (bug #12).
+    expect(Product_stock_history::count())->toBe(0);
 });
 
 test('stok yang diubah ditolak jika stok di database berubah sejak form dibuka', function () {

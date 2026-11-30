@@ -315,6 +315,11 @@ class ProductController extends Controller
 
             $locked->update($data);
 
+            // Only record a stock history when the stock actually changed.
+            if ((int) $data['stock'] === $currentStock) {
+                return;
+            }
+
             Product_stock_history::create([
                 'user_id' => $request->user()->id,
                 'product_id' => $locked->id,

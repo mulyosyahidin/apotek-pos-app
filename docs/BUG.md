@@ -23,7 +23,7 @@ Keterangan status: ⏳ Belum diperbaiki · 🔧 Sedang dikerjakan · ✅ Sudah d
 | [9](#bug-9) | Produk kedaluwarsa tidak bisa diedit | 🟠 Tinggi | ✅ Sudah diperbaiki |
 | [10](#bug-10) | Cache harga produk tidak selalu dihapus | 🟡 Sedang | ✅ Sudah diperbaiki |
 | [11](#bug-11) | Tanda `stock_change` tidak konsisten | 🟡 Sedang | ✅ Sudah diperbaiki |
-| [12](#bug-12) | Riwayat stok kosong menumpuk | 🟡 Sedang | ⏳ Belum diperbaiki |
+| [12](#bug-12) | Riwayat stok kosong menumpuk | 🟡 Sedang | ✅ Sudah diperbaiki |
 | [13](#bug-13) | Kasir bisa menghapus produk serta mengubah harga dan stok | 🟡 Sedang | ⏳ Belum diperbaiki |
 | [14](#bug-14) | Item yang sama ditambahkan berkali-kali bisa melebihi stok | 🟡 Sedang | ⏳ Belum diperbaiki |
 | [15](#bug-15) | Backup bisa macet atau kehilangan cadangan lama | 🟡 Sedang | ⏳ Belum diperbaiki |
@@ -269,9 +269,13 @@ Lokasi: `CashierController.php:50-112`
 - Setiap edit produk mencatat riwayat stok walaupun stoknya tidak berubah.
 - Data produksi: ada **2.161 baris** dengan `stock_change = 0` yang tidak berguna.
 
-**Status:** ⏳ Belum diperbaiki
+**Status:** ✅ Sudah diperbaiki (30 November 2026)
 
-**Perbaikan yang dilakukan:** -
+**Perbaikan yang dilakukan:**
+
+- `ProductController@update` hanya mencatat riwayat stok bila stok benar-benar berubah. Edit produk yang tidak mengubah stok (misalnya hanya mengganti harga, nama, atau status) tidak lagi menambah baris riwayat.
+- Test yang ada di `tests/Feature/ProductStockUpdateTest.php` disesuaikan: edit tanpa perubahan stok sekarang diharapkan tidak menghasilkan riwayat sama sekali.
+- **Data lama tidak dihapus:** 2.164 baris riwayat dengan perubahan 0 yang sudah ada tetap tersimpan.
 
 <a id="bug-13"></a>
 
