@@ -1,0 +1,309 @@
+# Laporan Scan Potensi Bug — Apotek POS App
+
+Tanggal scan: 30 November 2026
+
+Cakupan: semua controller, model, migration, job backup, dan halaman kasir (frontend). Temuan dicocokkan dengan data produksi (backup `db_apotek_20261130_000006`).
+
+Ringkasan: ada **4 bug kritis**. Dua bisa menghapus atau merusak riwayat penjualan, dua lagi membuka akses kasir ke siapa saja dan membuat transaksi tercatat dobel.
+
+## Status perbaikan
+
+Keterangan status: ⏳ Belum diperbaiki · 🔧 Sedang dikerjakan · ✅ Sudah diperbaiki · ➖ Tidak diperbaiki (disengaja / diterima)
+
+| # | Bug | Tingkat | Status |
+|---|-----|---------|--------|
+| [1](#bug-1) | Menghapus supplier, grup produk, atau user ikut menghapus permanen riwayat penjualan | 🔴 Kritis | ✅ Sudah diperbaiki |
+| [2](#bug-2) | Siapa pun bisa mendaftar lalu langsung menjadi kasir | 🔴 Kritis | ⏳ Belum diperbaiki |
+| [3](#bug-3) | Proses penjualan tidak memakai DB transaction maupun lock | 🔴 Kritis | ⏳ Belum diperbaiki |
+| [4](#bug-4) | Transaksi yang gagal karena stok kurang tetap terlihat "Berhasil" di layar | 🔴 Kritis | ⏳ Belum diperbaiki |
+| [5](#bug-5) | Halaman detail laporan crash kalau ada produk yang sudah dihapus | 🟠 Tinggi | ⏳ Belum diperbaiki |
+| [6](#bug-6) | Menjual produk yang sudah dihapus menyebabkan error 500 | 🟠 Tinggi | ⏳ Belum diperbaiki |
+| [7](#bug-7) | Total yang ditampilkan bisa berbeda dengan yang ditagih | 🟠 Tinggi | ⏳ Belum diperbaiki |
+| [8](#bug-8) | Produk kedaluwarsa dan nonaktif tetap bisa dijual | 🟠 Tinggi | ⏳ Belum diperbaiki |
+| [9](#bug-9) | Produk kedaluwarsa tidak bisa diedit | 🟠 Tinggi | ⏳ Belum diperbaiki |
+| [10](#bug-10) | Cache harga produk tidak selalu dihapus | 🟡 Sedang | ⏳ Belum diperbaiki |
+| [11](#bug-11) | Tanda `stock_change` tidak konsisten | 🟡 Sedang | ⏳ Belum diperbaiki |
+| [12](#bug-12) | Riwayat stok kosong menumpuk | 🟡 Sedang | ⏳ Belum diperbaiki |
+| [13](#bug-13) | Kasir bisa menghapus produk serta mengubah harga dan stok | 🟡 Sedang | ⏳ Belum diperbaiki |
+| [14](#bug-14) | Item yang sama ditambahkan berkali-kali bisa melebihi stok | 🟡 Sedang | ⏳ Belum diperbaiki |
+| [15](#bug-15) | Backup bisa macet atau kehilangan cadangan lama | 🟡 Sedang | ⏳ Belum diperbaiki |
+| [16](#bug-16) | Backup Telegram menumpuk di disk | 🟡 Sedang | ⏳ Belum diperbaiki |
+| [17](#bug-17) | Filter laporan custom tanpa tanggal salah label / error 500 | 🟢 Rendah | ⏳ Belum diperbaiki |
+| [18](#bug-18) | `per_page` tidak dibatasi | 🟢 Rendah | ⏳ Belum diperbaiki |
+| [19](#bug-19) | API pencarian produk tanpa `limit` | 🟢 Rendah | ⏳ Belum diperbaiki |
+| [20](#bug-20) | Password database terlihat di argumen `mysqldump` | 🟢 Rendah | ⏳ Belum diperbaiki |
+| [21](#bug-21) | `limitText(null)` menyebabkan crash | 🟢 Rendah | ⏳ Belum diperbaiki |
+
+Detail perbaikan untuk setiap bug ada di bagian **Perbaikan yang dilakukan** pada masing-masing bug.
+
+---
+
+## 🔴 Kritis
+
+<a id="bug-1"></a>
+
+### 1. Menghapus supplier, grup produk, atau user ikut menghapus permanen riwayat penjualan
+
+- Di `database/migrations/2025_02_16_231226_create_products_table.php:33-34`, foreign key ke supplier dan grup produk memakai `cascadeOnDelete`.
+- Supplier dan grup produk tidak memakai soft delete, jadi `SupplierController.php:163` dan `ProductGroupController.php:122` benar-benar menghapus barisnya.
+- Akibatnya database ikut menghapus semua produk milik supplier atau grup itu. Penghapusan ini melewati soft delete produk. Lalu `transaction_items` dan `product_stock_histories` produk itu ikut terhapus.
+- Total di tabel `transactions` tetap ada, tetapi item-itemnya hilang. Laporan dan audit jadi rusak.
+- Pola yang sama berlaku untuk user. `transactions.user_id` memakai `cascadeOnDelete`, dan `ProfileController.php:56` membolehkan user menghapus akunnya sendiri. Kalau itu terjadi, **semua transaksi kasir tersebut ikut terhapus**.
+
+**Status:** ✅ Sudah diperbaiki (30 November 2026)
+
+**Perbaikan yang dilakukan:**
+
+- **Foreign key diubah ke `restrictOnDelete`** lewat migration baru `database/migrations/2026_11_30_000000_protect_sales_history_from_cascading_deletes.php`. Kolom yang diubah: `products.supplier_id`, `products.product_group_id`, `transactions.user_id`, `transaction_items.product_id`, `product_stock_histories.product_id`, dan `product_stock_histories.user_id`. Hard delete baris yang masih dipakai (dari aplikasi, tinker, atau phpMyAdmin) sekarang ditolak database. `transaction_items.transaction_id` tetap cascade karena item memang bagian dari transaksi.
+- **Soft delete untuk supplier dan grup produk.** Migration yang sama menambah kolom `deleted_at`, dan model `app/Models/Supplier.php` serta `app/Models/Product_group.php` memakai `SoftDeletes`. Tombol "Hapus" tetap jalan; produk dan riwayatnya tidak ikut terhapus dan tampil tanpa supplier/grup.
+- **Validasi tambah produk** (`ProductController@store`) sekarang menolak supplier/grup yang sudah dihapus (`exists:...,deleted_at,NULL`). Validasi edit produk tetap menerima supplier/grup lama supaya produk lama masih bisa disimpan.
+- **Teks dialog hapus grup produk** (`resources/js/Pages/ProductGroups/Index.jsx`) diperbarui; sebelumnya menyebut produk dalam grup ikut dihapus.
+- **Fitur hapus akun sendiri dihapus:** route `DELETE /profile`, method `ProfileController@destroy`, komponen `resources/js/Pages/Profile/Partials/DeleteUserForm.jsx` (sudah tidak dipakai di halaman profil), dan dua test lama untuk fitur itu di `tests/Feature/ProfileTest.php`.
+- **Pengganti hapus kasir: fitur nonaktifkan kasir oleh admin.** Kolom baru `users.is_active` (migration `2026_11_30_000100_add_is_active_to_users_table.php`); tombol Nonaktifkan/Aktifkan dengan dialog konfirmasi di halaman detail kasir dan kolom Status di daftar kasir; route `cashiers.deactivate` / `cashiers.activate`. Kasir nonaktif ditolak saat login (pesan khusus hanya muncul jika password benar), sesi yang sedang berjalan langsung dikeluarkan oleh middleware `EnsureUserIsActive`, dan akses API ditolak oleh `EnsureUserHasRole`.
+
+<a id="bug-2"></a>
+
+### 2. Siapa pun bisa mendaftar lalu langsung menjadi kasir
+
+- `/register` terbuka untuk umum (`routes/auth.php:15-18`).
+- `RegisteredUserController.php:39` tidak mengisi `role`, jadi user baru mendapat nilai default kolom: `cashier`.
+- `User` tidak mengimplementasikan `MustVerifyEmail`, sehingga middleware `verified` selalu lolos.
+- Akibatnya orang luar bisa masuk ke kasir, mengedit stok dan harga, bahkan menghapus produk.
+
+**Status:** ⏳ Belum diperbaiki
+
+**Perbaikan yang dilakukan:** -
+
+<a id="bug-3"></a>
+
+### 3. Proses penjualan tidak memakai DB transaction maupun lock
+
+Lokasi: `CashierController.php:50-112`
+
+- **Data bisa tersimpan setengah.** Header transaksi dibuat lebih dulu, lalu item disimpan satu per satu. Kalau ada error di tengah jalan, sebagian item tidak tercatat.
+  - Di data produksi ada **6 transaksi (ID 141, 142, 143, 145, 151, 166 — 28 April 2025)** yang total di header-nya tidak sama dengan jumlah itemnya, sesuai dengan pola ini.
+- **Race condition.** Dua kasir yang menjual produk yang sama pada saat bersamaan bisa sama-sama lolos cek stok, sehingga stok terjual melebihi persediaan.
+- **Update stok yang hilang.** `ProductController@update` (baris 275-279) menimpa stok dengan nilai dari form. Penjualan yang terjadi di antara saat form dibuka dan saat disimpan jadi hilang dari hitungan stok.
+
+**Status:** ⏳ Belum diperbaiki
+
+**Perbaikan yang dilakukan:** -
+
+<a id="bug-4"></a>
+
+### 4. Transaksi yang gagal karena stok kurang tetap terlihat "Berhasil" di layar
+
+- Saat stok kurang, server mengembalikan `redirect()->back()->with('info', ...)` (`CashierController.php:55`).
+- Bagi Inertia, respons ini termasuk sukses, jadi `onSuccess` di `resources/js/Pages/Dashboard/Index.jsx:177` tetap jalan: keranjang dikosongkan dan muncul popup **"Berhasil menambah transaksi"**.
+- Kasir bisa menyangka transaksi sudah tersimpan, padahal tidak.
+
+**Status:** ⏳ Belum diperbaiki
+
+**Perbaikan yang dilakukan:** -
+
+---
+
+## 🟠 Tinggi
+
+<a id="bug-5"></a>
+
+### 5. Halaman detail laporan crash kalau ada produk yang sudah dihapus
+
+- `resources/js/Pages/Reports/Show.jsx:123` memanggil `item.product.name`. Relasi ke produk yang sudah di-soft delete mengembalikan `null`, sehingga halaman menjadi putih (TypeError).
+- Data produksi: ada **198 produk terhapus**, dan **348 transaksi** tidak bisa dibuka detailnya.
+
+**Status:** ⏳ Belum diperbaiki
+
+**Perbaikan yang dilakukan:** -
+
+<a id="bug-6"></a>
+
+### 6. Menjual produk yang sudah dihapus menyebabkan error 500
+
+- Rule `exists:products,id` (`CashierController.php:21`) tidak memeriksa soft delete, jadi produk terhapus tetap lolos validasi.
+- Setelah itu `Product::find()` mengembalikan `null`, dan `$getProduct->stock` (baris 53) memicu error.
+
+**Status:** ⏳ Belum diperbaiki
+
+**Perbaikan yang dilakukan:** -
+
+<a id="bug-7"></a>
+
+### 7. Total yang ditampilkan bisa berbeda dengan yang ditagih
+
+- Setelah transaksi bertipe Medis, `reset()` mengembalikan `data.customer_type` ke `general`. Tetapi state `customerType` (`resources/js/Pages/Dashboard/Index.jsx:29`) tetap `medical`.
+- Untuk transaksi berikutnya, dropdown menampilkan "Umum" tetapi total dihitung dengan harga Medis. Server sendiri menagih dengan harga Umum.
+
+**Status:** ⏳ Belum diperbaiki
+
+**Perbaikan yang dilakukan:** -
+
+<a id="bug-8"></a>
+
+### 8. Produk kedaluwarsa dan nonaktif tetap bisa dijual
+
+- Backend tidak mengecek `expire_date` maupun `status`.
+- Data produksi: ada **80 item terjual setelah tanggal kedaluwarsanya**.
+- Ini juga berlaku untuk produk yang dinonaktifkan selama dia sudah ada di keranjang atau dikirim langsung ke API.
+
+**Status:** ⏳ Belum diperbaiki
+
+**Perbaikan yang dilakukan:** -
+
+<a id="bug-9"></a>
+
+### 9. Produk kedaluwarsa tidak bisa diedit
+
+- Validasi update memakai `expire_date => after:today` (`ProductController.php:210`).
+- Produk yang sudah kedaluwarsa atau kedaluwarsa hari ini tidak bisa disimpan, misalnya untuk menonaktifkannya, kecuali tanggalnya diubah.
+
+**Status:** ⏳ Belum diperbaiki
+
+**Perbaikan yang dilakukan:** -
+
+---
+
+## 🟡 Sedang
+
+<a id="bug-10"></a>
+
+### 10. Cache harga produk tidak selalu dihapus
+
+- `findProductById` menyimpan model produk di cache selama 1 hari.
+- `destroy` tidak menghapus cache tersebut, dan perubahan stok tidak berdampak ke cache.
+- Harga memang dihapus dari cache saat produk di-update, jadi saat ini relatif aman. Tetapi kode ini rapuh kalau ada jalur update lain, misalnya import atau tinker.
+
+**Status:** ⏳ Belum diperbaiki
+
+**Perbaikan yang dilakukan:** -
+
+<a id="bug-11"></a>
+
+### 11. Tanda `stock_change` tidak konsisten
+
+- Untuk penjualan, nilainya positif (`before - after`, `CashierController.php:96`). Untuk update stok, pengurangan dicatat negatif (`after - before`, `ProductController.php:277`).
+- Data produksi: semua 65.246 riwayat penjualan bertanda positif.
+
+**Status:** ⏳ Belum diperbaiki
+
+**Perbaikan yang dilakukan:** -
+
+<a id="bug-12"></a>
+
+### 12. Riwayat stok kosong menumpuk
+
+- Setiap edit produk mencatat riwayat stok walaupun stoknya tidak berubah.
+- Data produksi: ada **2.161 baris** dengan `stock_change = 0` yang tidak berguna.
+
+**Status:** ⏳ Belum diperbaiki
+
+**Perbaikan yang dilakukan:** -
+
+<a id="bug-13"></a>
+
+### 13. Kasir bisa menghapus produk serta mengubah harga dan stok
+
+- `Route::resource('products')` berada di grup `role:admin,cashier` (`routes/web.php:15`).
+- Perlu dikonfirmasi apakah ini memang disengaja.
+
+**Status:** ⏳ Belum diperbaiki
+
+**Perbaikan yang dilakukan:** -
+
+<a id="bug-14"></a>
+
+### 14. Item yang sama ditambahkan berkali-kali bisa melebihi stok
+
+- `handleAddItem` hanya mengecek `tempQuantity` terhadap stok, bukan jumlahnya ditambah kuantitas yang sudah ada di keranjang. Server tetap menolak, tetapi lalu terkena bug #4.
+- Tidak ada pengecekan bahwa jumlah bayar ≥ total.
+
+**Status:** ⏳ Belum diperbaiki
+
+**Perbaikan yang dilakukan:** -
+
+<a id="bug-15"></a>
+
+### 15. Backup bisa macet atau kehilangan cadangan lama
+
+- `DatabaseBackupController@store` (baris 65-70) menghapus semua backup lama sebelum backup baru selesai. Kalau backup baru gagal, tidak ada cadangan sama sekali.
+- Kalau worker mati keras, status tertahan di `Processing` selamanya. Akibatnya backup baru diblokir permanen (baris 52-63).
+
+**Status:** ⏳ Belum diperbaiki
+
+**Perbaikan yang dilakukan:** -
+
+<a id="bug-16"></a>
+
+### 16. Backup Telegram menumpuk di disk
+
+- `BackupDatabaseToTelegram` tidak pernah menghapus file `.tar.gz` setelah dikirim. Satu file bertambah setiap hari di `storage/app/backups/database`.
+- Kalau proses gagal, file `.sql` sementara juga tertinggal.
+
+**Status:** ⏳ Belum diperbaiki
+
+**Perbaikan yang dilakukan:** -
+
+---
+
+## 🟢 Rendah
+
+<a id="bug-17"></a>
+
+### 17. Filter laporan custom tanpa tanggal salah label / error 500
+
+- Laporan dengan filter custom (`time=6`) tanpa tanggal menampilkan label tanggal hari ini, padahal datanya tidak difilter. Tanggal yang tidak valid menyebabkan error 500 di `Carbon::parse` (`ReportController.php:104,133`).
+
+**Status:** ⏳ Belum diperbaiki
+
+**Perbaikan yang dilakukan:** -
+
+<a id="bug-18"></a>
+
+### 18. `per_page` tidak dibatasi
+
+- `per_page` tidak dibatasi (`ProductController.php:24`, `ReportController.php:18`). Request seperti `?per_page=1000000` bisa membuat server kehabisan memori.
+
+**Status:** ⏳ Belum diperbaiki
+
+**Perbaikan yang dilakukan:** -
+
+<a id="bug-19"></a>
+
+### 19. API pencarian produk tanpa `limit`
+
+- API pencarian produk (`API/ProductController.php:24`) tidak memakai `limit`.
+
+**Status:** ⏳ Belum diperbaiki
+
+**Perbaikan yang dilakukan:** -
+
+<a id="bug-20"></a>
+
+### 20. Password database terlihat di argumen `mysqldump`
+
+- Password database dikirim sebagai argumen `mysqldump`, sehingga terlihat di `ps` di dalam container. Lebih aman memakai `MYSQL_PWD` atau `--defaults-extra-file`.
+
+**Status:** ⏳ Belum diperbaiki
+
+**Perbaikan yang dilakukan:** -
+
+<a id="bug-21"></a>
+
+### 21. `limitText(null)` menyebabkan crash
+
+- `limitText(null)` (`resources/js/utils.js:9`) menyebabkan crash. Nama produk boleh kosong (`nullable`), jadi ini berisiko di halaman yang memanggil `limitText` dengan nama produk.
+
+**Status:** ⏳ Belum diperbaiki
+
+**Perbaikan yang dilakukan:** -
+
+**Catatan:** 231 item penjualan tidak punya riwayat stok. Semuanya terjadi tanggal 27–28 April 2025, sebelum fitur riwayat stok aktif, jadi ini sisa data lama dan bukan bug yang masih berjalan.
+
+---
+
+## Prioritas perbaikan yang disarankan
+
+1. **#2:** matikan registrasi publik atau set role eksplisit.
+2. **#1:** ubah FK menjadi `restrictOnDelete`, atau tambahkan soft delete ke supplier, grup produk, dan user.
+3. **#3 dan #4:** bungkus `CashierController@store` dengan `DB::transaction` dan `lockForUpdate`, lalu kembalikan error stok sebagai validation error.
+4. **#5–#8:** perbaiki crash, perbedaan total, dan penjualan produk kedaluwarsa.

@@ -314,9 +314,9 @@ export default function ProductGroupsIndex({
                 <DialogTitle>Hapus Grup Produk?</DialogTitle>
                 <DialogBody>
                     <p className="text-sm text-zinc-600 dark:text-zinc-300">
-                        Yakin ingin menghapus grup produk ini? Semua produk
-                        dalam grup ini juga akan dihapus. Tindakan ini tidak
-                        dapat dibatalkan!
+                        Yakin ingin menghapus grup produk ini? Produk dalam grup
+                        ini tidak ikut terhapus, tetapi akan tampil tanpa grup.
+                        Tindakan ini tidak dapat dibatalkan!
                     </p>
                 </DialogBody>
                 <DialogActions>

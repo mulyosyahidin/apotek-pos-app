@@ -45,6 +45,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'role' => UserRole::class,
+            'is_active' => 'boolean',
             'password' => 'hashed',
         ];
     }

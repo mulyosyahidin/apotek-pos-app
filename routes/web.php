@@ -24,6 +24,8 @@ Route::group(['middleware' => ['auth', 'verified']], function () {
         Route::post('/backups', [\App\Http\Controllers\DatabaseBackupController::class, 'store'])->name('backups.store');
         Route::get('/backups/{backup}/download', [\App\Http\Controllers\DatabaseBackupController::class, 'download'])->name('backups.download');
 
+        Route::patch('/cashiers/{cashier}/deactivate', [\App\Http\Controllers\CashierUserController::class, 'deactivate'])->name('cashiers.deactivate');
+        Route::patch('/cashiers/{cashier}/activate', [\App\Http\Controllers\CashierUserController::class, 'activate'])->name('cashiers.activate');
         Route::resource('cashiers', \App\Http\Controllers\CashierUserController::class)->except('destroy');
         Route::resource('suppliers', \App\Http\Controllers\SupplierController::class)->except('show');
     });
@@ -32,7 +34,6 @@ Route::group(['middleware' => ['auth', 'verified']], function () {
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
-    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 });
 
 require __DIR__.'/auth.php';

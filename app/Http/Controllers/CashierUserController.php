@@ -133,4 +133,28 @@ class CashierUserController extends Controller
 
         return redirect()->route('cashiers.edit', $cashier)->with('success', 'Berhasil memperbarui data kasir');
     }
+
+    /**
+     * Deactivate a cashier so they can no longer log in.
+     */
+    public function deactivate(User $cashier)
+    {
+        abort_unless($cashier->role === UserRole::CASHIER, 404);
+
+        $cashier->forceFill(['is_active' => false])->save();
+
+        return redirect()->back()->with('success', 'Kasir '.$cashier->name.' telah dinonaktifkan');
+    }
+
+    /**
+     * Re-activate a previously deactivated cashier.
+     */
+    public function activate(User $cashier)
+    {
+        abort_unless($cashier->role === UserRole::CASHIER, 404);
+
+        $cashier->forceFill(['is_active' => true])->save();
+
+        return redirect()->back()->with('success', 'Kasir '.$cashier->name.' telah diaktifkan kembali');
+    }
 }

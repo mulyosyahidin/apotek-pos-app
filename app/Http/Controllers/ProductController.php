@@ -79,8 +79,8 @@ class ProductController extends Controller
             'purchase_price' => 'required|numeric|min:0',
             'general_sell_price' => 'required|numeric|min:0',
             'medical_sell_price' => 'required|numeric|min:0',
-            'supplier_id' => 'required|exists:suppliers,id',
-            'product_group_id' => 'required|exists:product_groups,id',
+            'supplier_id' => 'required|exists:suppliers,id,deleted_at,NULL',
+            'product_group_id' => 'required|exists:product_groups,id,deleted_at,NULL',
         ], [
             'batch_number.required' => 'Batch number tidak boleh kosong',
             'batch_number.string' => 'Batch number harus berupa teks',
