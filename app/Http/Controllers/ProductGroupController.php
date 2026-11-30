@@ -15,7 +15,7 @@ class ProductGroupController extends Controller
     public function index()
     {
         $searchQuery = request('search');
-        $perPage = request('per_page', 10);
+        $perPage = $this->perPage();
 
         $productGroups = Product_group::when($searchQuery, function ($query, $searchQuery) {
             return $query->where('name', 'LIKE', '%'.$searchQuery.'%');

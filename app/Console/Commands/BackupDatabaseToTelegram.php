@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\TelegramBackup;
 use App\Services\TelegramSettings;
+use App\Support\MysqlDump;
 use DefStudio\Telegraph\Facades\Telegraph;
 use Illuminate\Console\Command;
 use Symfony\Component\Process\Process;
@@ -79,9 +80,7 @@ class BackupDatabaseToTelegram extends Command
     ): int {
         $database = $connection['database'];
 
-        $process = new Process($this->buildDumpCommand($connection, $sqlPath));
-        $process->setTimeout(600);
-        $process->run();
+        $process = MysqlDump::run($connection, $sqlPath, 600);
 
         if (! $process->isSuccessful()) {
             $output = $process->getErrorOutput() ?: $process->getOutput();
@@ -170,38 +169,5 @@ class BackupDatabaseToTelegram extends Command
             report($exception);
             $this->warn('Backup tidak tercatat di daftar backup Telegram: '.$exception->getMessage());
         }
-    }
-
-    /**
-     * @param  array<string, mixed>  $connection
-     * @return array<int, string>
-     */
-    private function buildDumpCommand(array $connection, string $backupPath): array
-    {
-        $command = [
-            config('services.database_backup.mysqldump_path', 'mysqldump'),
-            '--single-transaction',
-            '--quick',
-            '--routines',
-            '--triggers',
-            '--events',
-            '--no-tablespaces',
-            '--host='.$connection['host'],
-            '--port='.(string) $connection['port'],
-            '--user='.$connection['username'],
-            '--result-file='.$backupPath,
-        ];
-
-        if (filled($connection['password'] ?? null)) {
-            $command[] = '--password='.$connection['password'];
-        }
-
-        if (filled($connection['unix_socket'] ?? null)) {
-            $command[] = '--socket='.$connection['unix_socket'];
-        }
-
-        $command[] = $connection['database'];
-
-        return $command;
     }
 }

@@ -4,10 +4,10 @@ namespace App\Jobs;
 
 use App\Enums\DatabaseBackupStatus;
 use App\Models\DatabaseBackup;
+use App\Support\MysqlDump;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Storage;
-use Symfony\Component\Process\Process;
 use Throwable;
 use ZipArchive;
 
@@ -43,9 +43,7 @@ class CreateDatabaseBackupJob implements ShouldQueue
         $sqlAbsolutePath = Storage::disk('local')->path($sqlRelativePath);
         $zipAbsolutePath = Storage::disk('local')->path($this->backup->path);
 
-        $process = new Process($this->buildDumpCommand($connection, $sqlAbsolutePath));
-        $process->setTimeout(840);
-        $process->run();
+        $process = MysqlDump::run($connection, $sqlAbsolutePath, 840);
 
         if (! $process->isSuccessful()) {
             throw new \RuntimeException(
@@ -108,38 +106,5 @@ class CreateDatabaseBackupJob implements ShouldQueue
 
         // Remove the temporary SQL dump if the job failed before zipping it.
         Storage::disk('local')->delete($this->sqlRelativePath());
-    }
-
-    /**
-     * @param  array<string, mixed>  $connection
-     * @return list<string>
-     */
-    private function buildDumpCommand(array $connection, string $backupPath): array
-    {
-        $command = [
-            config('services.database_backup.mysqldump_path', 'mysqldump'),
-            '--single-transaction',
-            '--quick',
-            '--routines',
-            '--triggers',
-            '--events',
-            '--no-tablespaces',
-            '--host='.$connection['host'],
-            '--port='.(string) $connection['port'],
-            '--user='.$connection['username'],
-            '--result-file='.$backupPath,
-        ];
-
-        if (filled($connection['password'] ?? null)) {
-            $command[] = '--password='.$connection['password'];
-        }
-
-        if (filled($connection['unix_socket'] ?? null)) {
-            $command[] = '--socket='.$connection['unix_socket'];
-        }
-
-        $command[] = $connection['database'];
-
-        return $command;
     }
 }

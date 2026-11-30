@@ -7,6 +7,12 @@
  * @returns {string} - Teks yang telah diproses.
  */
 export const limitText = (value, max = -1, suffix = '...') => {
+    if (value === null || value === undefined) {
+        return '';
+    }
+
+    value = String(value);
+
     if (max === -1) {
         return value;
     }

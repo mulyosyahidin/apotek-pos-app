@@ -24,7 +24,7 @@ class ProductController extends Controller
     public function index()
     {
         $searchQuery = request('search');
-        $perPage = request('per_page', 10);
+        $perPage = $this->perPage();
 
         $products = Product::when($searchQuery, function ($query, $searchQuery) {
             return $query->where('name', 'LIKE', '%'.$searchQuery.'%');

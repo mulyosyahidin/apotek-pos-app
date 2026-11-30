@@ -15,7 +15,7 @@ class ReportController extends Controller
 {
     public function index(Request $request)
     {
-        $perPage = $request->get('per_page', 10);
+        $perPage = $this->perPage();
         $time = $request->get('time');
         $startDate = $request->get('start_date');
         $endDate = $request->get('end_date');
@@ -103,11 +103,9 @@ class ReportController extends Controller
         } elseif ($time == '4') {
             $query->whereBetween('date', [Carbon::now()->startOfYear(), Carbon::now()->endOfYear()]);
         } elseif ($time == '6') {
-            if ($startDate && $endDate) {
-                $query->whereBetween('date', [
-                    Carbon::parse($startDate)->startOfDay(),
-                    Carbon::parse($endDate)->endOfDay(),
-                ]);
+            // Without a complete, valid range the report is not filtered (see timeAsText).
+            if ($range = $this->customRange($startDate, $endDate)) {
+                $query->whereBetween('date', [$range[0]->startOfDay(), $range[1]->endOfDay()]);
             }
         } elseif ($time == '7') {
             $query->whereBetween('date', [Carbon::yesterday()->startOfDay(), Carbon::yesterday()->endOfDay()]);
@@ -126,6 +124,40 @@ class ReportController extends Controller
         });
     }
 
+    /**
+     * The custom date range as [start, end], or null when a date is missing or
+     * not a valid Y-m-d date (bug #17). A reversed range is swapped.
+     *
+     * @return array{0: Carbon, 1: Carbon}|null
+     */
+    private function customRange(?string $startDate, ?string $endDate): ?array
+    {
+        $start = $this->parseDate($startDate);
+        $end = $this->parseDate($endDate);
+
+        if (! $start || ! $end) {
+            return null;
+        }
+
+        return $start->lte($end) ? [$start, $end] : [$end, $start];
+    }
+
+    private function parseDate(?string $value): ?Carbon
+    {
+        if (blank($value)) {
+            return null;
+        }
+
+        try {
+            $date = Carbon::createFromFormat('!Y-m-d', $value);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        // Reject overflowing dates such as 2026-02-31.
+        return $date && $date->format('Y-m-d') === $value ? $date : null;
+    }
+
     private function timeAsText(?string $time, ?string $startDate, ?string $endDate): string
     {
         return match ($time) {
@@ -134,7 +166,9 @@ class ReportController extends Controller
             '3' => 'Bulan Ini ('.Carbon::now()->startOfMonth()->format('d/m/Y').' - '.Carbon::now()->endOfMonth()->format('d/m/Y').')',
             '4' => 'Tahun Ini ('.Carbon::now()->startOfYear()->format('d/m/Y').' - '.Carbon::now()->endOfYear()->format('d/m/Y').')',
             '5' => 'Semua Waktu',
-            '6' => Carbon::parse($startDate)->format('d/m/Y').' - '.Carbon::parse($endDate)->format('d/m/Y'),
+            '6' => ($range = $this->customRange($startDate, $endDate))
+                ? $range[0]->format('d/m/Y').' - '.$range[1]->format('d/m/Y')
+                : 'Semua Waktu (rentang tanggal kosong atau tidak valid)',
             '7' => 'Kemarin ('.Carbon::yesterday()->format('d/m/Y').')',
             default => 'Semua Waktu',
         };

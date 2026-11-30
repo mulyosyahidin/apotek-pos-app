@@ -28,11 +28,11 @@ Keterangan status: ⏳ Belum diperbaiki · 🔧 Sedang dikerjakan · ✅ Sudah d
 | [14](#bug-14) | Item yang sama ditambahkan berkali-kali bisa melebihi stok | 🟡 Sedang | ✅ Sudah diperbaiki |
 | [15](#bug-15) | Backup bisa macet atau kehilangan cadangan lama | 🟡 Sedang | ✅ Sudah diperbaiki |
 | [16](#bug-16) | Backup Telegram menumpuk di disk | 🟡 Sedang | ✅ Sudah diperbaiki |
-| [17](#bug-17) | Filter laporan custom tanpa tanggal salah label / error 500 | 🟢 Rendah | ⏳ Belum diperbaiki |
-| [18](#bug-18) | `per_page` tidak dibatasi | 🟢 Rendah | ⏳ Belum diperbaiki |
-| [19](#bug-19) | API pencarian produk tanpa `limit` | 🟢 Rendah | ⏳ Belum diperbaiki |
-| [20](#bug-20) | Password database terlihat di argumen `mysqldump` | 🟢 Rendah | ⏳ Belum diperbaiki |
-| [21](#bug-21) | `limitText(null)` menyebabkan crash | 🟢 Rendah | ⏳ Belum diperbaiki |
+| [17](#bug-17) | Filter laporan custom tanpa tanggal salah label / error 500 | 🟢 Rendah | ✅ Sudah diperbaiki |
+| [18](#bug-18) | `per_page` tidak dibatasi | 🟢 Rendah | ✅ Sudah diperbaiki |
+| [19](#bug-19) | API pencarian produk tanpa `limit` | 🟢 Rendah | ✅ Sudah diperbaiki |
+| [20](#bug-20) | Password database terlihat di argumen `mysqldump` | 🟢 Rendah | ✅ Sudah diperbaiki |
+| [21](#bug-21) | `limitText(null)` menyebabkan crash | 🟢 Rendah | ✅ Sudah diperbaiki |
 | [22](#bug-22) | Status produk tidak bisa diubah dari form; memilih status merusak satuan | 🟠 Tinggi | ✅ Sudah diperbaiki |
 
 Detail perbaikan untuk setiap bug ada di bagian **Perbaikan yang dilakukan** pada masing-masing bug.
@@ -366,9 +366,11 @@ Lokasi: `CashierController.php:50-112`
 
 - Laporan dengan filter custom (`time=6`) tanpa tanggal menampilkan label tanggal hari ini, padahal datanya tidak difilter. Tanggal yang tidak valid menyebabkan error 500 di `Carbon::parse` (`ReportController.php:104,133`).
 
-**Status:** ⏳ Belum diperbaiki
+**Status:** ✅ Sudah diperbaiki (30 November 2026)
 
-**Perbaikan yang dilakukan:** -
+**Perbaikan yang dilakukan:**
+
+- `ReportController`: tanggal custom dibaca dengan aman (`customRange`/`parseDate`, format `Y-m-d`, tanggal meluap seperti 2026-02-31 ditolak). Rentang kosong/tidak valid tidak memfilter dan labelnya "Semua Waktu (rentang tanggal kosong atau tidak valid)"; tidak ada lagi error 500. Rentang terbalik ditukar. Dicek lewat tinker.
 
 <a id="bug-18"></a>
 
@@ -376,9 +378,11 @@ Lokasi: `CashierController.php:50-112`
 
 - `per_page` tidak dibatasi (`ProductController.php:24`, `ReportController.php:18`). Request seperti `?per_page=1000000` bisa membuat server kehabisan memori.
 
-**Status:** ⏳ Belum diperbaiki
+**Status:** ✅ Sudah diperbaiki (30 November 2026)
 
-**Perbaikan yang dilakukan:** -
+**Perbaikan yang dilakukan:**
+
+- Helper `perPage()` di `app/Http/Controllers/Controller.php` membatasi `per_page` ke 1–100 (nilai bukan angka → 10). Dipakai di Produk, Grup Produk, dan Laporan. Dicek: `per_page=1000000` → 100.
 
 <a id="bug-19"></a>
 
@@ -386,9 +390,11 @@ Lokasi: `CashierController.php:50-112`
 
 - API pencarian produk (`API/ProductController.php:24`) tidak memakai `limit`.
 
-**Status:** ⏳ Belum diperbaiki
+**Status:** ✅ Sudah diperbaiki (30 November 2026)
 
-**Perbaikan yang dilakukan:** -
+**Perbaikan yang dilakukan:**
+
+- API pencarian produk diurutkan berdasarkan nama dan dibatasi 25 hasil. Dicek: pencarian "a" (78 cocok) → 25 hasil.
 
 <a id="bug-20"></a>
 
@@ -396,9 +402,11 @@ Lokasi: `CashierController.php:50-112`
 
 - Password database dikirim sebagai argumen `mysqldump`, sehingga terlihat di `ps` di dalam container. Lebih aman memakai `MYSQL_PWD` atau `--defaults-extra-file`.
 
-**Status:** ⏳ Belum diperbaiki
+**Status:** ✅ Sudah diperbaiki (30 November 2026)
 
-**Perbaikan yang dilakukan:** -
+**Perbaikan yang dilakukan:**
+
+- Logika `mysqldump` disatukan di `app/Support/MysqlDump.php` (dipakai job backup dan perintah backup Telegram). Password ditulis ke file opsi sementara (izin 0600) lewat `--defaults-extra-file` lalu dihapus, bukan `--password=...`. Dicek dengan dump database lokal: berhasil, tidak ada opsi `--password` di baris perintah, file kredensial terhapus.
 
 <a id="bug-21"></a>
 
@@ -406,9 +414,11 @@ Lokasi: `CashierController.php:50-112`
 
 - `limitText(null)` (`resources/js/utils.js:9`) menyebabkan crash. Nama produk boleh kosong (`nullable`), jadi ini berisiko di halaman yang memanggil `limitText` dengan nama produk.
 
-**Status:** ⏳ Belum diperbaiki
+**Status:** ✅ Sudah diperbaiki (30 November 2026)
 
-**Perbaikan yang dilakukan:** -
+**Perbaikan yang dilakukan:**
+
+- `limitText()` di `resources/js/utils.js` mengembalikan string kosong untuk `null`/`undefined`. Dicek: `limitText(null, 20)` → `""`.
 
 ---
 
