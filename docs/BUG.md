@@ -60,6 +60,7 @@ Detail perbaikan untuk setiap bug ada di bagian **Perbaikan yang dilakukan** pad
 - **Teks dialog hapus grup produk** (`resources/js/Pages/ProductGroups/Index.jsx`) diperbarui; sebelumnya menyebut produk dalam grup ikut dihapus.
 - **Fitur hapus akun sendiri dihapus:** route `DELETE /profile`, method `ProfileController@destroy`, komponen `resources/js/Pages/Profile/Partials/DeleteUserForm.jsx` (sudah tidak dipakai di halaman profil), dan dua test lama untuk fitur itu di `tests/Feature/ProfileTest.php`.
 - **Pengganti hapus kasir: fitur nonaktifkan kasir oleh admin.** Kolom baru `users.is_active` (migration `2026_11_30_000100_add_is_active_to_users_table.php`); tombol Nonaktifkan/Aktifkan dengan dialog konfirmasi di halaman detail kasir dan kolom Status di daftar kasir; route `cashiers.deactivate` / `cashiers.activate`. Kasir nonaktif ditolak saat login (pesan khusus hanya muncul jika password benar), sesi yang sedang berjalan langsung dikeluarkan oleh middleware `EnsureUserIsActive`, dan akses API ditolak oleh `EnsureUserHasRole`.
+- **Perbaikan lanjutan (ditemukan saat menulis test #3):** model `User` sekarang punya nilai default `is_active = true` (`$attributes`). Sebelumnya user yang baru dibuat dan langsung dipakai tanpa dimuat ulang dari database dianggap nonaktif oleh middleware lalu di-logout.
 
 <a id="bug-2"></a>
 

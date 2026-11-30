@@ -26,6 +26,16 @@ class User extends Authenticatable
     ];
 
     /**
+     * Default attribute values, matching the column defaults, so a freshly
+     * created instance is not treated as inactive before it is reloaded.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'is_active' => true,
+    ];
+
+    /**
      * The attributes that should be hidden for serialization.
      *
      * @var list<string>
