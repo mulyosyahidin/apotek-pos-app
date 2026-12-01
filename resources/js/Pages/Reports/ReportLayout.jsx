@@ -20,6 +20,8 @@ export default function ReportLayout({
     period,
     routeName,
     transactionFilters,
+    // The cashier's own list: no export and no Overview tab.
+    cashier = false,
     children,
 }) {
     const [isFilterDialogOpen, setIsFilterDialogOpen] = useState(false);
@@ -60,22 +62,26 @@ export default function ReportLayout({
 
     return (
         <>
-            <Head title="Laporan Penjualan" />
+            <Head title={cashier ? 'Transaksi Saya' : 'Laporan Penjualan'} />
             <AdminLayout>
                 <div className="flex justify-between">
-                    <Heading>Laporan Penjualan</Heading>
+                    <Heading>
+                        {cashier ? 'Transaksi Saya' : 'Laporan Penjualan'}
+                    </Heading>
                     <div className="flex items-center gap-3">
-                        <a
-                            href={route('reports.export', {
-                                ...period,
-                                search: transactionFilters?.search,
-                            })}
-                            title="Download Excel"
-                            aria-label="Download Excel"
-                            className="inline-flex"
-                        >
-                            <ArrowDownTrayIcon className="h-6 w-6 text-gray-500 dark:text-zinc-400" />
-                        </a>
+                        {!cashier && (
+                            <a
+                                href={route('reports.export', {
+                                    ...period,
+                                    search: transactionFilters?.search,
+                                })}
+                                title="Download Excel"
+                                aria-label="Download Excel"
+                                className="inline-flex"
+                            >
+                                <ArrowDownTrayIcon className="h-6 w-6 text-gray-500 dark:text-zinc-400" />
+                            </a>
+                        )}
                         <button
                             type="button"
                             onClick={openFilter}
@@ -87,29 +93,33 @@ export default function ReportLayout({
                         </button>
                     </div>
                 </div>
-                <nav
-                    aria-label="Halaman laporan"
-                    className="mt-6 flex gap-6 border-b border-zinc-950/10 dark:border-white/10"
-                >
-                    {tabs.map((tab) => {
-                        const isCurrent = tab.routeName === routeName;
+                {!cashier && (
+                    <nav
+                        aria-label="Halaman laporan"
+                        className="mt-6 flex gap-6 border-b border-zinc-950/10 dark:border-white/10"
+                    >
+                        {tabs.map((tab) => {
+                            const isCurrent = tab.routeName === routeName;
 
-                        return (
-                            <Link
-                                key={tab.routeName}
-                                href={route(tab.routeName, period)}
-                                aria-current={isCurrent ? 'page' : undefined}
-                                className={`-mb-px border-b-2 pb-3 text-sm font-medium ${
-                                    isCurrent
-                                        ? 'border-zinc-950 text-zinc-950 dark:border-white dark:text-white'
-                                        : 'border-transparent text-zinc-500 hover:border-zinc-300 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200'
-                                }`}
-                            >
-                                {tab.label}
-                            </Link>
-                        );
-                    })}
-                </nav>
+                            return (
+                                <Link
+                                    key={tab.routeName}
+                                    href={route(tab.routeName, period)}
+                                    aria-current={
+                                        isCurrent ? 'page' : undefined
+                                    }
+                                    className={`-mb-px border-b-2 pb-3 text-sm font-medium ${
+                                        isCurrent
+                                            ? 'border-zinc-950 text-zinc-950 dark:border-white dark:text-white'
+                                            : 'border-transparent text-zinc-500 hover:border-zinc-300 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200'
+                                    }`}
+                                >
+                                    {tab.label}
+                                </Link>
+                            );
+                        })}
+                    </nav>
+                )}
                 {children}
             </AdminLayout>
 
