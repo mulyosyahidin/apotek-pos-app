@@ -8,32 +8,8 @@ Route::get('/', [\App\Http\Controllers\HomeController::class, 'index'])->name('h
 // The cashier page used to live at /dashboard; keep old bookmarks working.
 Route::redirect('/dashboard', '/pos', 301);
 
-// Web app manifest: lets the site be installed on a phone (PWA). Public,
-// the browser fetches it without credentials.
-Route::get('/manifest.webmanifest', function () {
-    $settings = app(\App\Services\StoreSettings::class);
-    $name = $settings->name() ?: 'Kasir Apotek';
-    // The store's logo from Pengaturan; ?v= changes with the uploaded file.
-    $version = ($path = $settings->imagePath('web_logo')) ? basename($path) : null;
-    $icon = fn (int $size) => route('app-icon', ['size' => $size, 'v' => $version], false);
+Route::get('/manifest.webmanifest', [\App\Http\Controllers\ManifestController::class, 'show'])->name('manifest');
 
-    return response()->json([
-        'name' => $name,
-        'short_name' => \Illuminate\Support\Str::limit($name, 12, ''),
-        'start_url' => '/pos',
-        'scope' => '/',
-        'display' => 'standalone',
-        'orientation' => 'any',
-        'background_color' => '#ffffff',
-        'theme_color' => '#0E4D43',
-        'icons' => [
-            ['src' => $icon(192), 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'],
-            ['src' => $icon(512), 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'],
-        ],
-    ], 200, ['Content-Type' => 'application/manifest+json']);
-})->name('manifest');
-
-// Home-screen icon of the installed app, made from the store's logo.
 Route::get('/app-icon/{size}', [\App\Http\Controllers\AppIconController::class, 'show'])
     ->whereIn('size', \App\Http\Controllers\AppIconController::SIZES)
     ->name('app-icon');
@@ -76,7 +52,6 @@ Route::group(['middleware' => ['auth']], function () {
         // The cashier (point of sale) page.
         Route::get('/pos', [\App\Http\Controllers\PosController::class, 'index'])->name('pos');
 
-        // The signed-in user's own sales: list, detail and receipt (no totals).
         Route::get('/my-transactions', [\App\Http\Controllers\CashierTransactionController::class, 'index'])->name('my-transactions.index');
         Route::get('/my-transactions/{transaction}', [\App\Http\Controllers\CashierTransactionController::class, 'show'])->name('my-transactions.show');
 
@@ -86,8 +61,6 @@ Route::group(['middleware' => ['auth']], function () {
         Route::get('/receipts/{transaction}/print', [\App\Http\Controllers\ReceiptController::class, 'print'])->name('receipts.print');
         Route::get('/receipts/{transaction}/download', [\App\Http\Controllers\ReceiptController::class, 'download'])->name('receipts.download');
 
-        // Cashiers may only look at products and groups; changes are admin-only.
-        // The numeric constraint keeps /products/create from matching show.
         Route::resource('product-groups', \App\Http\Controllers\ProductGroupController::class)->only(['index', 'show'])->whereNumber('product_group');
         Route::resource('products', \App\Http\Controllers\ProductController::class)->only(['index', 'show'])->whereNumber('product');
     });
