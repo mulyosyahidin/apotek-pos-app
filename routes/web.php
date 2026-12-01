@@ -46,6 +46,10 @@ Route::group(['middleware' => ['auth']], function () {
         // The cashier (point of sale) page.
         Route::get('/pos', [\App\Http\Controllers\PosController::class, 'index'])->name('pos');
 
+        // The signed-in user's own sales: list, detail and receipt (no totals).
+        Route::get('/my-transactions', [\App\Http\Controllers\CashierTransactionController::class, 'index'])->name('my-transactions.index');
+        Route::get('/my-transactions/{transaction}', [\App\Http\Controllers\CashierTransactionController::class, 'show'])->name('my-transactions.show');
+
         Route::post('/cashier', [\App\Http\Controllers\CashierController::class, 'store'])->name('cashier.store');
 
         // A cashier may only open the receipts of their own sales (TransactionPolicy).
