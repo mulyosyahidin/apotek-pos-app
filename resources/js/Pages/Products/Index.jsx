@@ -5,6 +5,7 @@ import { Heading } from '@/Components/Catalyst/heading';
 import { Input } from '@/Components/Catalyst/input';
 import { Select } from '@/Components/Catalyst/select';
 import SupplierFilter from './Components/SupplierFilter';
+import TypePrice from './Components/TypePrice';
 import {
     EyeIcon,
     MagnifyingGlassIcon,
@@ -44,6 +45,7 @@ export default function ProductsIndex({
     filters,
     statuses,
     suppliers,
+    customerTypes,
 }) {
     const { auth } = usePage().props;
     const isAdmin = auth.user.role === 'admin';
@@ -253,7 +255,11 @@ export default function ProductsIndex({
                                     <TableHeader>Stock</TableHeader>
                                     <TableHeader>Harga Beli</TableHeader>
                                     <TableHeader>Harga Jual Umum</TableHeader>
-                                    <TableHeader>Harga Jual Medis</TableHeader>
+                                    {customerTypes.map((type) => (
+                                        <TableHeader key={type.id}>
+                                            Harga Jual {type.name}
+                                        </TableHeader>
+                                    ))}
                                     <TableHeader>
                                         Tanggal Kadaluarsa
                                     </TableHeader>
@@ -302,11 +308,17 @@ export default function ProductsIndex({
                                                     item.general_sell_price,
                                                 )}
                                             </TableCell>
-                                            <TableCell className="text-zinc-500 dark:text-zinc-400">
-                                                {formatRupiah(
-                                                    item.medical_sell_price,
-                                                )}
-                                            </TableCell>
+                                            {customerTypes.map((type) => (
+                                                <TableCell
+                                                    key={type.id}
+                                                    className="text-zinc-500 dark:text-zinc-400"
+                                                >
+                                                    <TypePrice
+                                                        product={item}
+                                                        customerType={type}
+                                                    />
+                                                </TableCell>
+                                            ))}
                                             <TableCell className="text-zinc-500 dark:text-zinc-400">
                                                 {item.expire_date
                                                     ? formatDate(

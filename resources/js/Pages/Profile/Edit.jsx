@@ -5,7 +5,7 @@ import { Head } from '@inertiajs/react';
 import UpdatePasswordForm from './Partials/UpdatePasswordForm';
 import UpdateProfileInformationForm from './Partials/UpdateProfileInformationForm';
 
-export default function Edit({ mustVerifyEmail, status }) {
+export default function Edit() {
     return (
         <AdminLayout>
             <Head title="Profil" />
@@ -14,10 +14,7 @@ export default function Edit({ mustVerifyEmail, status }) {
             <Divider className="my-10 mt-6" />
 
             <div className="space-y-12">
-                <UpdateProfileInformationForm
-                    mustVerifyEmail={mustVerifyEmail}
-                    status={status}
-                />
+                <UpdateProfileInformationForm />
 
                 <Divider soft />
 

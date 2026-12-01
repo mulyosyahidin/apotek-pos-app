@@ -18,6 +18,7 @@ import {
     productGroupCategory,
 } from '@/utils.js';
 import { Button } from '@/Components/Catalyst/button';
+import TypePrice from '@/Pages/Products/Components/TypePrice';
 import { useMemo, useState } from 'react';
 import {
     Dialog,
@@ -69,6 +70,7 @@ export default function ProductShow({
     stockHistories,
     stockType,
     stockTypes,
+    customerTypes,
     success,
 }) {
     const { auth } = usePage().props;
@@ -228,9 +230,17 @@ export default function ProductShow({
                         <DetailValue label="Harga Jual Umum">
                             {displayPrice(product.general_sell_price)}
                         </DetailValue>
-                        <DetailValue label="Harga Jual Medis">
-                            {displayPrice(product.medical_sell_price)}
-                        </DetailValue>
+                        {customerTypes.map((type) => (
+                            <DetailValue
+                                key={type.id}
+                                label={`Harga Jual ${type.name}`}
+                            >
+                                <TypePrice
+                                    product={product}
+                                    customerType={type}
+                                />
+                            </DetailValue>
+                        ))}
                     </DetailSection>
                     <DetailSection title="Barang Utama dan Supplier">
                         <DetailValue label="Barang Utama">

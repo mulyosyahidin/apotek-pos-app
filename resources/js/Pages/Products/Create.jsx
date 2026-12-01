@@ -6,6 +6,7 @@ export default function ProductCreate({
     productUnits,
     productTypes,
     productStatuses,
+    customerTypes,
     success,
 }) {
     const form = useForm({
@@ -20,7 +21,8 @@ export default function ProductCreate({
         status: 'active',
         purchase_price: 0.0,
         general_sell_price: 0.0,
-        medical_sell_price: 0.0,
+        // Special prices: [{ customer_type_id, price }]; none = general price.
+        prices: [],
         supplier_id: '',
         product_group_id: '',
     });
@@ -54,6 +56,7 @@ export default function ProductCreate({
             productUnits={productUnits}
             productTypes={productTypes}
             productStatuses={productStatuses}
+            customerTypes={customerTypes}
             success={success}
             form={form}
             onSubmit={submit}

@@ -8,7 +8,7 @@ import {
 import { Input } from '@/Components/Catalyst/input.jsx';
 import { formatDate, formatRupiah, isExpired } from '@/utils.js';
 
-const ProductSelect = forwardRef(({ value, onChange, onClick }, ref) => {
+const ProductSelect = forwardRef(({ onChange, onClick, customerType }, ref) => {
     const [query, setQuery] = useState('');
     const [options, setOptions] = useState([]);
     const [loading, setLoading] = useState(false);
@@ -91,10 +91,13 @@ const ProductSelect = forwardRef(({ value, onChange, onClick }, ref) => {
                                 className="cursor-pointer p-2 hover:bg-blue-100 dark:hover:bg-white/10"
                                 onClick={() => handleSelect(item)}
                             >
-                                {item.name} | Satuan: {item.unit} | Jual Umum:{' '}
-                                {formatRupiah(item.general_sell_price)} | Jual
-                                Medis: {formatRupiah(item.medical_sell_price)} |
-                                Stok: {item.stock} | Expire:{' '}
+                                {item.name} | Satuan: {item.unit} | Harga{' '}
+                                {customerType?.name ?? 'Umum'}:{' '}
+                                {formatRupiah(
+                                    item.sell_prices[customerType?.id] ??
+                                        item.general_sell_price,
+                                )}{' '}
+                                | Stok: {item.stock} | Expire:{' '}
                                 {item.expire_date ? (
                                     <span
                                         className={

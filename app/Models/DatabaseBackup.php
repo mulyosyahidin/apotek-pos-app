@@ -7,6 +7,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Storage;
 
+/**
+ * @property DatabaseBackupStatus $status Cast by casts(); Larastan 2 does not read casts().
+ */
 class DatabaseBackup extends Model
 {
     /**

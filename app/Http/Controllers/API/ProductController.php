@@ -4,6 +4,7 @@ namespace App\Http\Controllers\API;
 
 use App\Enums\ProductStatus;
 use App\Http\Controllers\Controller;
+use App\Models\CustomerType;
 use App\Models\Product;
 use Illuminate\Http\Request;
 
@@ -21,14 +22,25 @@ class ProductController extends Controller
             return response()->json([]);
         }
 
-        $productGroups = Product::where('name', 'like', "$search%")
+        $customerTypes = CustomerType::active()->get();
+
+        $products = Product::where('name', 'like', "$search%")
             ->where('status', ProductStatus::ACTIVE->value)
-            ->select(['id', 'name', 'unit', 'general_sell_price', 'medical_sell_price', 'stock', 'expire_date'])
+            ->with('prices')
+            ->select(['id', 'name', 'unit', 'general_sell_price', 'stock', 'expire_date'])
             ->orderBy('name')
             ->limit(25)
             ->get();
 
-        return response()->json($productGroups);
+        // sell_prices: { customer_type_id: price } for every active type, with the
+        // fallback to the general price already applied, so the cashier page
+        // shows exactly the price the server will charge.
+        return response()->json($products->map(fn (Product $product) => [
+            ...$product->only(['id', 'name', 'unit', 'general_sell_price', 'stock', 'expire_date']),
+            'sell_prices' => $customerTypes->mapWithKeys(
+                fn (CustomerType $customerType) => [$customerType->id => $product->sellPriceFor($customerType)]
+            ),
+        ]));
     }
 
     /**

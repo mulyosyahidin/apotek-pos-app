@@ -30,7 +30,6 @@ class Product extends Model
         'status',
         'purchase_price',
         'general_sell_price',
-        'medical_sell_price',
     ];
 
     /**
@@ -55,5 +54,35 @@ class Product extends Model
     public function stockHistories(): HasMany
     {
         return $this->hasMany(Product_stock_history::class);
+    }
+
+    /**
+     * Get the sell prices for non-default customer types
+     *
+     * @return HasMany<ProductPrice, $this>
+     */
+    public function prices(): HasMany
+    {
+        return $this->hasMany(ProductPrice::class);
+    }
+
+    /**
+     * The sell price for a customer type. The default type uses
+     * general_sell_price; any other type uses its own price, or falls back
+     * to general_sell_price when the product has none for that type.
+     *
+     * Load the prices relation first (e.g. with(['prices'])) when calling
+     * this for many products, to avoid one query per product.
+     *
+     * @return numeric-string|int|float The raw decimal value from the database driver
+     */
+    public function sellPriceFor(CustomerType $customerType): string|int|float
+    {
+        if ($customerType->is_default) {
+            return $this->general_sell_price;
+        }
+
+        return $this->prices->firstWhere('customer_type_id', $customerType->id)->price
+            ?? $this->general_sell_price;
     }
 }
