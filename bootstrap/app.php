@@ -20,10 +20,13 @@ return Application::configure(basePath: dirname(__DIR__))
         // The online receipt domain serves receipt pages only.
         $middleware->prepend(\App\Http\Middleware\RestrictPublicReceiptHost::class);
 
+        // No AddLinkHeadersForPreloadedAssets: it repeated every preloaded
+        // script as a Link header (3 KB+ and growing with each page), which
+        // pushed responses past nginx's header buffer (502). The HTML already
+        // preloads the same scripts with <link rel="modulepreload">.
         $middleware->web(append: [
             \App\Http\Middleware\EnsureUserIsActive::class,
             \App\Http\Middleware\HandleInertiaRequests::class,
-            \Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets::class,
         ]);
 
         $middleware->alias([

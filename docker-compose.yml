@@ -3,9 +3,13 @@ services:
     image: nginx:1.28.0
     container_name: apotek-server
     restart: unless-stopped
+    # No log volume: the image sends access and error logs to stdout/stderr,
+    # which the json-file driver below rotates (3 x 10 MB). A bind-mounted
+    # log folder was never rotated and kept growing. Read them with
+    # `docker compose logs server`.
     volumes:
-      - ./nginx/logs:/var/log/nginx
       - ./docker/production/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./docker/production/nginx/security-headers.conf:/etc/nginx/snippets/security-headers.conf:ro
       - app-public:/var/www/html/public
       - app-storage:/var/www/html/storage
     depends_on:
@@ -96,6 +100,10 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  # The scheduler and the queue worker run in their own containers, each as
+  # the container's main process: if one stops, Docker restarts it. (They
+  # used to share one shell, with the worker in the background, so a dead
+  # worker went unnoticed and queued jobs such as backups piled up.)
   scheduler:
     image: ${DOCKER_IMAGE}
     container_name: apotek-scheduler
@@ -111,7 +119,35 @@ services:
     networks:
       - apotek-network
       - database_database-network
-    command: /bin/sh -c "runuser -u www-data -- php artisan queue:work --sleep=3 --tries=1 --timeout=960 --no-interaction & while true; do runuser -u www-data -- php artisan schedule:run --verbose --no-interaction; sleep 60; done"
+    command: ["runuser", "-u", "www-data", "--", "php", "artisan", "schedule:work", "--no-interaction"]
+    depends_on:
+      app:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # --timeout must stay above the backup job's 900s; --max-time ends the
+  # worker every hour so Docker starts a fresh one (no slow memory growth).
+  queue:
+    image: ${DOCKER_IMAGE}
+    container_name: apotek-queue
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      REDIS_HOST: apotek-redis
+      REDIS_PORT: "6379"
+    volumes:
+      - app-storage:/var/www/html/storage
+    networks:
+      - apotek-network
+      - database_database-network
+    command: ["runuser", "-u", "www-data", "--", "php", "artisan", "queue:work", "--sleep=3", "--tries=1", "--timeout=960", "--max-time=3600", "--no-interaction"]
     depends_on:
       app:
         condition: service_healthy
