@@ -106,7 +106,7 @@ RUN chmod +x /usr/local/bin/entrypoint.sh
 COPY ./docker/production/app/supervisord.conf /etc/supervisord.conf
 COPY ./docker/production/app/supervisor/ /etc/supervisor/conf.d/
 
-COPY ./docker/production/app/php.ini /usr/local/etc/php/conf.d/99-timezone.ini
+COPY ./docker/production/app/php.ini /usr/local/etc/php/conf.d/99-apotek.ini
 
 COPY ./storage /var/www/html/storage-init
 
@@ -116,6 +116,10 @@ COPY --from=builder /usr/local/bin/docker-php-ext-* /usr/local/bin/
 
 RUN mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
     && sed -i '/^\[www\]$/a pm.status_path = /status' /usr/local/etc/php-fpm.d/zz-docker.conf
+
+# Pool size and timeouts; loads last, so it overrides www.conf.
+COPY ./docker/production/app/php-fpm.conf /usr/local/etc/php-fpm.d/zzz-apotek.conf
+RUN php-fpm -t
 
 COPY --from=builder /var/www/html /var/www/html
 
