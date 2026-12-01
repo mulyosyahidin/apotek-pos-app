@@ -128,6 +128,9 @@ class CashierController extends Controller
                 'customer_type_name' => $customerType->name,
             ]);
 
+            // The online receipt link printed on the receipt.
+            $transaction->ensurePublicCode();
+
             foreach ($quantities as $productId => $quantity) {
                 $product = $products[$productId];
 

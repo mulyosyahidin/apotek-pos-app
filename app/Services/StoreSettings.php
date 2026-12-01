@@ -106,6 +106,17 @@ class StoreSettings
     }
 
     /**
+     * Changes whenever any setting changes (an uploaded image gets a new
+     * file name), so caches of pages built from the settings can key on it.
+     */
+    public function version(): string
+    {
+        $this->stored(self::NAME_KEY);
+
+        return md5(serialize(array_map(fn ($key) => $this->values[$key] ?? null, self::KEYS)));
+    }
+
+    /**
      * @return array{name: ?string, address: ?string, web_logo_url: ?string, favicon_url: ?string, receipt_logo_url: ?string, show_print_dialog: bool, paper_size: string}
      */
     public function toArray(): array

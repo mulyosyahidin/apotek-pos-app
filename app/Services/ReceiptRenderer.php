@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\ReceiptPaperSize;
 use App\Models\Transaction;
+use App\Support\MaskName;
 use Dompdf\Dompdf;
 use Dompdf\Frame;
 use Illuminate\Support\Facades\Storage;
@@ -100,29 +101,85 @@ class ReceiptRenderer
             'cashier',
         ]);
 
-        $paperSize = $this->paperSize();
+        // Safety net: every sale should already have a code (migration, sale).
+        $transaction->ensurePublicCode();
 
         return [
             'transaction' => $transaction,
-            'store' => [
-                'name' => $this->settings->name() ?? config('app.name'),
-                'address' => $this->settings->address(),
-                'logo' => $this->logoDataUri(),
-            ],
-            'paperSize' => $paperSize,
+            'store' => $this->store('receipt_logo'),
+            'paperSize' => $this->paperSize(),
             'forPdf' => $forPdf,
+            'publicUrl' => $transaction->publicUrlLabel(),
+            ...$this->formatters(),
+        ];
+    }
+
+    /**
+     * The online receipt page (/n/<code>), which anyone with the link can
+     * open: the customer's name is masked and the phone number left out.
+     */
+    public function publicHtml(Transaction $transaction, bool $forPdf = false): string
+    {
+        $transaction->loadMissing(['items.product' => fn ($query) => $query->withTrashed()]);
+
+        return view('receipts.public', [
+            'transaction' => $transaction,
+            // The colour app logo suits a screen better than the black
+            // receipt logo; fall back to the receipt logo.
+            'store' => $this->store('web_logo', 'receipt_logo'),
+            'customerName' => MaskName::mask($transaction->customer_name),
+            'forPdf' => $forPdf,
+            // Relative, so it works on whichever domain serves the page.
+            'downloadPath' => '/n/'.$transaction->public_code.'/pdf',
+            ...$this->formatters(),
+        ])->render();
+    }
+
+    /**
+     * The online receipt page as an A4 PDF: same layout and template as
+     * the page, not the thermal receipt.
+     */
+    public function publicPdf(Transaction $transaction): string
+    {
+        return (string) $this->dompdf($this->publicHtml($transaction, forPdf: true), 'A4')->output();
+    }
+
+    /**
+     * @return array{name: string, address: ?string, logo: ?string}
+     */
+    public function store(string ...$logoImages): array
+    {
+        $logo = null;
+
+        foreach ($logoImages as $image) {
+            $logo ??= $this->logoDataUri($image);
+        }
+
+        return [
+            'name' => $this->settings->name() ?? (string) config('app.name'),
+            'address' => $this->settings->address(),
+            'logo' => $logo,
+        ];
+    }
+
+    /**
+     * @return array{rupiah: \Closure(mixed): string, number: \Closure(mixed): string}
+     */
+    private function formatters(): array
+    {
+        return [
             'rupiah' => fn ($value) => 'Rp '.number_format((float) $value, 0, ',', '.'),
             'number' => fn ($value) => number_format((float) $value, 0, ',', '.'),
         ];
     }
 
     /**
-     * The receipt logo inlined as a data URI, which both the browser and
-     * Dompdf (without remote access) can read.
+     * A store image inlined as a data URI, which both the browser and Dompdf
+     * (without remote access) can read, on any domain.
      */
-    private function logoDataUri(): ?string
+    private function logoDataUri(string $image): ?string
     {
-        $path = $this->settings->imagePath('receipt_logo');
+        $path = $this->settings->imagePath($image);
 
         if ($path === null) {
             return null;
