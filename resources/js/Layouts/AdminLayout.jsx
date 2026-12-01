@@ -16,6 +16,7 @@ import {
 import {
     ChartPieIcon,
     CircleStackIcon,
+    ClipboardDocumentListIcon,
     Cog6ToothIcon,
     CubeIcon,
     HomeIcon,
@@ -147,9 +148,9 @@ export default function AdminLayout({ children }) {
                             </SidebarItem>
                         </SidebarSection>
 
-                        {isAdmin && (
-                            <SidebarSection>
-                                <SidebarHeading>Penjualan</SidebarHeading>
+                        <SidebarSection>
+                            <SidebarHeading>Penjualan</SidebarHeading>
+                            {isAdmin ? (
                                 <SidebarItem
                                     href={route('reports.index')}
                                     current={pathname.startsWith('/reports')}
@@ -159,8 +160,18 @@ export default function AdminLayout({ children }) {
                                         Laporan Penjualan
                                     </SidebarLabel>
                                 </SidebarItem>
-                            </SidebarSection>
-                        )}
+                            ) : (
+                                <SidebarItem
+                                    href={route('my-transactions.index')}
+                                    current={pathname.startsWith(
+                                        '/my-transactions',
+                                    )}
+                                >
+                                    <ClipboardDocumentListIcon />
+                                    <SidebarLabel>Transaksi Saya</SidebarLabel>
+                                </SidebarItem>
+                            )}
+                        </SidebarSection>
 
                         <SidebarSection>
                             <SidebarHeading>Inventori</SidebarHeading>

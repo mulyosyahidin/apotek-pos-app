@@ -117,12 +117,14 @@ export default function ProductGroupsIndex({
                     <div>
                         <Heading>Kelola Grup Produk</Heading>
                     </div>
-                    <Button
-                        href={route('product-groups.create')}
-                        className="cursor-pointer"
-                    >
-                        Tambah
-                    </Button>
+                    {isAdmin && (
+                        <Button
+                            href={route('product-groups.create')}
+                            className="cursor-pointer"
+                        >
+                            Tambah
+                        </Button>
+                    )}
                 </div>
 
                 {success && (
@@ -274,21 +276,23 @@ export default function ProductGroupsIndex({
                                                             className="size-4"
                                                         />
                                                     </Button>
-                                                    <Button
-                                                        outline={true}
-                                                        href={route(
-                                                            'product-groups.edit',
-                                                            item.id,
-                                                        )}
-                                                        className="size-9 shrink-0 cursor-pointer !p-0"
-                                                        aria-label="Edit grup produk"
-                                                        title="Edit grup produk"
-                                                    >
-                                                        <PencilSquareIcon
-                                                            aria-hidden="true"
-                                                            className="size-4"
-                                                        />
-                                                    </Button>
+                                                    {isAdmin && (
+                                                        <Button
+                                                            outline={true}
+                                                            href={route(
+                                                                'product-groups.edit',
+                                                                item.id,
+                                                            )}
+                                                            className="size-9 shrink-0 cursor-pointer !p-0"
+                                                            aria-label="Edit grup produk"
+                                                            title="Edit grup produk"
+                                                        >
+                                                            <PencilSquareIcon
+                                                                aria-hidden="true"
+                                                                className="size-4"
+                                                            />
+                                                        </Button>
+                                                    )}
                                                     {isAdmin && (
                                                         <Button
                                                             outline={true}

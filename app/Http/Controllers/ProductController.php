@@ -60,6 +60,11 @@ class ProductController extends Controller
             ->orderBy('id')
             ->paginate($perPage);
 
+        // The purchase price is for admins only; keep it out of the page data.
+        if (request()->user()->role !== UserRole::ADMIN) {
+            $products->getCollection()->each->makeHidden('purchase_price');
+        }
+
         return Inertia::render('Products/Index', [
             'items' => $products->items(),
             'meta' => [
@@ -189,6 +194,11 @@ class ProductController extends Controller
     {
         $product->load('supplier', 'productGroup', 'prices');
         $isAdmin = request()->user()->role === UserRole::ADMIN;
+
+        // The purchase price is for admins only; keep it out of the page data.
+        if (! $isAdmin) {
+            $product->makeHidden('purchase_price');
+        }
 
         // Optional filter on the history type; unknown values are ignored.
         $stockType = request('stock_type');

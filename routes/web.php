@@ -46,17 +46,25 @@ Route::group(['middleware' => ['auth']], function () {
         // The cashier (point of sale) page.
         Route::get('/pos', [\App\Http\Controllers\PosController::class, 'index'])->name('pos');
 
+        // The signed-in user's own sales: list, detail and receipt (no totals).
+        Route::get('/my-transactions', [\App\Http\Controllers\CashierTransactionController::class, 'index'])->name('my-transactions.index');
+        Route::get('/my-transactions/{transaction}', [\App\Http\Controllers\CashierTransactionController::class, 'show'])->name('my-transactions.show');
+
         Route::post('/cashier', [\App\Http\Controllers\CashierController::class, 'store'])->name('cashier.store');
 
         // A cashier may only open the receipts of their own sales (TransactionPolicy).
         Route::get('/receipts/{transaction}/print', [\App\Http\Controllers\ReceiptController::class, 'print'])->name('receipts.print');
         Route::get('/receipts/{transaction}/download', [\App\Http\Controllers\ReceiptController::class, 'download'])->name('receipts.download');
 
-        Route::resource('product-groups', \App\Http\Controllers\ProductGroupController::class)->except('destroy');
-        Route::resource('products', \App\Http\Controllers\ProductController::class)->except('destroy');
+        // Cashiers may only look at products and groups; changes are admin-only.
+        // The numeric constraint keeps /products/create from matching show.
+        Route::resource('product-groups', \App\Http\Controllers\ProductGroupController::class)->only(['index', 'show'])->whereNumber('product_group');
+        Route::resource('products', \App\Http\Controllers\ProductController::class)->only(['index', 'show'])->whereNumber('product');
     });
 
     Route::middleware('role:admin')->group(function () {
+        Route::resource('product-groups', \App\Http\Controllers\ProductGroupController::class)->only(['create', 'store', 'edit', 'update']);
+        Route::resource('products', \App\Http\Controllers\ProductController::class)->only(['create', 'store', 'edit', 'update']);
         Route::delete('/product-groups/{product_group}', [\App\Http\Controllers\ProductGroupController::class, 'destroy'])->name('product-groups.destroy');
         Route::delete('/products/{product}', [\App\Http\Controllers\ProductController::class, 'destroy'])->name('products.destroy');
 
