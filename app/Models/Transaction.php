@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 class Transaction extends Model
 {
@@ -20,10 +22,30 @@ class Transaction extends Model
         'customer_phone_number',
         'total_price',
         'total_items',
+        'paid_amount',
+        'change_amount',
         'payment_type',
         'customer_type_id',
         'customer_type_name',
     ];
+
+    /**
+     * @var list<string>
+     */
+    protected $appends = ['invoice_number'];
+
+    /**
+     * Receipt number shown to customers: INV-<sale date>-<id, 5 digits>.
+     * Built from the id, so it is unique without a column or a counter.
+     *
+     * @return Attribute<string, never>
+     */
+    protected function invoiceNumber(): Attribute
+    {
+        return Attribute::make(
+            get: fn () => 'INV-'.Carbon::parse($this->date)->format('Ymd').'-'.str_pad((string) $this->id, 5, '0', STR_PAD_LEFT),
+        );
+    }
 
     /**
      * Get the customer type the sale was made with. Show customer_type_name

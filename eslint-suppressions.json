@@ -19,19 +19,16 @@
       "count": 2
     }
   },
-  "resources/js/Pages/Dashboard/Components/ProductSelect.jsx": {
+  "resources/js/Pages/Pos/Components/ProductSelect.jsx": {
     "@stylistic/padding-line-between-statements": {
       "count": 3
     }
   },
-  "resources/js/Pages/Dashboard/Index.jsx": {
+  "resources/js/Pages/Pos/Index.jsx": {
     "@stylistic/padding-line-between-statements": {
       "count": 1
     },
     "curly": {
-      "count": 1
-    },
-    "no-unused-vars": {
       "count": 1
     }
   },

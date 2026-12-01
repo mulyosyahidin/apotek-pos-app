@@ -1,5 +1,6 @@
 import { Head } from '@inertiajs/react';
-import { ArrowDownTrayIcon } from '@heroicons/react/24/outline';
+import { useState } from 'react';
+import { ArrowDownTrayIcon, PrinterIcon } from '@heroicons/react/24/outline';
 import AdminLayout from '@/Layouts/AdminLayout';
 import BackButton from '@/Components/BackButton';
 import { Heading, Subheading } from '@/Components/Catalyst/heading';
@@ -14,6 +15,7 @@ import {
 import {
     formatDateWithTime,
     formatRupiah,
+    printReceipt,
     transactionPaymentType,
 } from '@/utils.js';
 
@@ -38,9 +40,29 @@ function DetailValue({ label, children }) {
     );
 }
 
+const actionClass =
+    'inline-flex cursor-pointer items-center gap-2 rounded-lg border border-zinc-950/10 px-3 py-2 text-sm font-medium text-zinc-950 hover:bg-zinc-950/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/15 dark:text-white dark:hover:bg-white/5';
+
 export default function TransactionShow({ transaction, backUrl }) {
     const paymentType = transaction.payment_type;
-    const title = `Transaksi #${transaction.id}`;
+    const title = `Transaksi ${transaction.invoice_number}`;
+    const [printing, setPrinting] = useState(false);
+    const [printError, setPrintError] = useState(null);
+
+    const print = async () => {
+        setPrinting(true);
+        setPrintError(null);
+
+        try {
+            await printReceipt(transaction.id);
+        } catch {
+            setPrintError(
+                'Nota tidak dapat dimuat. Muat ulang halaman lalu coba lagi.',
+            );
+        } finally {
+            setPrinting(false);
+        }
+    };
 
     return (
         <>
@@ -52,17 +74,39 @@ export default function TransactionShow({ transaction, backUrl }) {
                             link={backUrl}
                             text="Kembali ke Transaksi"
                         />
-                        <a
-                            href={route('reports.receipt', transaction.id)}
-                            className="inline-flex items-center gap-2 rounded-lg border border-zinc-950/10 px-3 py-2 text-sm font-medium text-zinc-950 hover:bg-zinc-950/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:border-white/15 dark:text-white dark:hover:bg-white/5"
-                        >
-                            <ArrowDownTrayIcon
-                                aria-hidden="true"
-                                className="size-4"
-                            />
-                            Unduh Nota PDF
-                        </a>
+                        <div className="flex flex-wrap gap-2">
+                            <button
+                                type="button"
+                                onClick={print}
+                                disabled={printing}
+                                className={actionClass}
+                            >
+                                <PrinterIcon
+                                    aria-hidden="true"
+                                    className="size-4"
+                                />
+                                {printing ? 'Menyiapkan...' : 'Cetak Nota'}
+                            </button>
+                            <a
+                                href={route(
+                                    'receipts.download',
+                                    transaction.id,
+                                )}
+                                className={actionClass}
+                            >
+                                <ArrowDownTrayIcon
+                                    aria-hidden="true"
+                                    className="size-4"
+                                />
+                                Unduh Nota PDF
+                            </a>
+                        </div>
                     </div>
+                    {printError && (
+                        <p className="mt-2 text-right text-sm text-red-600 dark:text-red-400">
+                            {printError}
+                        </p>
+                    )}
 
                     <header className="mt-5">
                         <div className="flex flex-wrap items-center gap-2">
@@ -100,6 +144,29 @@ export default function TransactionShow({ transaction, backUrl }) {
                                 {transaction.total_items}
                             </dd>
                         </div>
+                        {/* Recorded only for sales made after the receipt feature. */}
+                        {(transaction.paid_amount ?? null) !== null && (
+                            <>
+                                <div className="min-w-0 rounded-xl border border-zinc-950/10 p-4 dark:border-white/10 sm:p-5">
+                                    <dt className="text-sm text-zinc-500 dark:text-zinc-400">
+                                        Tunai
+                                    </dt>
+                                    <dd className="mt-1 break-words text-2xl font-semibold tabular-nums text-zinc-950 dark:text-white">
+                                        {formatRupiah(transaction.paid_amount)}
+                                    </dd>
+                                </div>
+                                <div className="min-w-0 rounded-xl border border-zinc-950/10 p-4 dark:border-white/10 sm:p-5">
+                                    <dt className="text-sm text-zinc-500 dark:text-zinc-400">
+                                        Kembali
+                                    </dt>
+                                    <dd className="mt-1 break-words text-2xl font-semibold tabular-nums text-zinc-950 dark:text-white">
+                                        {formatRupiah(
+                                            transaction.change_amount,
+                                        )}
+                                    </dd>
+                                </div>
+                            </>
+                        )}
                     </dl>
 
                     <section className="mt-4 rounded-xl border border-zinc-950/10 p-4 dark:border-white/10 sm:p-5">

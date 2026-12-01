@@ -10,7 +10,7 @@ class HomeController extends Controller
     {
         if (\Auth::check()) {
             return redirect()
-                ->route('dashboard');
+                ->route('pos');
         }
 
         return Inertia::render('Auth/Login');

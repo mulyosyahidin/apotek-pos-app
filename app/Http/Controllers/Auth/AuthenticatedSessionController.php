@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Auth;
 
-use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use Illuminate\Http\RedirectResponse;
@@ -34,10 +33,9 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
-        return match ($request->user()->role) {
-            UserRole::CASHIER => redirect()->intended(route('dashboard', absolute: false)),
-            default => redirect()->intended(route('home', absolute: false)),
-        };
+        // Every role starts at the cashier page (admins used to get there
+        // through the home route's redirect).
+        return redirect()->intended(route('pos', absolute: false));
     }
 
     /**

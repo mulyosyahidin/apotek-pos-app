@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Services\StoreSettings;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
 
@@ -15,6 +16,10 @@ class AppServiceProvider extends ServiceProvider
         if (config('app.env') === 'production' && request()->server(key: 'HTTP_X_FORWARDED_PROTO') === 'https') {
             \URL::forceScheme(scheme: 'https');
         }
+
+        // One instance per request: the layout, the shared Inertia props and
+        // the settings page all read the store settings with a single query.
+        $this->app->scoped(StoreSettings::class);
     }
 
     /**

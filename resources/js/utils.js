@@ -112,3 +112,63 @@ export const isExpired = (date) => {
 
     return String(date).slice(0, 10) < today;
 };
+
+/**
+ * Mencetak nota transaksi tanpa meninggalkan halaman: nota (HTML sesuai
+ * printer di Pengaturan) dimuat di iframe tersembunyi, lalu dialog cetak
+ * browser dibuka untuk iframe itu.
+ * @param {number} transactionId - ID transaksi.
+ * @returns {Promise<void>} Gagal jika nota tidak dapat dimuat (mis. tidak berhak).
+ */
+export const printReceipt = (transactionId) =>
+    new Promise((resolve, reject) => {
+        const frame = document.createElement('iframe');
+
+        frame.setAttribute('aria-hidden', 'true');
+        frame.tabIndex = -1;
+        Object.assign(frame.style, {
+            position: 'fixed',
+            right: '0',
+            bottom: '0',
+            width: '0',
+            height: '0',
+            border: '0',
+        });
+
+        let removed = false;
+        const remove = () => {
+            if (!removed) {
+                removed = true;
+                frame.remove();
+            }
+        };
+
+        frame.onload = () => {
+            const receiptWindow = frame.contentWindow;
+
+            // An error page (403, 500) also "loads"; only print a receipt.
+            if (
+                !receiptWindow ||
+                !receiptWindow.document.title.startsWith('Nota')
+            ) {
+                remove();
+                reject(new Error('Nota tidak dapat dimuat.'));
+
+                return;
+            }
+
+            receiptWindow.addEventListener(
+                'afterprint',
+                () => setTimeout(remove, 500),
+                { once: true },
+            );
+            receiptWindow.focus();
+            receiptWindow.print();
+            // Fallback for browsers that never fire afterprint.
+            setTimeout(remove, 60000);
+            resolve();
+        };
+
+        frame.src = route('receipts.print', transactionId);
+        document.body.appendChild(frame);
+    });
