@@ -18,20 +18,20 @@ class SettingController extends Controller
         private readonly StoreSettings $settings,
     ) {}
 
-    public function edit(): Response
+    public function edit(): RedirectResponse
     {
-        return Inertia::render('Settings/Edit', [
+        return redirect()->route('settings.store.edit');
+    }
+
+    public function editStore(): Response
+    {
+        return Inertia::render('Settings/Store', [
             'settings' => $this->settings->toArray(),
-            'paperSizes' => collect(ReceiptPaperSize::cases())->map(fn (ReceiptPaperSize $size) => [
-                'value' => $size->value,
-                'label' => $size->label(),
-                'description' => $size->description(),
-            ])->values(),
             'success' => session('success'),
         ]);
     }
 
-    public function update(Request $request): RedirectResponse
+    public function updateStore(Request $request): RedirectResponse
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100'],
@@ -40,11 +40,6 @@ class SettingController extends Controller
             'remove_web_logo' => ['boolean'],
             'favicon' => ['nullable', 'file', 'mimes:png,ico', 'max:512'],
             'remove_favicon' => ['boolean'],
-            // No WEBP: the receipt PDF (Dompdf) only reliably renders PNG and JPG.
-            'receipt_logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg', 'max:1024'],
-            'remove_receipt_logo' => ['boolean'],
-            'show_print_dialog' => ['required', 'boolean'],
-            'paper_size' => ['required', Rule::enum(ReceiptPaperSize::class)],
         ], [
             'name.required' => 'Nama toko tidak boleh kosong.',
             'name.max' => 'Nama toko maksimal 100 karakter.',
@@ -56,6 +51,36 @@ class SettingController extends Controller
             'favicon.file' => 'Favicon harus berupa file gambar.',
             'favicon.mimes' => 'Favicon harus berformat PNG atau ICO.',
             'favicon.max' => 'Ukuran favicon maksimal 512 KB.',
+        ]);
+
+        $this->settings->saveStore(trim($validated['name']), trim($validated['address']));
+        $this->syncImages($request, ['web_logo', 'favicon']);
+
+        return redirect()->route('settings.store.edit')->with('success', 'Pengaturan toko berhasil disimpan.');
+    }
+
+    public function editReceipt(): Response
+    {
+        return Inertia::render('Settings/Receipt', [
+            'settings' => $this->settings->toArray(),
+            'paperSizes' => collect(ReceiptPaperSize::cases())->map(fn (ReceiptPaperSize $size) => [
+                'value' => $size->value,
+                'label' => $size->label(),
+                'description' => $size->description(),
+            ])->values(),
+            'success' => session('success'),
+        ]);
+    }
+
+    public function updateReceipt(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            // No WEBP: the receipt PDF (Dompdf) only reliably renders PNG and JPG.
+            'receipt_logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg', 'max:1024'],
+            'remove_receipt_logo' => ['boolean'],
+            'show_print_dialog' => ['required', 'boolean'],
+            'paper_size' => ['required', Rule::enum(ReceiptPaperSize::class)],
+        ], [
             'receipt_logo.image' => 'Logo nota harus berupa gambar.',
             'receipt_logo.mimes' => 'Logo nota harus berformat PNG atau JPG.',
             'receipt_logo.max' => 'Ukuran logo nota maksimal 1 MB.',
@@ -64,21 +89,29 @@ class SettingController extends Controller
             'paper_size.enum' => 'Jenis printer nota tidak valid.',
         ]);
 
-        $this->settings->saveStore(trim($validated['name']), trim($validated['address']));
         $this->settings->saveReceipt(
             $request->boolean('show_print_dialog'),
             ReceiptPaperSize::from($validated['paper_size']),
         );
+        $this->syncImages($request, ['receipt_logo']);
 
-        foreach (array_keys(StoreSettings::IMAGES) as $image) {
+        return redirect()->route('settings.receipt.edit')->with('success', 'Pengaturan print nota berhasil disimpan.');
+    }
+
+    /**
+     * Upload, or remove, each of the given images according to the request.
+     *
+     * @param  list<string>  $images
+     */
+    private function syncImages(Request $request, array $images): void
+    {
+        foreach ($images as $image) {
             if ($request->hasFile($image)) {
                 $this->settings->replaceImage($image, $request->file($image));
             } elseif ($request->boolean('remove_'.$image)) {
                 $this->settings->removeImage($image);
             }
         }
-
-        return redirect()->route('settings.edit')->with('success', 'Pengaturan berhasil disimpan.');
     }
 
     /**

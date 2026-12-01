@@ -5,7 +5,6 @@ import {
     ExclamationTriangleIcon,
 } from '@heroicons/react/24/outline';
 import { Button } from '@/Components/Catalyst/button';
-import { Heading } from '@/Components/Catalyst/heading';
 import {
     Table,
     TableBody,
@@ -14,7 +13,7 @@ import {
     TableHeader,
     TableRow,
 } from '@/Components/Catalyst/table';
-import AdminLayout from '@/Layouts/AdminLayout';
+import BackupShell from '@/Components/Backups/BackupShell';
 import { formatDateWithTime } from '@/utils.js';
 
 const statusClassName = (status) => {
@@ -53,9 +52,10 @@ export default function BackupsIndex({ items, hasInProgress, success, error }) {
         <>
             <Head title="Backup Data" />
 
-            <AdminLayout>
-                <div className="flex items-center justify-between">
-                    <Heading>Backup Data</Heading>
+            <BackupShell
+                success={success}
+                error={error}
+                action={
                     <Button
                         onClick={handleCreateBackup}
                         disabled={hasInProgress}
@@ -63,27 +63,15 @@ export default function BackupsIndex({ items, hasInProgress, success, error }) {
                     >
                         {hasInProgress ? 'Sedang Backup...' : 'Buat Backup'}
                     </Button>
-                </div>
-
-                {success && (
-                    <div className="mt-2 text-sm font-medium text-green-600 dark:text-green-400">
-                        {success}
-                    </div>
-                )}
-
-                {error && (
-                    <div className="mt-2 text-sm font-medium text-red-600 dark:text-red-400">
-                        {error}
-                    </div>
-                )}
-
-                <p className="mt-3 text-sm text-zinc-500 dark:text-zinc-400">
+                }
+            >
+                <p className="text-sm text-zinc-500 dark:text-zinc-400">
                     Backup dijalankan di latar belakang. Setiap backup baru akan
                     menggantikan backup lama.
                 </p>
 
                 {items.length > 0 ? (
-                    <Table className="mt-8 [--gutter:theme(spacing.6)] lg:[--gutter:theme(spacing.10)]">
+                    <Table className="mt-6 [--gutter:theme(spacing.6)] lg:[--gutter:theme(spacing.10)]">
                         <TableHead>
                             <TableRow>
                                 <TableHeader>#</TableHeader>
@@ -141,7 +129,7 @@ export default function BackupsIndex({ items, hasInProgress, success, error }) {
                         </TableBody>
                     </Table>
                 ) : (
-                    <div className="mt-10 border-l-4 border-yellow-400 bg-yellow-50 p-4 dark:bg-yellow-950/40">
+                    <div className="mt-6 border-l-4 border-yellow-400 bg-yellow-50 p-4 dark:bg-yellow-950/40">
                         <div className="flex">
                             <div className="flex-shrink-0">
                                 <ExclamationTriangleIcon
@@ -160,7 +148,7 @@ export default function BackupsIndex({ items, hasInProgress, success, error }) {
                         </div>
                     </div>
                 )}
-            </AdminLayout>
+            </BackupShell>
         </>
     );
 }

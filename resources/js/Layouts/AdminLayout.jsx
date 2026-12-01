@@ -20,7 +20,6 @@ import {
     CubeIcon,
     HomeIcon,
     IdentificationIcon,
-    PaperAirplaneIcon,
     TagIcon,
     TruckIcon,
     UserGroupIcon,
@@ -65,26 +64,27 @@ function AccountDropdownMenu({ anchor, isDarkMode, onSwitchMode }) {
     );
 }
 
+function prefersDarkMode() {
+    const storedTheme = localStorage.getItem('theme');
+
+    return storedTheme
+        ? storedTheme === 'dark'
+        : window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
+
 export default function AdminLayout({ children }) {
     let pathname = window.location.pathname;
     const { auth, store } = usePage().props;
     const isAdmin = auth.user.role === 'admin';
-    const [isDarkMode, setIsDarkMode] = useState(false);
+    const [isDarkMode, setIsDarkMode] = useState(prefersDarkMode);
 
     useEffect(() => {
-        const storedTheme = localStorage.getItem('theme');
-        const shouldUseDarkMode = storedTheme
-            ? storedTheme === 'dark'
-            : window.matchMedia('(prefers-color-scheme: dark)').matches;
-
-        document.documentElement.classList.toggle('dark', shouldUseDarkMode);
-        setIsDarkMode(shouldUseDarkMode);
-    }, []);
+        document.documentElement.classList.toggle('dark', isDarkMode);
+    }, [isDarkMode]);
 
     const switchMode = () => {
         const nextMode = !isDarkMode;
 
-        document.documentElement.classList.toggle('dark', nextMode);
         localStorage.setItem('theme', nextMode ? 'dark' : 'light');
         setIsDarkMode(nextMode);
     };
@@ -226,17 +226,8 @@ export default function AdminLayout({ children }) {
                                     <SidebarLabel>Backup Data</SidebarLabel>
                                 </SidebarItem>
                                 <SidebarItem
-                                    href={route('telegram-backups.index')}
-                                    current={pathname.startsWith(
-                                        '/telegram-backups',
-                                    )}
-                                >
-                                    <PaperAirplaneIcon />
-                                    <SidebarLabel>Backup Telegram</SidebarLabel>
-                                </SidebarItem>
-                                <SidebarItem
                                     href={route('settings.edit')}
-                                    current={pathname === '/settings'}
+                                    current={pathname.startsWith('/settings')}
                                 >
                                     <Cog6ToothIcon />
                                     <SidebarLabel>Pengaturan</SidebarLabel>

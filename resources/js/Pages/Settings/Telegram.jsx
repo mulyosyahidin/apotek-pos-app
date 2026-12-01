@@ -10,8 +10,7 @@ import {
 } from '@/Components/Catalyst/fieldset';
 import { Subheading } from '@/Components/Catalyst/heading';
 import { Input } from '@/Components/Catalyst/input';
-import AdminLayout from '@/Layouts/AdminLayout';
-import TelegramBackupHeader from './Partials/TelegramBackupHeader';
+import SettingsShell from '@/Components/Settings/SettingsShell';
 
 const sourceLabel = (source) => {
     switch (source) {
@@ -101,7 +100,7 @@ function BotInfo({ botInfo }) {
     );
 }
 
-export default function TelegramBackupsSettings({
+export default function TelegramSettings({
     settings,
     botInfo,
     success,
@@ -115,7 +114,7 @@ export default function TelegramBackupsSettings({
     const submit = (e) => {
         e.preventDefault();
 
-        put(route('telegram-backups.settings.update'), {
+        put(route('settings.telegram.update'), {
             preserveScroll: true,
             onSuccess: () => setData('bot_token', ''),
         });
@@ -125,10 +124,8 @@ export default function TelegramBackupsSettings({
         <>
             <Head title="Pengaturan Backup Telegram" />
 
-            <AdminLayout>
-                <TelegramBackupHeader success={success} error={error} />
-
-                <section className="mt-6 rounded-lg p-5 ring-1 ring-zinc-950/10 dark:ring-white/10">
+            <SettingsShell success={success} error={error}>
+                <section className="rounded-lg p-5 ring-1 ring-zinc-950/10 dark:ring-white/10">
                     <Subheading>Informasi Bot</Subheading>
                     <div className="mt-4">
                         <Deferred
@@ -216,7 +213,7 @@ export default function TelegramBackupsSettings({
                         </Button>
                     </div>
                 </form>
-            </AdminLayout>
+            </SettingsShell>
         </>
     );
 }
