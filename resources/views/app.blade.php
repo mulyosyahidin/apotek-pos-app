@@ -6,6 +6,11 @@
 
         <title inertia>{{ config('app.name', 'Laravel') }}</title>
 
+        @php($favicon = app(\App\Services\StoreSettings::class)->imageUrl('favicon'))
+        @if ($favicon)
+            <link rel="icon" href="{{ $favicon }}">
+        @endif
+
         <!-- Fonts -->
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="https://fonts.bunny.net/css?family=figtree:400,500,600&display=swap" rel="stylesheet" />

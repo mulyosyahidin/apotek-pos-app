@@ -16,12 +16,13 @@ import {
 import {
     ChartPieIcon,
     CircleStackIcon,
+    Cog6ToothIcon,
+    CubeIcon,
     HomeIcon,
     IdentificationIcon,
     PaperAirplaneIcon,
     TagIcon,
-    RocketLaunchIcon,
-    CubeIcon,
+    TruckIcon,
     UserGroupIcon,
 } from '@heroicons/react/20/solid';
 import { useEffect, useState } from 'react';
@@ -66,7 +67,7 @@ function AccountDropdownMenu({ anchor, isDarkMode, onSwitchMode }) {
 
 export default function AdminLayout({ children }) {
     let pathname = window.location.pathname;
-    const { auth } = usePage().props;
+    const { auth, store } = usePage().props;
     const isAdmin = auth.user.role === 'admin';
     const [isDarkMode, setIsDarkMode] = useState(false);
 
@@ -115,17 +116,31 @@ export default function AdminLayout({ children }) {
                     <SidebarHeader>
                         <Dropdown>
                             <DropdownButton as={SidebarItem}>
-                                <Avatar src="/assets/images/catalyst.svg" />
-                                <SidebarLabel>Kasir Apotek</SidebarLabel>
+                                {/* The store's own logo and name from
+                                    Pengaturan, else the defaults. */}
+                                {store?.web_logo_url ? (
+                                    <Avatar
+                                        src={store.web_logo_url}
+                                        alt=""
+                                        square
+                                    />
+                                ) : (
+                                    <Avatar src="/assets/images/catalyst.svg" />
+                                )}
+                                <SidebarLabel>
+                                    {store?.name || 'Kasir Apotek'}
+                                </SidebarLabel>
                             </DropdownButton>
                         </Dropdown>
                     </SidebarHeader>
 
                     <SidebarBody>
+                        {/* Grouped by task, most used first. Sections whose
+                            items are all admin-only are hidden for cashiers. */}
                         <SidebarSection>
                             <SidebarItem
-                                href={route('dashboard')}
-                                current={pathname === '/dashboard'}
+                                href={route('pos')}
+                                current={pathname === '/pos'}
                             >
                                 <HomeIcon />
                                 <SidebarLabel>Kasir</SidebarLabel>
@@ -134,20 +149,75 @@ export default function AdminLayout({ children }) {
 
                         {isAdmin && (
                             <SidebarSection>
-                                <SidebarHeading>Laporan</SidebarHeading>
+                                <SidebarHeading>Penjualan</SidebarHeading>
                                 <SidebarItem
                                     href={route('reports.index')}
                                     current={pathname.startsWith('/reports')}
                                 >
                                     <ChartPieIcon />
-                                    <SidebarLabel>Laporan</SidebarLabel>
+                                    <SidebarLabel>
+                                        Laporan Penjualan
+                                    </SidebarLabel>
+                                </SidebarItem>
+                            </SidebarSection>
+                        )}
+
+                        <SidebarSection>
+                            <SidebarHeading>Inventori</SidebarHeading>
+                            <SidebarItem
+                                href={route('products.index')}
+                                current={pathname.startsWith('/products')}
+                            >
+                                <CubeIcon />
+                                <SidebarLabel>Produk</SidebarLabel>
+                            </SidebarItem>
+
+                            <SidebarItem
+                                href={route('product-groups.index')}
+                                current={pathname.startsWith('/product-groups')}
+                            >
+                                <TagIcon />
+                                <SidebarLabel>Grup Produk</SidebarLabel>
+                            </SidebarItem>
+
+                            {isAdmin && (
+                                <SidebarItem
+                                    href={route('suppliers.index')}
+                                    current={pathname.startsWith('/suppliers')}
+                                >
+                                    <TruckIcon />
+                                    <SidebarLabel>Supplier</SidebarLabel>
+                                </SidebarItem>
+                            )}
+                        </SidebarSection>
+
+                        {isAdmin && (
+                            <SidebarSection>
+                                <SidebarHeading>
+                                    Pengaturan Penjualan
+                                </SidebarHeading>
+                                <SidebarItem
+                                    href={route('customer-types.index')}
+                                    current={pathname.startsWith(
+                                        '/customer-types',
+                                    )}
+                                >
+                                    <IdentificationIcon />
+                                    <SidebarLabel>Tipe Pembeli</SidebarLabel>
                                 </SidebarItem>
                             </SidebarSection>
                         )}
 
                         {isAdmin && (
                             <SidebarSection>
-                                <SidebarHeading>Backup</SidebarHeading>
+                                <SidebarHeading>Administrasi</SidebarHeading>
+                                <SidebarItem
+                                    href={route('cashiers.index')}
+                                    current={pathname.startsWith('/cashiers')}
+                                >
+                                    <UserGroupIcon />
+                                    <SidebarLabel>Pengguna Kasir</SidebarLabel>
+                                </SidebarItem>
                                 <SidebarItem
                                     href={route('backups.index')}
                                     current={pathname.startsWith('/backups')}
@@ -164,59 +234,15 @@ export default function AdminLayout({ children }) {
                                     <PaperAirplaneIcon />
                                     <SidebarLabel>Backup Telegram</SidebarLabel>
                                 </SidebarItem>
+                                <SidebarItem
+                                    href={route('settings.edit')}
+                                    current={pathname === '/settings'}
+                                >
+                                    <Cog6ToothIcon />
+                                    <SidebarLabel>Pengaturan</SidebarLabel>
+                                </SidebarItem>
                             </SidebarSection>
                         )}
-
-                        <SidebarSection>
-                            <SidebarHeading>Master Data</SidebarHeading>
-                            {isAdmin && (
-                                <SidebarItem
-                                    href={route('cashiers.index')}
-                                    current={pathname.startsWith('/cashiers')}
-                                >
-                                    <UserGroupIcon />
-                                    <SidebarLabel>Kasir</SidebarLabel>
-                                </SidebarItem>
-                            )}
-
-                            <SidebarItem
-                                href={route('product-groups.index')}
-                                current={pathname.startsWith('/product-groups')}
-                            >
-                                <TagIcon />
-                                <SidebarLabel>Grup Produk</SidebarLabel>
-                            </SidebarItem>
-
-                            <SidebarItem
-                                href={route('products.index')}
-                                current={pathname.startsWith('/products')}
-                            >
-                                <RocketLaunchIcon />
-                                <SidebarLabel>Produk</SidebarLabel>
-                            </SidebarItem>
-
-                            {isAdmin && (
-                                <SidebarItem
-                                    href={route('suppliers.index')}
-                                    current={pathname.startsWith('/suppliers')}
-                                >
-                                    <CubeIcon />
-                                    <SidebarLabel>Supplier</SidebarLabel>
-                                </SidebarItem>
-                            )}
-
-                            {isAdmin && (
-                                <SidebarItem
-                                    href={route('customer-types.index')}
-                                    current={pathname.startsWith(
-                                        '/customer-types',
-                                    )}
-                                >
-                                    <IdentificationIcon />
-                                    <SidebarLabel>Tipe Pembeli</SidebarLabel>
-                                </SidebarItem>
-                            )}
-                        </SidebarSection>
                     </SidebarBody>
 
                     <SidebarFooter className="max-lg:hidden">
