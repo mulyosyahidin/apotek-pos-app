@@ -117,13 +117,13 @@ export default function SuppliersIndex({
                 )}
 
                 <form
-                    className="mt-5 flex flex-wrap items-end gap-3"
+                    className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end"
                     onSubmit={(event) => {
                         event.preventDefault();
                         performSearch();
                     }}
                 >
-                    <label className="text-sm text-zinc-600 dark:text-zinc-300">
+                    <label className="order-last text-sm text-zinc-600 dark:text-zinc-300 sm:order-none">
                         Status
                         <Select
                             className="mt-1"
@@ -137,22 +137,26 @@ export default function SuppliersIndex({
                             <option value="inactive">Tidak Aktif</option>
                         </Select>
                     </label>
-                    <label className="min-w-40 flex-1 text-sm text-zinc-600 dark:text-zinc-300">
-                        Cari supplier
-                        <Input
-                            className="mt-1"
-                            onChange={(event) => setSearch(event.target.value)}
-                            placeholder="Nama, provinsi, atau kabupaten"
-                            value={search}
-                        />
-                    </label>
-                    <Button
-                        type="submit"
-                        aria-label="Cari supplier"
-                        className="cursor-pointer"
-                    >
-                        <MagnifyingGlassIcon className="size-5" />
-                    </Button>
+                    <div className="order-first flex items-end gap-2 sm:order-none sm:min-w-40 sm:flex-1 sm:gap-3">
+                        <label className="min-w-0 flex-1 text-sm text-zinc-600 dark:text-zinc-300">
+                            Cari supplier
+                            <Input
+                                className="mt-1"
+                                onChange={(event) =>
+                                    setSearch(event.target.value)
+                                }
+                                placeholder="Nama, provinsi, atau kabupaten"
+                                value={search}
+                            />
+                        </label>
+                        <Button
+                            type="submit"
+                            aria-label="Cari supplier"
+                            className="cursor-pointer"
+                        >
+                            <MagnifyingGlassIcon className="size-5" />
+                        </Button>
+                    </div>
                 </form>
 
                 {items.length > 0 && (

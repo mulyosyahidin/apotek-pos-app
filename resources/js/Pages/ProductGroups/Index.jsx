@@ -134,13 +134,13 @@ export default function ProductGroupsIndex({
                 )}
 
                 <form
-                    className="mt-5 flex flex-wrap items-end gap-3"
+                    className="mt-5 grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap"
                     onSubmit={(event) => {
                         event.preventDefault();
                         performSearch();
                     }}
                 >
-                    <label className="w-24 text-sm text-zinc-600 dark:text-zinc-300">
+                    <label className="col-span-2 text-sm text-zinc-600 dark:text-zinc-300 sm:col-span-1 sm:w-24">
                         Per halaman
                         <Select
                             className="mt-1"
@@ -158,7 +158,7 @@ export default function ProductGroupsIndex({
                                 ))}
                         </Select>
                     </label>
-                    <label className="min-w-36 text-sm text-zinc-600 dark:text-zinc-300">
+                    <label className="min-w-0 text-sm text-zinc-600 dark:text-zinc-300 sm:min-w-36">
                         Kategori
                         <Select
                             className="mt-1"
@@ -178,7 +178,7 @@ export default function ProductGroupsIndex({
                             <option value="none">Tanpa kategori</option>
                         </Select>
                     </label>
-                    <label className="min-w-32 text-sm text-zinc-600 dark:text-zinc-300">
+                    <label className="min-w-0 text-sm text-zinc-600 dark:text-zinc-300 sm:min-w-32">
                         Status
                         <Select
                             className="mt-1"
@@ -199,22 +199,26 @@ export default function ProductGroupsIndex({
                             ))}
                         </Select>
                     </label>
-                    <label className="min-w-40 flex-1 text-sm text-zinc-600 dark:text-zinc-300">
-                        Nama grup
-                        <Input
-                            className="mt-1"
-                            onChange={(event) => setSearch(event.target.value)}
-                            placeholder="Cari grup produk"
-                            value={search}
-                        />
-                    </label>
-                    <Button
-                        type="submit"
-                        aria-label="Cari grup produk"
-                        className="cursor-pointer"
-                    >
-                        <MagnifyingGlassIcon className="size-5" />
-                    </Button>
+                    <div className="order-first col-span-2 flex items-end gap-2 sm:order-none sm:min-w-40 sm:flex-1">
+                        <label className="min-w-0 flex-1 text-sm text-zinc-600 dark:text-zinc-300">
+                            Nama grup
+                            <Input
+                                className="mt-1"
+                                onChange={(event) =>
+                                    setSearch(event.target.value)
+                                }
+                                placeholder="Cari grup produk"
+                                value={search}
+                            />
+                        </label>
+                        <Button
+                            type="submit"
+                            aria-label="Cari grup produk"
+                            className="cursor-pointer"
+                        >
+                            <MagnifyingGlassIcon className="size-5" />
+                        </Button>
+                    </div>
                 </form>
 
                 {items.length > 0 && (
