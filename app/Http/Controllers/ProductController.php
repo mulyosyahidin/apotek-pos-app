@@ -49,6 +49,7 @@ class ProductController extends Controller
                     ->where('expire_date', '>=', $today->copy()->addDay()->toDateString())
                     ->where('expire_date', '<', $today->copy()->addDays(31)->toDateString()),
                 'none' => $query->whereNull('expire_date'),
+                default => $query,
             })
             ->when($supplier, fn ($query) => $supplier === 'none'
                 ? $query->whereDoesntHave('supplier')
