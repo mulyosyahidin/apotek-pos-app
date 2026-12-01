@@ -11,6 +11,12 @@ class TelegramBackup extends Model
     public const STATUS_FAILED = 'failed';
 
     /**
+     * The upload went out but Telegram did not answer in time: the file is
+     * often in the channel anyway, without a message id to download it here.
+     */
+    public const STATUS_UNCONFIRMED = 'unconfirmed';
+
+    /**
      * @var list<string>
      */
     protected $fillable = [

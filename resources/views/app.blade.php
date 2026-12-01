@@ -4,7 +4,8 @@
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
 
-        <title inertia>{{ config('app.name', 'Laravel') }}</title>
+        {{-- Replaced by each page's title (app.jsx) once the page loads. --}}
+        <title inertia>{{ app(\App\Services\StoreSettings::class)->name() }}</title>
 
         @php($favicon = app(\App\Services\StoreSettings::class)->imageUrl('favicon'))
         @if ($favicon)

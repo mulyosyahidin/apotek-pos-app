@@ -7,6 +7,7 @@ use App\Services\TelegramSettings;
 use App\Support\MysqlDump;
 use DefStudio\Telegraph\Facades\Telegraph;
 use Illuminate\Console\Command;
+use RuntimeException;
 use Symfony\Component\Process\Process;
 
 class BackupDatabaseToTelegram extends Command
@@ -14,6 +15,12 @@ class BackupDatabaseToTelegram extends Command
     protected $signature = 'backup:database-to-telegram';
 
     protected $description = 'Backup database ke file TAR.GZ dan kirim hasilnya ke channel Telegram.';
+
+    /**
+     * How long the upload may take, including Telegram's answer. The command
+     * runs from the scheduler, not the queue, so no worker timeout cuts it off.
+     */
+    private const UPLOAD_TIMEOUT_SECONDS = 300;
 
     public function handle(): int
     {
@@ -117,11 +124,32 @@ class BackupDatabaseToTelegram extends Command
         $archiveSize = filesize($archivePath) ?: null;
         $appName = config('app.name', 'Apotek POS App');
 
-        $response = Telegraph::bot($botToken)
-            ->chat($chatId)
-            ->message("[{$appName}] Backup database {$database} - ".now()->format('d/m/Y H:i:s'))
-            ->document($archivePath, $archiveFilename)
-            ->send();
+        // Telegraph's default 30s is too short to upload a backup: on
+        // 2026-12-01 the file reached the channel but the answer came later,
+        // so the run failed and nothing was recorded.
+        config(['telegraph.http_timeout' => self::UPLOAD_TIMEOUT_SECONDS]);
+
+        try {
+            $response = Telegraph::bot($botToken)
+                ->chat($chatId)
+                ->message("[{$appName}] Backup database {$database} - ".now()->format('d/m/Y H:i:s'))
+                ->document($archivePath, $archiveFilename)
+                ->send();
+        } catch (\Throwable $exception) {
+            // The request URL holds the bot token; keep it out of the log.
+            $message = str_replace($botToken, '***', $exception->getMessage());
+            report(new RuntimeException('Backup Telegram: '.$message));
+
+            $this->error('Tidak ada jawaban dari Telegram: '.$message);
+            $this->recordBackup(
+                $archiveFilename,
+                TelegramBackup::STATUS_UNCONFIRMED,
+                $archiveSize,
+                error: 'Tidak ada jawaban dari Telegram (file mungkin tetap terkirim, periksa channel): '.$message,
+            );
+
+            return self::FAILURE;
+        }
 
         if ($response->telegraphError()) {
             $this->error('Gagal mengirim backup ke Telegram.');
