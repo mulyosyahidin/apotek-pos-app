@@ -19,6 +19,18 @@ fi
 
 PREVIOUS_IMAGE="${DOCKER_IMAGE%:*}:previous"
 
+# docker-compose.yml runs Redis with this password (cache, sessions, queue).
+# Check it before touching anything, so a missing or dev password stops the
+# deploy instead of leaving Redis down or open with a known password.
+REDIS_PASSWORD_VALUE="$(grep -E '^REDIS_PASSWORD=' .env | tail -1 | cut -d= -f2- | tr -d '"' | tr -d "'")"
+
+if [[ -z "${REDIS_PASSWORD_VALUE}" || "${REDIS_PASSWORD_VALUE}" == null || "${REDIS_PASSWORD_VALUE}" == redis || "${#REDIS_PASSWORD_VALUE}" -lt 24 ]]; then
+    echo "REDIS_PASSWORD di .env wajib diisi string acak minimal 24 karakter (contoh: openssl rand -hex 32)." >&2
+    exit 1
+fi
+
+unset REDIS_PASSWORD_VALUE
+
 # Wait until the app container reports healthy. Returns 1 on timeout instead of
 # stopping anything, so the caller can roll back.
 wait_healthy() {

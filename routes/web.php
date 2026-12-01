@@ -13,6 +13,34 @@ Route::get('/settings/images/{image}', [\App\Http\Controllers\SettingController:
     ->whereIn('image', array_keys(\App\Services\StoreSettings::IMAGES))
     ->name('settings.image');
 
+// Online receipt, e.g. https://abc.com/n/hsgA78 (+ /pdf to download it):
+// public, on its own domain when RECEIPT_PUBLIC_URL is set. No session or
+// cookies for visitors.
+$publicReceipts = Route::where(['code' => \App\Support\PublicReceiptCode::PATTERN])
+    ->withoutMiddleware([
+        \Illuminate\Cookie\Middleware\EncryptCookies::class,
+        \Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse::class,
+        \Illuminate\Session\Middleware\StartSession::class,
+        \Illuminate\View\Middleware\ShareErrorsFromSession::class,
+        \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class,
+        \App\Http\Middleware\EnsureUserIsActive::class,
+        \App\Http\Middleware\HandleInertiaRequests::class,
+    ]);
+
+if ($publicReceiptHost = \App\Support\PublicReceiptHost::host()) {
+    $publicReceipts->domain($publicReceiptHost);
+}
+
+$publicReceipts->group(function () {
+    // Limits per visitor IP: see AppServiceProvider (public-receipts*).
+    Route::get('/n/{code}', [\App\Http\Controllers\PublicReceiptController::class, 'show'])
+        ->middleware('throttle:public-receipts')
+        ->name('receipts.public');
+    Route::get('/n/{code}/pdf', [\App\Http\Controllers\PublicReceiptController::class, 'download'])
+        ->middleware('throttle:public-receipts-pdf')
+        ->name('receipts.public.pdf');
+});
+
 Route::group(['middleware' => ['auth']], function () {
     Route::middleware('role:admin,cashier')->group(function () {
         // The cashier (point of sale) page.
@@ -35,6 +63,7 @@ Route::group(['middleware' => ['auth']], function () {
         Route::get('/reports', [\App\Http\Controllers\ReportController::class, 'index'])->name('reports.index');
         Route::get('/reports/transactions', [\App\Http\Controllers\ReportController::class, 'transactions'])->name('reports.transactions');
         Route::get('/reports/export', [\App\Http\Controllers\ReportController::class, 'export'])->name('reports.export');
+        Route::patch('/reports/{transaction}/public-link', [\App\Http\Controllers\ReportController::class, 'updatePublicLink'])->name('reports.public-link');
         Route::get('/reports/{transaction}/receipt', [\App\Http\Controllers\ReportController::class, 'receipt'])->name('reports.receipt');
         Route::get('/reports/{transaction}', [\App\Http\Controllers\ReportController::class, 'show'])->name('reports.show');
 

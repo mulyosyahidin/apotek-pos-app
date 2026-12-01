@@ -33,6 +33,7 @@
         .meta td:first-child { width: 11mm; }
         .item-name { padding-top: 2pt; }
         .grand td { font-size: 9.5pt; font-weight: bold; padding: 2pt 0; }
+        .online { margin-top: 6pt; font-size: 7.5pt; word-break: break-all; }
     </style>
 </head>
 <body>
@@ -62,7 +63,7 @@
 
     <table>
         @forelse ($transaction->items as $item)
-            <tr><td colspan="2" class="item-name">{{ $item->product?->name ?: 'Produk tidak tersedia' }}</td></tr>
+            <tr><td colspan="2" class="item-name">{{ \Illuminate\Support\Str::limit($item->product?->name ?: 'Produk tidak tersedia', 28, '..') }}</td></tr>
             <tr>
                 <td>&nbsp;{{ $item->quantity }} x {{ $number($item->price) }}</td>
                 <td class="right">{{ $number($item->subTotal) }}</td>
@@ -88,5 +89,12 @@
         <p>Terima kasih</p>
         <p class="bold">Semoga lekas sembuh</p>
     </div>
+
+    @if ($publicUrl)
+        <div class="center online">
+            <p>Nota online:</p>
+            <p class="bold">{{ $publicUrl }}</p>
+        </div>
+    @endif
 </body>
 </html>

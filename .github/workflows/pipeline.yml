@@ -68,12 +68,14 @@ jobs:
       - run: php artisan test
 
   migration_tests:
-    name: Migration Test (MySQL 8.4)
+    name: Migration and Redis Test (MySQL 8.4, Redis 7.4)
     if: github.event_name == 'push' && github.ref == 'refs/heads/development'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # The feature tests run on SQLite; this checks the migrations on the same
-    # MySQL major version as production, the way the app entrypoint runs them.
+    # The feature tests run on SQLite and array caches; this checks the
+    # migrations on the same MySQL major version as production, the way the
+    # app entrypoint runs them, and that the app can use Redis with a password
+    # (.env.example sets cache, sessions and the queue to Redis).
     services:
       mysql:
         image: mysql:8.4
@@ -84,6 +86,14 @@ jobs:
         options: >-
           --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci-only-password"
           --health-interval=5s --health-timeout=5s --health-retries=24
+      redis:
+        image: redis:7.4-alpine
+        ports: ["6379:6379"]
+        # Service containers cannot take a command, so the password is set
+        # in the "Require a Redis password" step below.
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s --health-timeout=5s --health-retries=24
     env:
       DB_CONNECTION: mysql
       DB_HOST: 127.0.0.1
@@ -91,13 +101,37 @@ jobs:
       DB_DATABASE: apotek_ci_testing
       DB_USERNAME: root
       DB_PASSWORD: ci-only-password
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ci-only-redis-password
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup-php
+      - name: Require a Redis password, as production does
+        run: docker exec "${{ job.services.redis.id }}" redis-cli CONFIG SET requirepass "$REDIS_PASSWORD"
       - run: cp .env.example .env && php artisan key:generate --no-interaction
+      - name: Check the app uses Redis for cache, sessions and the queue
+        shell: bash
+        run: |
+          set -euo pipefail
+          php artisan tinker --execute='
+            $checks = [
+                "cache store" => config("cache.default"),
+                "session driver" => config("session.driver"),
+                "queue connection" => config("queue.default"),
+            ];
+            foreach ($checks as $name => $value) {
+                if ($value !== "redis") { fwrite(STDERR, "$name is $value, expected redis\n"); exit(1); }
+            }
+            Cache::put("ci-check", "ok", 60);
+            if (Cache::get("ci-check") !== "ok") { fwrite(STDERR, "Redis cache round trip failed\n"); exit(1); }
+            Illuminate\Support\Facades\Queue::pushRaw("{}", "ci-check");
+            if (Illuminate\Support\Facades\Queue::size("ci-check") !== 1) { fwrite(STDERR, "Redis queue push failed\n"); exit(1); }
+            echo "Redis OK\n";
+          '
       - name: Migrate an empty database
         run: php artisan migrate --force
       - name: Seed twice; the entrypoint seeds on every start, so it must create one admin only
@@ -201,7 +235,7 @@ jobs:
           # Bypass the entrypoint: it runs migrations against a real database.
           run() { docker run --rm --entrypoint "$1" "$APP_IMAGE" "${@:2}"; }
           run php artisan --version
-          run php -r 'foreach (["pdo_mysql", "gd", "intl", "zip", "bcmath"] as $e) { if (! extension_loaded($e)) { fwrite(STDERR, "Missing PHP extension $e\n"); exit(1); } }'
+          run php -r 'foreach (["pdo_mysql", "gd", "intl", "zip", "bcmath", "redis"] as $e) { if (! extension_loaded($e)) { fwrite(STDERR, "Missing PHP extension $e\n"); exit(1); } }'
           run php-fpm -t
           run mysqldump --version
           run test -f public/build/manifest.json
