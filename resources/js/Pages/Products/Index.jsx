@@ -130,13 +130,13 @@ export default function ProductsIndex({
                 )}
 
                 <form
-                    className="mt-5 space-y-3"
+                    className="mt-5 flex flex-col gap-3"
                     onSubmit={(event) => {
                         event.preventDefault();
                         performSearch();
                     }}
                 >
-                    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
                         <label className="min-w-0 text-sm text-zinc-600 dark:text-zinc-300">
                             Status Jual
                             <Select
@@ -174,7 +174,7 @@ export default function ProductsIndex({
                                 <option value="empty">Habis</option>
                             </Select>
                         </label>
-                        <label className="min-w-0 text-sm text-zinc-600 dark:text-zinc-300">
+                        <label className="col-span-2 min-w-0 text-sm text-zinc-600 dark:text-zinc-300 sm:col-span-1">
                             Tanggal Kedaluwarsa
                             <Select
                                 className="mt-1"
@@ -194,18 +194,20 @@ export default function ProductsIndex({
                                 <option value="none">Tanpa tanggal</option>
                             </Select>
                         </label>
-                        <SupplierFilter
-                            suppliers={suppliers}
-                            value={filters.supplier}
-                            onChange={(supplier) =>
-                                performSearch({
-                                    supplier: supplier || undefined,
-                                })
-                            }
-                        />
+                        <div className="col-span-2 min-w-0 sm:col-span-1">
+                            <SupplierFilter
+                                suppliers={suppliers}
+                                value={filters.supplier}
+                                onChange={(supplier) =>
+                                    performSearch({
+                                        supplier: supplier || undefined,
+                                    })
+                                }
+                            />
+                        </div>
                     </div>
-                    <div className="flex items-end gap-3">
-                        <label className="w-24 shrink-0 text-sm text-zinc-600 dark:text-zinc-300">
+                    <div className="contents sm:flex sm:items-end sm:gap-3">
+                        <label className="order-last w-full shrink-0 text-sm text-zinc-600 dark:text-zinc-300 sm:order-none sm:w-24">
                             Per halaman
                             <Select
                                 className="mt-1"
@@ -225,24 +227,26 @@ export default function ProductsIndex({
                                     ))}
                             </Select>
                         </label>
-                        <label className="min-w-0 flex-1 text-sm text-zinc-600 dark:text-zinc-300">
-                            Nama Produk
-                            <Input
-                                className="mt-1"
-                                onChange={(event) =>
-                                    setSearch(event.target.value)
-                                }
-                                placeholder="Cari produk"
-                                value={search}
-                            />
-                        </label>
-                        <Button
-                            type="submit"
-                            aria-label="Cari produk"
-                            className="cursor-pointer"
-                        >
-                            <MagnifyingGlassIcon className="size-5" />
-                        </Button>
+                        <div className="order-first flex items-end gap-2 sm:order-none sm:min-w-0 sm:flex-1 sm:gap-3">
+                            <label className="min-w-0 flex-1 text-sm text-zinc-600 dark:text-zinc-300">
+                                Nama Produk
+                                <Input
+                                    className="mt-1"
+                                    onChange={(event) =>
+                                        setSearch(event.target.value)
+                                    }
+                                    placeholder="Cari produk"
+                                    value={search}
+                                />
+                            </label>
+                            <Button
+                                type="submit"
+                                aria-label="Cari produk"
+                                className="cursor-pointer"
+                            >
+                                <MagnifyingGlassIcon className="size-5" />
+                            </Button>
+                        </div>
                     </div>
                 </form>
 
