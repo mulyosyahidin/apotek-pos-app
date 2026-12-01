@@ -69,15 +69,12 @@ class CashierUserController extends Controller
             'password.confirmed' => 'Konfirmasi password tidak sesuai',
         ]);
 
-        $cashier = User::create([
+        User::create([
             ...$validated,
             'role' => UserRole::CASHIER,
         ]);
 
-        return redirect()->route('cashiers.create')->with(
-            'success',
-            'Berhasil menambah data kasir'.$this->sendVerificationEmail($cashier)
-        );
+        return redirect()->route('cashiers.create')->with('success', 'Berhasil menambah data kasir');
     }
 
     /**
@@ -129,23 +126,12 @@ class CashierUserController extends Controller
             unset($validated['password']);
         }
 
-        $cashier->fill([
+        $cashier->update([
             ...$validated,
             'role' => UserRole::CASHIER,
         ]);
 
-        // A changed address is unverified until its owner confirms it again.
-        $emailChanged = $cashier->isDirty('email');
-        if ($emailChanged) {
-            $cashier->email_verified_at = null;
-        }
-
-        $cashier->save();
-
-        return redirect()->route('cashiers.edit', $cashier)->with(
-            'success',
-            'Berhasil memperbarui data kasir'.($emailChanged ? $this->sendVerificationEmail($cashier) : '')
-        );
+        return redirect()->route('cashiers.edit', $cashier)->with('success', 'Berhasil memperbarui data kasir');
     }
 
     /**
@@ -170,22 +156,5 @@ class CashierUserController extends Controller
         $cashier->forceFill(['is_active' => true])->save();
 
         return redirect()->back()->with('success', 'Kasir '.$cashier->name.' telah diaktifkan kembali');
-    }
-
-    /**
-     * Send the verification link. A mail failure must not undo the saved
-     * cashier, so it is reported and the admin is told to retry.
-     */
-    private function sendVerificationEmail(User $cashier): string
-    {
-        try {
-            $cashier->sendEmailVerificationNotification();
-        } catch (\Throwable $e) {
-            report($e);
-
-            return '. Email verifikasi gagal dikirim, periksa pengaturan email';
-        }
-
-        return '. Email verifikasi telah dikirim ke '.$cashier->email;
     }
 }
