@@ -21,7 +21,6 @@ class Transaction extends Model
         'total_price',
         'total_items',
         'payment_type',
-        'customer_type',
         'customer_type_id',
         'customer_type_name',
     ];

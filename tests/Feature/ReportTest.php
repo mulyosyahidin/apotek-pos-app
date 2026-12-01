@@ -1,10 +1,22 @@
 <?php
 
 use App\Enums\UserRole;
+use App\Models\CustomerType;
 use App\Models\Product;
 use App\Models\Transaction;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
+
+// Every sale needs a customer type; "Umum" is created by the customer types migration.
+function reportCustomerType(): array
+{
+    $customerType = CustomerType::default();
+
+    return [
+        'customer_type_id' => $customerType->id,
+        'customer_type_name' => $customerType->name,
+    ];
+}
 
 test('laporan menampilkan penjualan hari ini secara default dan semua waktu saat dipilih', function () {
     $this->withoutVite();
@@ -13,6 +25,7 @@ test('laporan menampilkan penjualan hari ini secara default dan semua waktu saat
 
     $today = Transaction::create([
         'user_id' => $admin->id,
+        ...reportCustomerType(),
         'date' => now(),
         'total_price' => 10000,
         'total_items' => 1,
@@ -20,6 +33,7 @@ test('laporan menampilkan penjualan hari ini secara default dan semua waktu saat
 
     Transaction::create([
         'user_id' => $admin->id,
+        ...reportCustomerType(),
         'date' => now()->subDay(),
         'total_price' => 20000,
         'total_items' => 1,
@@ -84,6 +98,7 @@ test('grafik merangkum seluruh transaksi pada periode laporan', function () {
     ] as [$date, $soldProduct, $quantity, $price]) {
         $sale = Transaction::create([
             'user_id' => $admin->id,
+            ...reportCustomerType(),
             'date' => $date,
             'total_price' => $price * $quantity,
             'total_items' => $quantity,
@@ -130,6 +145,7 @@ test('admin dapat mengunduh nota transaksi sebagai PDF', function () {
     $product = Product::create(['name' => 'Vitamin C', 'unit' => 'Botol']);
     $sale = Transaction::create([
         'user_id' => $cashier->id,
+        ...reportCustomerType(),
         'date' => now(),
         'customer_name' => 'Pelanggan Uji',
         'total_price' => 10000,
