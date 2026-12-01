@@ -58,14 +58,16 @@ export default function ProductGroupShow({ productGroup, products }) {
                             </p>
                         </div>
                         <div className="flex flex-wrap gap-2">
-                            <Button
-                                href={route(
-                                    'product-groups.edit',
-                                    productGroup.id,
-                                )}
-                            >
-                                Edit Grup Produk
-                            </Button>
+                            {isAdmin && (
+                                <Button
+                                    href={route(
+                                        'product-groups.edit',
+                                        productGroup.id,
+                                    )}
+                                >
+                                    Edit Grup Produk
+                                </Button>
+                            )}
                             {isAdmin && (
                                 <Button
                                     outline

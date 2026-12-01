@@ -164,12 +164,14 @@ export default function ProductShow({
                     </div>
 
                     <div className="flex gap-2">
-                        <Button
-                            href={route('products.edit', product.id)}
-                            className="cursor-pointer"
-                        >
-                            Edit Produk
-                        </Button>
+                        {isAdmin && (
+                            <Button
+                                href={route('products.edit', product.id)}
+                                className="cursor-pointer"
+                            >
+                                Edit Produk
+                            </Button>
+                        )}
                         {isAdmin && (
                             <Button
                                 outline
