@@ -70,9 +70,10 @@ services:
     restart: unless-stopped
     env_file:
       - .env
-    # The Redis service above, whatever REDIS_HOST the .env has.
+    # The Redis service above, whatever REDIS_HOST the .env has. By container
+    # name: the shared database network has another container called "redis".
     environment:
-      REDIS_HOST: redis
+      REDIS_HOST: apotek-redis
       REDIS_PORT: "6379"
     depends_on:
       redis:
@@ -102,7 +103,7 @@ services:
     env_file:
       - .env
     environment:
-      REDIS_HOST: redis
+      REDIS_HOST: apotek-redis
       REDIS_PORT: "6379"
     volumes:
       - app-public:/var/www/html/public

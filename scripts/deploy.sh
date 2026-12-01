@@ -55,6 +55,14 @@ wait_healthy() {
     done
 }
 
+# Recreate nginx once the app is healthy. Its config is a single bind-mounted
+# file: git reset replaces that file, and a running container keeps reading
+# the old one until it is recreated. Recreating also drops any upstream
+# address nginx looked up before the app container changed.
+recreate_web_server() {
+    docker compose up -d --no-deps --force-recreate server
+}
+
 mode="${1:-}"
 
 # One deployment at a time: hold the lock while pulling and rolling out.
@@ -115,6 +123,7 @@ if ! wait_healthy; then
     docker compose up -d --remove-orphans
 
     if wait_healthy; then
+        recreate_web_server || true
         echo "Rollback berhasil: versi sebelumnya berjalan lagi. Deploy dinyatakan GAGAL." >&2
     else
         echo "Rollback juga tidak sehat. Periksa server secara manual (docker compose ps / logs)." >&2
@@ -122,6 +131,8 @@ if ! wait_healthy; then
 
     exit 1
 fi
+
+recreate_web_server
 
 # The :previous tag keeps the last good image from being pruned.
 docker image prune -f
