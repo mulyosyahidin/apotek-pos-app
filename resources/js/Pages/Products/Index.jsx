@@ -113,12 +113,14 @@ export default function ProductsIndex({
                     <div>
                         <Heading>Kelola Produk</Heading>
                     </div>
-                    <Button
-                        href={route('products.create')}
-                        className="cursor-pointer"
-                    >
-                        Tambah
-                    </Button>
+                    {isAdmin && (
+                        <Button
+                            href={route('products.create')}
+                            className="cursor-pointer"
+                        >
+                            Tambah
+                        </Button>
+                    )}
                 </div>
 
                 {success && (
@@ -343,21 +345,23 @@ export default function ProductsIndex({
                                                             className="size-4"
                                                         />
                                                     </Button>
-                                                    <Button
-                                                        outline={true}
-                                                        href={route(
-                                                            'products.edit',
-                                                            item.id,
-                                                        )}
-                                                        aria-label="Edit produk"
-                                                        title="Edit produk"
-                                                        className="size-9 shrink-0 cursor-pointer !p-0"
-                                                    >
-                                                        <PencilSquareIcon
-                                                            aria-hidden="true"
-                                                            className="size-4"
-                                                        />
-                                                    </Button>
+                                                    {isAdmin && (
+                                                        <Button
+                                                            outline={true}
+                                                            href={route(
+                                                                'products.edit',
+                                                                item.id,
+                                                            )}
+                                                            aria-label="Edit produk"
+                                                            title="Edit produk"
+                                                            className="size-9 shrink-0 cursor-pointer !p-0"
+                                                        >
+                                                            <PencilSquareIcon
+                                                                aria-hidden="true"
+                                                                className="size-4"
+                                                            />
+                                                        </Button>
+                                                    )}
                                                     {isAdmin && (
                                                         <Button
                                                             outline={true}
