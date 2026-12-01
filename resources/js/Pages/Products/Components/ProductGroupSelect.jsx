@@ -68,7 +68,7 @@ const ProductGroupSelect = forwardRef(({ id, placeholder, onChange }, ref) => {
             <Input
                 type="text"
                 id={id}
-                placeholder={placeholder ?? 'Cari Barang Utama...'}
+                placeholder={placeholder ?? 'Cari Grup Produk...'}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 className="w-full"

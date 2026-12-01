@@ -242,8 +242,8 @@ export default function ProductShow({
                             </DetailValue>
                         ))}
                     </DetailSection>
-                    <DetailSection title="Barang Utama dan Supplier">
-                        <DetailValue label="Barang Utama">
+                    <DetailSection title="Grup Produk dan Supplier">
+                        <DetailValue label="Grup Produk">
                             {product.product_group
                                 ? `${product.product_group.name} (${productGroupCategory(product.product_group.category)})`
                                 : '—'}
