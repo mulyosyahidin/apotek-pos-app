@@ -7,7 +7,7 @@ import { Input } from '@/Components/Catalyst/input';
 import InputError from '@/Components/InputError';
 import { Textarea } from '@/Components/Catalyst/textarea';
 import { Button } from '@/Components/Catalyst/button';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 export default function SuppliersEdit({
     supplier,
@@ -15,7 +15,7 @@ export default function SuppliersEdit({
     regencies,
     success,
 }) {
-    const { data, setData, put, processing, errors, reset } = useForm({
+    const { data, setData, put, processing, errors } = useForm({
         name: supplier.name,
         address: supplier.address,
         province_id: supplier.province_id,
@@ -34,7 +34,13 @@ export default function SuppliersEdit({
         }));
     };
 
-    const [filteredRegencies, setFilteredRegencies] = useState([]);
+    const [filteredRegencies, setFilteredRegencies] = useState(() =>
+        supplier.province_id
+            ? regencies.filter(
+                  (regency) => regency.province_id == supplier.province_id,
+              )
+            : [],
+    );
     const [isRegencyLoading, setIsRegencyLoading] = useState(false);
 
     const handleProvinceChange = (e) => {
@@ -57,15 +63,6 @@ export default function SuppliersEdit({
             setIsRegencyLoading(false);
         }, 1000);
     };
-
-    useEffect(() => {
-        if (supplier.province_id) {
-            const filterRegencies = regencies.filter(
-                (regency) => regency.province_id == supplier.province_id,
-            );
-            setFilteredRegencies(filterRegencies);
-        }
-    }, [supplier.province_id, regencies]);
 
     const submit = (e) => {
         e.preventDefault();

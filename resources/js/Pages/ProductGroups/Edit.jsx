@@ -12,7 +12,7 @@ export default function ProductGroupsEdit({
     productGroup,
     success,
 }) {
-    const { data, setData, put, processing, errors, reset } = useForm({
+    const { data, setData, put, processing, errors } = useForm({
         name: productGroup.name,
         category: productGroup.category,
         status: productGroup.status,

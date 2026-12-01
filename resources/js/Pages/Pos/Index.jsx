@@ -132,7 +132,9 @@ export default function PosIndex({ customerTypes, receiptSettings, lastSale }) {
     };
 
     const handleAddItem = async () => {
-        if (!tempProduct || Number(tempQuantity) <= 0 || checkingStock) return;
+        if (!tempProduct || Number(tempQuantity) <= 0 || checkingStock) {
+            return;
+        }
 
         const inCart =
             items.find((item) => item.id === tempProduct.id)?.quantity ?? 0;
@@ -180,6 +182,7 @@ export default function PosIndex({ customerTypes, receiptSettings, lastSale }) {
         );
 
         let updatedItems;
+
         if (existingIndex !== -1) {
             updatedItems = items.map((item, index) =>
                 index === existingIndex

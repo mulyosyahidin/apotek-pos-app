@@ -28,8 +28,13 @@ const month = new Intl.DateTimeFormat('id-ID', {
 });
 
 function periodLabel(period, interval, short = false) {
-    if (interval === 'hour') return period.slice(11, 16);
-    if (interval === 'month') return month.format(new Date(period));
+    if (interval === 'hour') {
+        return period.slice(11, 16);
+    }
+
+    if (interval === 'month') {
+        return month.format(new Date(period));
+    }
 
     return (short ? shortDate : fullDate).format(new Date(period));
 }

@@ -24,12 +24,14 @@ const SupplierSelect = forwardRef(({ id, placeholder, onChange }, ref) => {
     useEffect(() => {
         if (isManualSelect.current) {
             isManualSelect.current = false;
+
             return;
         }
 
         if (query.length < 2) {
             setOptions([]);
             setShowDropdown(false);
+
             return;
         }
 
@@ -48,10 +50,12 @@ const SupplierSelect = forwardRef(({ id, placeholder, onChange }, ref) => {
                 console.error('Error fetching data:', error);
                 setOptions([]);
             }
+
             setLoading(false);
         };
 
         const delayDebounce = setTimeout(fetchData, 500);
+
         return () => clearTimeout(delayDebounce);
     }, [query]);
 

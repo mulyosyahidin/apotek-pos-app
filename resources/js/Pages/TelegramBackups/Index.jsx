@@ -12,9 +12,8 @@ import {
     TableHeader,
     TableRow,
 } from '@/Components/Catalyst/table';
-import AdminLayout from '@/Layouts/AdminLayout';
+import BackupShell from '@/Components/Backups/BackupShell';
 import { formatDateWithTime } from '@/utils.js';
-import TelegramBackupHeader from './Partials/TelegramBackupHeader';
 
 // "unconfirmed": uploaded, but Telegram did not answer in time; the file is
 // often in the channel anyway (the row's tooltip says so).
@@ -35,12 +34,12 @@ export default function TelegramBackupsIndex({ items, success, error }) {
         <>
             <Head title="Riwayat Backup Telegram" />
 
-            <AdminLayout>
-                <TelegramBackupHeader success={success} error={error} />
-
-                <p className="mt-6 text-sm text-zinc-500 dark:text-zinc-400">
-                    60 backup terakhir yang dicatat aplikasi. Backup yang
-                    terkirim sebelum fitur ini ada tidak tercatat.
+            <BackupShell success={success} error={error}>
+                <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                    Database dibackup otomatis setiap hari pukul 00:00 dan
+                    dikirim ke Telegram. 60 backup terakhir yang dicatat
+                    aplikasi. Backup yang terkirim sebelum fitur ini ada tidak
+                    tercatat.
                 </p>
 
                 {items.length > 0 ? (
@@ -119,7 +118,7 @@ export default function TelegramBackupsIndex({ items, success, error }) {
                         </div>
                     </div>
                 )}
-            </AdminLayout>
+            </BackupShell>
         </>
     );
 }
