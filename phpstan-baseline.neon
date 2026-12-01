@@ -5,8 +5,3 @@ parameters:
 			count: 1
 			path: app/Http/Controllers/Auth/VerifyEmailController.php
 
-		-
-			message: "#^Match expression does not handle remaining value\\: null$#"
-			count: 1
-			path: app/Http/Controllers/ProductController.php
-
