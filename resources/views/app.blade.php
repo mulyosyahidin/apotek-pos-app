@@ -12,6 +12,13 @@
             <link rel="icon" href="{{ $favicon }}">
         @endif
 
+        {{-- Installable on a phone (PWA); see public/sw.js. --}}
+        <link rel="manifest" href="/manifest.webmanifest">
+        <meta name="theme-color" content="#0E4D43">
+        @php($logoVersion = ($logoPath = app(\App\Services\StoreSettings::class)->imagePath('web_logo')) ? basename($logoPath) : null)
+        <link rel="apple-touch-icon" href="{{ route('app-icon', ['size' => 180, 'v' => $logoVersion], false) }}">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+
         <!-- Fonts -->
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="https://fonts.bunny.net/css?family=figtree:400,500,600&display=swap" rel="stylesheet" />

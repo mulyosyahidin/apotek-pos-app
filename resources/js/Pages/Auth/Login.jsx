@@ -5,6 +5,8 @@ import PrimaryButton from '@/Components/PrimaryButton';
 import TextInput from '@/Components/TextInput';
 import GuestLayout from '@/Layouts/GuestLayout';
 import { Head, useForm } from '@inertiajs/react';
+import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
+import { useState } from 'react';
 
 export default function Login({ status }) {
     const { data, setData, post, processing, errors, reset } = useForm({
@@ -12,6 +14,8 @@ export default function Login({ status }) {
         password: '',
         remember: false,
     });
+
+    const [showPassword, setShowPassword] = useState(false);
 
     const submit = (e) => {
         e.preventDefault();
@@ -40,9 +44,12 @@ export default function Login({ status }) {
                         type="email"
                         name="email"
                         value={data.email}
-                        className="mt-1 block w-full"
+                        className="mt-1 block h-12 w-full text-base"
                         autoComplete="username"
-                        isFocused={true}
+                        inputMode="email"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        placeholder="nama@email.com"
                         onChange={(e) => setData('email', e.target.value)}
                     />
 
@@ -52,37 +59,57 @@ export default function Login({ status }) {
                 <div className="mt-4">
                     <InputLabel htmlFor="password" value="Password" />
 
-                    <TextInput
-                        id="password"
-                        type="password"
-                        name="password"
-                        value={data.password}
-                        className="mt-1 block w-full"
-                        autoComplete="current-password"
-                        onChange={(e) => setData('password', e.target.value)}
-                    />
+                    <div className="relative mt-1">
+                        <TextInput
+                            id="password"
+                            type={showPassword ? 'text' : 'password'}
+                            name="password"
+                            value={data.password}
+                            className="block h-12 w-full pe-12 text-base"
+                            autoComplete="current-password"
+                            onChange={(e) =>
+                                setData('password', e.target.value)
+                            }
+                        />
+                        <button
+                            type="button"
+                            onClick={() => setShowPassword((shown) => !shown)}
+                            aria-label={
+                                showPassword
+                                    ? 'Sembunyikan password'
+                                    : 'Tampilkan password'
+                            }
+                            className="absolute inset-y-0 end-0 flex w-12 items-center justify-center text-gray-500 dark:text-gray-400"
+                        >
+                            {showPassword ? (
+                                <EyeSlashIcon className="size-5" />
+                            ) : (
+                                <EyeIcon className="size-5" />
+                            )}
+                        </button>
+                    </div>
 
                     <InputError message={errors.password} className="mt-2" />
                 </div>
 
-                <div className="mt-4 flex items-center justify-between">
-                    <label className="flex items-center">
-                        <Checkbox
-                            name="remember"
-                            checked={data.remember}
-                            onChange={(e) =>
-                                setData('remember', e.target.checked)
-                            }
-                        />
-                        <span className="ms-2 text-sm text-gray-600 dark:text-gray-400">
-                            Tetap login
-                        </span>
-                    </label>
+                <label className="mt-5 flex min-h-11 cursor-pointer items-center">
+                    <Checkbox
+                        name="remember"
+                        checked={data.remember}
+                        className="size-5"
+                        onChange={(e) => setData('remember', e.target.checked)}
+                    />
+                    <span className="ms-3 text-base text-gray-600 dark:text-gray-400 sm:text-sm">
+                        Tetap login
+                    </span>
+                </label>
 
-                    <PrimaryButton className="ms-4" disabled={processing}>
-                        Login
-                    </PrimaryButton>
-                </div>
+                <PrimaryButton
+                    className="mt-4 h-12 w-full justify-center text-sm"
+                    disabled={processing}
+                >
+                    {processing ? 'Memproses...' : 'Login'}
+                </PrimaryButton>
             </form>
         </GuestLayout>
     );

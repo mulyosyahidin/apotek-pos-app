@@ -1,8 +1,10 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 
 export default function GuestLayout({ children }) {
+    const { store } = usePage().props;
+
     return (
-        <div className="relative flex min-h-screen flex-col items-center overflow-hidden bg-gradient-to-br from-green-100 via-green-200 to-green-300 pt-6 dark:from-zinc-950 dark:via-zinc-900 dark:to-zinc-950 sm:justify-center sm:pt-0">
+        <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-gradient-to-br from-green-100 via-green-200 to-green-300 px-4 py-8 dark:from-zinc-950 dark:via-zinc-900 dark:to-zinc-950 sm:px-6">
             <div className="absolute inset-0 z-0 opacity-20 dark:opacity-10">
                 <svg
                     className="h-full w-full"
@@ -30,17 +32,25 @@ export default function GuestLayout({ children }) {
                 </svg>
             </div>
 
-            <div className="z-10">
+            <div className="z-10 flex flex-col items-center text-center">
                 <Link href="/">
                     <img
                         alt="Logo"
-                        src={'/assets/images/logo-apotek.png'}
-                        className="h-20 w-20"
+                        src={
+                            store?.web_logo_url ||
+                            '/assets/images/logo-apotek.png'
+                        }
+                        className="h-20 w-20 object-contain sm:h-24 sm:w-24"
                     />
                 </Link>
+                {store?.name && (
+                    <p className="mt-3 text-lg font-semibold text-emerald-950 dark:text-white">
+                        {store.name}
+                    </p>
+                )}
             </div>
 
-            <div className="z-10 mt-6 w-full overflow-hidden bg-white px-6 py-4 shadow-md dark:bg-gray-800 sm:max-w-md sm:rounded-lg">
+            <div className="z-10 mt-6 w-full max-w-md rounded-2xl bg-white p-6 shadow-lg dark:bg-gray-800 sm:p-8">
                 {children}
             </div>
         </div>
