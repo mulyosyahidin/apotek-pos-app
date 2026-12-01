@@ -16,6 +16,20 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import { formatDateWithTime } from '@/utils.js';
 import TelegramBackupHeader from './Partials/TelegramBackupHeader';
 
+// "unconfirmed": uploaded, but Telegram did not answer in time; the file is
+// often in the channel anyway (the row's tooltip says so).
+const statusStyles = {
+    sent: {
+        label: 'Terkirim',
+        className: 'text-green-600 dark:text-green-400',
+    },
+    unconfirmed: {
+        label: 'Belum terkonfirmasi',
+        className: 'text-amber-600 dark:text-amber-400',
+    },
+    failed: { label: 'Gagal', className: 'text-red-600 dark:text-red-400' },
+};
+
 export default function TelegramBackupsIndex({ items, success, error }) {
     return (
         <>
@@ -56,15 +70,14 @@ export default function TelegramBackupsIndex({ items, success, error }) {
                                     </TableCell>
                                     <TableCell
                                         className={
-                                            item.status === 'sent'
-                                                ? 'text-green-600 dark:text-green-400'
-                                                : 'text-red-600 dark:text-red-400'
+                                            statusStyles[item.status]
+                                                ?.className ??
+                                            statusStyles.failed.className
                                         }
                                         title={item.error_message ?? undefined}
                                     >
-                                        {item.status === 'sent'
-                                            ? 'Terkirim'
-                                            : 'Gagal'}
+                                        {statusStyles[item.status]?.label ??
+                                            statusStyles.failed.label}
                                     </TableCell>
                                     <TableCell className="text-right">
                                         {item.can_download ? (
