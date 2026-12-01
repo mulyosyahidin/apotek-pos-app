@@ -226,9 +226,11 @@ export default function ProductShow({
                         title="Harga"
                         layout="grid grid-cols-2 gap-x-4 gap-y-3 [&>div:first-child]:col-span-2"
                     >
-                        <DetailValue label="Harga Beli">
-                            {displayPrice(product.purchase_price)}
-                        </DetailValue>
+                        {isAdmin && (
+                            <DetailValue label="Harga Beli">
+                                {displayPrice(product.purchase_price)}
+                            </DetailValue>
+                        )}
                         <DetailValue label="Harga Jual Umum">
                             {displayPrice(product.general_sell_price)}
                         </DetailValue>

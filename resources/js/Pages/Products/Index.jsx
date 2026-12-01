@@ -255,7 +255,9 @@ export default function ProductsIndex({
                                     <TableHeader>Nama</TableHeader>
                                     <TableHeader>Status</TableHeader>
                                     <TableHeader>Stock</TableHeader>
-                                    <TableHeader>Harga Beli</TableHeader>
+                                    {isAdmin && (
+                                        <TableHeader>Harga Beli</TableHeader>
+                                    )}
                                     <TableHeader>Harga Jual Umum</TableHeader>
                                     {customerTypes.map((type) => (
                                         <TableHeader key={type.id}>
@@ -300,11 +302,13 @@ export default function ProductsIndex({
                                             <TableCell className="text-zinc-500 dark:text-zinc-400">
                                                 {item.stock}
                                             </TableCell>
-                                            <TableCell className="text-zinc-500 dark:text-zinc-400">
-                                                {formatRupiah(
-                                                    item.purchase_price,
-                                                )}
-                                            </TableCell>
+                                            {isAdmin && (
+                                                <TableCell className="text-zinc-500 dark:text-zinc-400">
+                                                    {formatRupiah(
+                                                        item.purchase_price,
+                                                    )}
+                                                </TableCell>
+                                            )}
                                             <TableCell className="text-zinc-500 dark:text-zinc-400">
                                                 {formatRupiah(
                                                     item.general_sell_price,
