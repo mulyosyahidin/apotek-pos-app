@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\StoreSettings;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -33,6 +34,11 @@ class HandleInertiaRequests extends Middleware
             ...parent::share($request),
             'auth' => [
                 'user' => $request->user(),
+            ],
+            // Shown in the sidebar header.
+            'store' => fn () => [
+                'name' => app(StoreSettings::class)->name(),
+                'web_logo_url' => app(StoreSettings::class)->imageUrl('web_logo'),
             ],
         ];
     }

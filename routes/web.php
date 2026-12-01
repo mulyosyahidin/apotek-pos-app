@@ -5,6 +5,11 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', [\App\Http\Controllers\HomeController::class, 'index'])->name('home');
 
+// Store logos and favicon. Public: the favicon also shows on the login page.
+Route::get('/settings/images/{image}', [\App\Http\Controllers\SettingController::class, 'image'])
+    ->whereIn('image', array_keys(\App\Services\StoreSettings::IMAGES))
+    ->name('settings.image');
+
 Route::group(['middleware' => ['auth']], function () {
     Route::middleware('role:admin,cashier')->group(function () {
         Route::get('/dashboard', [\App\Http\Controllers\DashboardController::class, 'index'])->name('dashboard');
@@ -24,6 +29,10 @@ Route::group(['middleware' => ['auth']], function () {
         Route::get('/reports/export', [\App\Http\Controllers\ReportController::class, 'export'])->name('reports.export');
         Route::get('/reports/{transaction}/receipt', [\App\Http\Controllers\ReportController::class, 'receipt'])->name('reports.receipt');
         Route::get('/reports/{transaction}', [\App\Http\Controllers\ReportController::class, 'show'])->name('reports.show');
+
+        Route::get('/settings', [\App\Http\Controllers\SettingController::class, 'edit'])->name('settings.edit');
+        // POST, not PUT: the form uploads a file, which PHP only parses on POST.
+        Route::post('/settings', [\App\Http\Controllers\SettingController::class, 'update'])->name('settings.update');
 
         Route::get('/backups', [\App\Http\Controllers\DatabaseBackupController::class, 'index'])->name('backups.index');
         Route::post('/backups', [\App\Http\Controllers\DatabaseBackupController::class, 'store'])->name('backups.store');

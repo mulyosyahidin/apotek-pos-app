@@ -16,6 +16,7 @@ import {
 import {
     ChartPieIcon,
     CircleStackIcon,
+    Cog6ToothIcon,
     CubeIcon,
     HomeIcon,
     IdentificationIcon,
@@ -66,7 +67,7 @@ function AccountDropdownMenu({ anchor, isDarkMode, onSwitchMode }) {
 
 export default function AdminLayout({ children }) {
     let pathname = window.location.pathname;
-    const { auth } = usePage().props;
+    const { auth, store } = usePage().props;
     const isAdmin = auth.user.role === 'admin';
     const [isDarkMode, setIsDarkMode] = useState(false);
 
@@ -115,8 +116,20 @@ export default function AdminLayout({ children }) {
                     <SidebarHeader>
                         <Dropdown>
                             <DropdownButton as={SidebarItem}>
-                                <Avatar src="/assets/images/catalyst.svg" />
-                                <SidebarLabel>Kasir Apotek</SidebarLabel>
+                                {/* The store's own logo and name from
+                                    Pengaturan, else the defaults. */}
+                                {store?.web_logo_url ? (
+                                    <Avatar
+                                        src={store.web_logo_url}
+                                        alt=""
+                                        square
+                                    />
+                                ) : (
+                                    <Avatar src="/assets/images/catalyst.svg" />
+                                )}
+                                <SidebarLabel>
+                                    {store?.name || 'Kasir Apotek'}
+                                </SidebarLabel>
                             </DropdownButton>
                         </Dropdown>
                     </SidebarHeader>
@@ -220,6 +233,13 @@ export default function AdminLayout({ children }) {
                                 >
                                     <PaperAirplaneIcon />
                                     <SidebarLabel>Backup Telegram</SidebarLabel>
+                                </SidebarItem>
+                                <SidebarItem
+                                    href={route('settings.edit')}
+                                    current={pathname === '/settings'}
+                                >
+                                    <Cog6ToothIcon />
+                                    <SidebarLabel>Pengaturan</SidebarLabel>
                                 </SidebarItem>
                             </SidebarSection>
                         )}

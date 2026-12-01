@@ -24,3 +24,6 @@ yarn-error.log
 
 # Lock file created by scripts/deploy.sh on the server
 .deploy.lock
+
+# Brand assets (logo files), kept locally
+/docs/branding/
