@@ -5,6 +5,9 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', [\App\Http\Controllers\HomeController::class, 'index'])->name('home');
 
+// The cashier page used to live at /dashboard; keep old bookmarks working.
+Route::redirect('/dashboard', '/pos', 301);
+
 // Store logos and favicon. Public: the favicon also shows on the login page.
 Route::get('/settings/images/{image}', [\App\Http\Controllers\SettingController::class, 'image'])
     ->whereIn('image', array_keys(\App\Services\StoreSettings::IMAGES))
@@ -12,9 +15,14 @@ Route::get('/settings/images/{image}', [\App\Http\Controllers\SettingController:
 
 Route::group(['middleware' => ['auth']], function () {
     Route::middleware('role:admin,cashier')->group(function () {
-        Route::get('/dashboard', [\App\Http\Controllers\DashboardController::class, 'index'])->name('dashboard');
+        // The cashier (point of sale) page.
+        Route::get('/pos', [\App\Http\Controllers\PosController::class, 'index'])->name('pos');
 
         Route::post('/cashier', [\App\Http\Controllers\CashierController::class, 'store'])->name('cashier.store');
+
+        // A cashier may only open the receipts of their own sales (TransactionPolicy).
+        Route::get('/receipts/{transaction}/print', [\App\Http\Controllers\ReceiptController::class, 'print'])->name('receipts.print');
+        Route::get('/receipts/{transaction}/download', [\App\Http\Controllers\ReceiptController::class, 'download'])->name('receipts.download');
 
         Route::resource('product-groups', \App\Http\Controllers\ProductGroupController::class)->except('destroy');
         Route::resource('products', \App\Http\Controllers\ProductController::class)->except('destroy');

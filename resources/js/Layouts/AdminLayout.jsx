@@ -139,8 +139,8 @@ export default function AdminLayout({ children }) {
                             items are all admin-only are hidden for cashiers. */}
                         <SidebarSection>
                             <SidebarItem
-                                href={route('dashboard')}
-                                current={pathname === '/dashboard'}
+                                href={route('pos')}
+                                current={pathname === '/pos'}
                             >
                                 <HomeIcon />
                                 <SidebarLabel>Kasir</SidebarLabel>

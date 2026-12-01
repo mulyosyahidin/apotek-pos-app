@@ -26,6 +26,8 @@ class CashierController extends Controller
                 Rule::exists('customer_types', 'id')->where('is_active', true),
             ],
             'payment_type' => 'required|string|in:paid-off',
+            // Optional: a sale sent without it is recorded as exact payment.
+            'paid_amount' => 'nullable|numeric|min:0',
             'items' => 'required|array',
             'items.*.id' => 'required|integer|exists:products,id',
             'items.*.quantity' => 'required|integer|min:1',
@@ -43,6 +45,9 @@ class CashierController extends Controller
             'payment_type.required' => 'Tipe pembayaran tidak boleh kosong',
             'payment_type.string' => 'Tipe pembayaran harus berupa teks',
             'payment_type.in' => 'Tipe pembayaran harus "paid-off"',
+
+            'paid_amount.numeric' => 'Uang bayar harus berupa angka',
+            'paid_amount.min' => 'Uang bayar tidak boleh negatif',
 
             'items.required' => 'Daftar item tidak boleh kosong',
             'items.array' => 'Format items harus berupa array',
@@ -100,6 +105,14 @@ class CashierController extends Controller
                 $totalPrice += $quantity * $priceOf($products[$productId]);
             }
 
+            // The sale is recorded as paid off, so the cash must cover the
+            // total computed here (not the one the page showed).
+            $paidAmount = $request->filled('paid_amount') ? (float) $request->input('paid_amount') : $totalPrice;
+
+            if ($paidAmount < $totalPrice) {
+                return 'Uang bayar kurang dari total belanja (Rp '.number_format($totalPrice, 0, ',', '.').').';
+            }
+
             $transaction = Transaction::create([
                 'user_id' => $user->id,
                 'date' => now(),
@@ -107,6 +120,8 @@ class CashierController extends Controller
                 'customer_phone_number' => $request->phone_number,
                 'total_price' => $totalPrice,
                 'total_items' => $quantities->sum(),
+                'paid_amount' => $paidAmount,
+                'change_amount' => $paidAmount - $totalPrice,
                 'payment_type' => $request->payment_type,
                 // The name is copied so renaming the type later does not change this sale.
                 'customer_type_id' => $customerType->id,

@@ -3,7 +3,9 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import { Heading, Subheading } from '@/Components/Catalyst/heading';
 import { Divider } from '@/Components/Catalyst/divider';
 import { useRef, useState } from 'react';
-import { formatDate, formatRupiah, isExpired } from '@/utils.js';
+import { formatDate, formatRupiah, isExpired, printReceipt } from '@/utils.js';
+import { ArrowDownTrayIcon, PrinterIcon } from '@heroicons/react/16/solid';
+import SaleSuccessDialog from '@/Pages/Pos/Components/SaleSuccessDialog';
 import {
     BanknotesIcon,
     PhoneIcon,
@@ -11,23 +13,24 @@ import {
     UserIcon,
     UsersIcon,
 } from '@heroicons/react/24/outline';
-import ProductSelect from '@/Pages/Dashboard/Components/ProductSelect';
+import ProductSelect from '@/Pages/Pos/Components/ProductSelect';
 import { Input } from '@/Components/Catalyst/input';
 import { Button } from '@/Components/Catalyst/button';
 import InputError from '@/Components/InputError';
 import SweetAlert2 from 'react-sweetalert2';
 
-export default function DashboardIndex({ success, customerTypes }) {
+export default function PosIndex({ customerTypes, receiptSettings, lastSale }) {
     const defaultCustomerType =
         customerTypes.find((type) => type.is_default) ?? customerTypes[0];
 
-    const { data, setData, post, processing, errors, reset } = useForm({
-        name: '',
-        phone_number: '',
-        payment_type: 'paid-off',
-        customer_type_id: defaultCustomerType?.id ?? '',
-        items: [],
-    });
+    const { data, setData, post, processing, errors, reset, transform } =
+        useForm({
+            name: '',
+            phone_number: '',
+            payment_type: 'paid-off',
+            customer_type_id: defaultCustomerType?.id ?? '',
+            items: [],
+        });
 
     const [swalProps, setSwalProps] = useState({});
 
@@ -40,6 +43,30 @@ export default function DashboardIndex({ success, customerTypes }) {
             onResolve: () => setSwalProps({ show: false }),
         });
     };
+
+    // The sale shown in the "Transaksi Berhasil" dialog, null when closed.
+    const [saleDialog, setSaleDialog] = useState(null);
+    const [printing, setPrinting] = useState(false);
+
+    const printSale = async (transactionId) => {
+        setPrinting(true);
+
+        try {
+            await printReceipt(transactionId);
+        } catch {
+            showAlert({
+                title: 'Nota gagal dicetak',
+                text: 'Nota tidak dapat dimuat. Muat ulang halaman lalu coba lagi.',
+                icon: 'error',
+            });
+        } finally {
+            setPrinting(false);
+        }
+    };
+
+    // An attachment response: the browser downloads it and stays on the page.
+    const downloadSale = (transactionId) =>
+        window.location.assign(route('receipts.download', transactionId));
 
     const productSelectRef = useRef(null);
 
@@ -205,8 +232,14 @@ export default function DashboardIndex({ success, customerTypes }) {
     const submit = (e) => {
         e.preventDefault();
 
+        // The cash handed over, stored for the receipt (Tunai / Kembali).
+        transform((values) => ({
+            ...values,
+            paid_amount: pay === '' ? null : Number(pay),
+        }));
+
         post(route('cashier.store'), {
-            onSuccess: () => {
+            onSuccess: (page) => {
                 reset();
 
                 setItems([]);
@@ -218,11 +251,20 @@ export default function DashboardIndex({ success, customerTypes }) {
                     productSelectRef.current.reset();
                 }
 
-                showAlert({
-                    title: 'Berhasil!',
-                    text: 'Berhasil menambah transaksi',
-                    icon: 'success',
-                });
+                // After the redirect, lastSale is the sale just saved.
+                const savedSale = page.props.lastSale;
+
+                if (receiptSettings.show_print_dialog && savedSale) {
+                    setSaleDialog(savedSale);
+                } else {
+                    showAlert({
+                        title: 'Berhasil!',
+                        text: savedSale
+                            ? `Transaksi ${savedSale.invoice_number} tersimpan.`
+                            : 'Berhasil menambah transaksi',
+                        icon: 'success',
+                    });
+                }
             },
             onError: (errors) => {
                 // Keep the cart and form so the cashier can adjust and retry.
@@ -239,10 +281,41 @@ export default function DashboardIndex({ success, customerTypes }) {
 
     return (
         <>
-            <Head title="Dashboard" />
+            <Head title="Kasir" />
 
             <AdminLayout>
-                <Heading>KASIR</Heading>
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                    <Heading>KASIR</Heading>
+
+                    {lastSale && (
+                        <div className="flex flex-wrap items-center gap-2 text-sm">
+                            <span className="text-zinc-500 dark:text-zinc-400">
+                                Nota terakhir:{' '}
+                                <span className="font-medium text-zinc-950 dark:text-white">
+                                    {lastSale.invoice_number}
+                                </span>{' '}
+                                · {formatRupiah(lastSale.total)}
+                            </span>
+                            <Button
+                                outline
+                                className="cursor-pointer"
+                                disabled={printing}
+                                onClick={() => printSale(lastSale.id)}
+                            >
+                                <PrinterIcon />
+                                Cetak
+                            </Button>
+                            <Button
+                                plain
+                                className="cursor-pointer"
+                                onClick={() => downloadSale(lastSale.id)}
+                            >
+                                <ArrowDownTrayIcon />
+                                Unduh
+                            </Button>
+                        </div>
+                    )}
+                </div>
 
                 <Divider className="my-10" soft />
 
@@ -676,6 +749,15 @@ export default function DashboardIndex({ success, customerTypes }) {
             </AdminLayout>
 
             <SweetAlert2 {...swalProps} />
+
+            <SaleSuccessDialog
+                sale={saleDialog}
+                open={saleDialog !== null}
+                onClose={() => setSaleDialog(null)}
+                onPrint={() => printSale(saleDialog.id)}
+                onDownload={() => downloadSale(saleDialog.id)}
+                printing={printing}
+            />
         </>
     );
 }
