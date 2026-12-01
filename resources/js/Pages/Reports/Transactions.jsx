@@ -55,6 +55,7 @@ export default function ReportTransactions({
     };
 
     const paginationPages = [];
+
     for (
         let page = Math.max(1, currentPage - 3);
         page <= Math.min(totalPages, currentPage + 3);

@@ -25,6 +25,7 @@ const ProductSelect = forwardRef(({ onChange, onClick, customerType }, ref) => {
     useEffect(() => {
         if (isManualSelect.current) {
             isManualSelect.current = false;
+
             return;
         }
 
@@ -50,10 +51,12 @@ const ProductSelect = forwardRef(({ onChange, onClick, customerType }, ref) => {
                 console.error('Error fetching data:', error);
                 setOptions([]);
             }
+
             setLoading(false);
         };
 
         const delayDebounce = setTimeout(fetchData, 500);
+
         return () => clearTimeout(delayDebounce);
     }, [query]);
 

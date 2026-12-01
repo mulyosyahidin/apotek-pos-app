@@ -37,15 +37,18 @@ export default function ReportLayout({
     const handleFilterSubmit = () => {
         if (selectedTime === '6' && (!startDate || !endDate)) {
             alert('Mohon pilih rentang tanggal dengan benar');
+
             return;
         }
 
         if (selectedTime === '6' && startDate > endDate) {
             alert('Tanggal mulai tidak boleh lebih besar dari tanggal akhir');
+
             return;
         }
 
         const query = { ...transactionFilters, time: selectedTime };
+
         if (selectedTime === '6') {
             query.start_date = startDate;
             query.end_date = endDate;
