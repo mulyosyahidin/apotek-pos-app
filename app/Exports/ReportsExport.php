@@ -24,6 +24,7 @@ class ReportsExport implements FromQuery, WithHeadings, WithMapping
         return [
             '#',
             'Customer',
+            'Tipe Pembeli',
             'Total',
             'Tanggal',
             'Kasir',
@@ -41,6 +42,8 @@ class ReportsExport implements FromQuery, WithHeadings, WithMapping
         return [
             $this->rowNumber,
             $report->customer_name,
+            // The type's name at the time of the sale, not its current name.
+            $report->customer_type_name,
             (float) $report->total_price,
             Carbon::parse($report->date)->timezone(config('app.timezone'))->format('d/m/Y H:i'),
             $report->cashier?->name,

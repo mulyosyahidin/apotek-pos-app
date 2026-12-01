@@ -4,11 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Enums\ProductStatus;
 use App\Enums\StockTransactionType;
+use App\Models\CustomerType;
 use App\Models\Product;
 use App\Models\Product_stock_history;
 use App\Models\Transaction;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class CashierController extends Controller
@@ -18,7 +20,11 @@ class CashierController extends Controller
         $request->validate([
             'name' => 'required|string|max:32',
             'phone_number' => 'nullable|max:16',
-            'customer_type' => 'required|string|in:general,medical',
+            'customer_type_id' => [
+                'required',
+                'integer',
+                Rule::exists('customer_types', 'id')->where('is_active', true),
+            ],
             'payment_type' => 'required|string|in:paid-off',
             'items' => 'required|array',
             'items.*.id' => 'required|integer|exists:products,id',
@@ -30,9 +36,9 @@ class CashierController extends Controller
 
             'phone_number.max' => 'Nomor telepon maksimal 16 karakter',
 
-            'customer_type.required' => 'Tipe pelanggan tidak boleh kosong',
-            'customer_type.string' => 'Tipe pelanggan harus berupa teks',
-            'customer_type.in' => 'Tipe pelanggan harus salah satu dari: general, medical',
+            'customer_type_id.required' => 'Tipe pembeli tidak boleh kosong',
+            'customer_type_id.integer' => 'Tipe pembeli tidak valid',
+            'customer_type_id.exists' => 'Tipe pembeli tidak ditemukan atau sudah nonaktif',
 
             'payment_type.required' => 'Tipe pembayaran tidak boleh kosong',
             'payment_type.string' => 'Tipe pembayaran harus berupa teks',
@@ -56,12 +62,13 @@ class CashierController extends Controller
             ->map(fn ($rows) => (int) $rows->sum('quantity'));
 
         $user = $request->user();
-        $customerType = $request->customer_type;
+        $customerType = CustomerType::findOrFail($request->integer('customer_type_id'));
 
         // One DB transaction with row locks: either the whole sale is saved or nothing is,
         // and two cashiers cannot sell the same stock at the same time.
         $failure = DB::transaction(function () use ($request, $quantities, $user, $customerType) {
             $products = Product::whereIn('id', $quantities->keys())
+                ->with(['prices' => fn ($query) => $query->where('customer_type_id', $customerType->id)])
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->get()
@@ -85,9 +92,8 @@ class CashierController extends Controller
                 }
             }
 
-            $priceOf = fn (Product $product) => $customerType === 'general'
-                ? $product->general_sell_price
-                : $product->medical_sell_price;
+            // The type's own price, or the general price when the product has none.
+            $priceOf = fn (Product $product) => $product->sellPriceFor($customerType);
 
             $totalPrice = 0;
             foreach ($quantities as $productId => $quantity) {
@@ -102,7 +108,9 @@ class CashierController extends Controller
                 'total_price' => $totalPrice,
                 'total_items' => $quantities->sum(),
                 'payment_type' => $request->payment_type,
-                'customer_type' => $customerType,
+                // The name is copied so renaming the type later does not change this sale.
+                'customer_type_id' => $customerType->id,
+                'customer_type_name' => $customerType->name,
             ]);
 
             foreach ($quantities as $productId => $quantity) {

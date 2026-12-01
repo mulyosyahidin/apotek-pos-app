@@ -6,6 +6,7 @@ export default function ProductEdit({
     productUnits,
     productTypes,
     productStatuses,
+    customerTypes,
     success,
 }) {
     const form = useForm({
@@ -21,7 +22,17 @@ export default function ProductEdit({
         status: product.status,
         purchase_price: product.purchase_price,
         general_sell_price: product.general_sell_price,
-        medical_sell_price: product.medical_sell_price,
+        // Special prices of the active types: [{ customer_type_id, price }].
+        prices: product.prices
+            .filter((price) =>
+                customerTypes.some(
+                    (type) => type.id === price.customer_type_id,
+                ),
+            )
+            .map(({ customer_type_id, price }) => ({
+                customer_type_id,
+                price,
+            })),
         supplier_id: product.supplier_id,
         product_group_id: product.product_group_id,
     });
@@ -51,6 +62,7 @@ export default function ProductEdit({
             productUnits={productUnits}
             productTypes={productTypes}
             productStatuses={productStatuses}
+            customerTypes={customerTypes}
             success={success}
             form={form}
             onSubmit={submit}

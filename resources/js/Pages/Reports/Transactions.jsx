@@ -126,6 +126,7 @@ export default function ReportTransactions({
                             <TableRow>
                                 <TableHeader>#</TableHeader>
                                 <TableHeader>Customer</TableHeader>
+                                <TableHeader>Tipe Pembeli</TableHeader>
                                 <TableHeader>Total</TableHeader>
                                 <TableHeader>Tanggal</TableHeader>
                                 <TableHeader>Kasir</TableHeader>
@@ -146,6 +147,9 @@ export default function ReportTransactions({
                                         </TableCell>
                                         <TableCell className="text-zinc-500 dark:text-zinc-400">
                                             {item.customer_name}
+                                        </TableCell>
+                                        <TableCell className="text-zinc-500 dark:text-zinc-400">
+                                            {item.customer_type_name || '—'}
                                         </TableCell>
                                         <TableCell className="text-zinc-500 dark:text-zinc-400">
                                             {formatRupiah(item.total_price)}
