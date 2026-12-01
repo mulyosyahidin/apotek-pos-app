@@ -8,6 +8,36 @@ Route::get('/', [\App\Http\Controllers\HomeController::class, 'index'])->name('h
 // The cashier page used to live at /dashboard; keep old bookmarks working.
 Route::redirect('/dashboard', '/pos', 301);
 
+// Web app manifest: lets the site be installed on a phone (PWA). Public,
+// the browser fetches it without credentials.
+Route::get('/manifest.webmanifest', function () {
+    $settings = app(\App\Services\StoreSettings::class);
+    $name = $settings->name() ?: 'Kasir Apotek';
+    // The store's logo from Pengaturan; ?v= changes with the uploaded file.
+    $version = ($path = $settings->imagePath('web_logo')) ? basename($path) : null;
+    $icon = fn (int $size) => route('app-icon', ['size' => $size, 'v' => $version], false);
+
+    return response()->json([
+        'name' => $name,
+        'short_name' => \Illuminate\Support\Str::limit($name, 12, ''),
+        'start_url' => '/pos',
+        'scope' => '/',
+        'display' => 'standalone',
+        'orientation' => 'any',
+        'background_color' => '#ffffff',
+        'theme_color' => '#0E4D43',
+        'icons' => [
+            ['src' => $icon(192), 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'],
+            ['src' => $icon(512), 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'],
+        ],
+    ], 200, ['Content-Type' => 'application/manifest+json']);
+})->name('manifest');
+
+// Home-screen icon of the installed app, made from the store's logo.
+Route::get('/app-icon/{size}', [\App\Http\Controllers\AppIconController::class, 'show'])
+    ->whereIn('size', \App\Http\Controllers\AppIconController::SIZES)
+    ->name('app-icon');
+
 // Store logos and favicon. Public: the favicon also shows on the login page.
 Route::get('/settings/images/{image}', [\App\Http\Controllers\SettingController::class, 'image'])
     ->whereIn('image', array_keys(\App\Services\StoreSettings::IMAGES))

@@ -14,6 +14,13 @@ const rememberStoreName = (page) => {
     storeName = page?.props?.store?.name?.trim() ?? '';
 };
 
+// Registered only so the browser offers "Install app"; it caches nothing.
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+    });
+}
+
 createInertiaApp({
     // "Kasir - Apotek Redho"; without a store name, just "Kasir".
     title: (title) => {
