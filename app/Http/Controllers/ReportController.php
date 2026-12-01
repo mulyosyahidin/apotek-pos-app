@@ -6,6 +6,7 @@ use App\Exports\ReportsExport;
 use App\Models\Transaction;
 use App\Services\ReceiptRenderer;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
@@ -93,13 +94,40 @@ class ReportController extends Controller
     public function show(Request $request, Transaction $transaction)
     {
         $this->loadTransactionDetails($transaction);
+        // Safety net: every sale should already have a code (migration, sale).
+        $transaction->ensurePublicCode();
 
         return Inertia::render('Reports/Show', [
             'transaction' => $transaction,
+            'publicLink' => [
+                'code' => $transaction->public_code,
+                'active' => $transaction->hasActivePublicLink(),
+                'url' => $transaction->publicUrl(),
+            ],
+            'success' => session('success'),
             'backUrl' => route('reports.transactions', $request->only([
                 'time', 'start_date', 'end_date', 'search', 'per_page', 'page',
             ])),
         ]);
+    }
+
+    /**
+     * Turn a sale's online receipt link off (e.g. sent to the wrong person)
+     * or back on. The code stays the same, so a printed link works again
+     * once it is turned back on.
+     */
+    public function updatePublicLink(Request $request, Transaction $transaction): RedirectResponse
+    {
+        $active = $request->validate(['active' => ['required', 'boolean']])['active'];
+
+        $transaction->ensurePublicCode();
+        $transaction->forceFill([
+            'public_code_disabled_at' => filter_var($active, FILTER_VALIDATE_BOOLEAN) ? null : now(),
+        ])->save();
+
+        return back()->with('success', filter_var($active, FILTER_VALIDATE_BOOLEAN)
+            ? 'Link nota online diaktifkan kembali.'
+            : 'Link nota online dinonaktifkan.');
     }
 
     /**

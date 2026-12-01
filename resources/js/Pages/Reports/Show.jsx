@@ -1,4 +1,4 @@
-import { Head } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { useState } from 'react';
 import { ArrowDownTrayIcon, PrinterIcon } from '@heroicons/react/24/outline';
 import AdminLayout from '@/Layouts/AdminLayout';
@@ -40,10 +40,103 @@ function DetailValue({ label, children }) {
     );
 }
 
+/**
+ * The sale's online receipt link (printed at the bottom of the receipt):
+ * open, copy, or turn off/on, e.g. when it reached the wrong person.
+ */
+function PublicLinkCard({ transactionId, publicLink, success }) {
+    const [copied, setCopied] = useState(false);
+    const [saving, setSaving] = useState(false);
+
+    const copy = async () => {
+        try {
+            await navigator.clipboard.writeText(publicLink.url);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+        } catch {
+            setCopied(false);
+        }
+    };
+
+    const setActive = (active) =>
+        router.patch(
+            route('reports.public-link', transactionId),
+            { active },
+            {
+                preserveScroll: true,
+                onStart: () => setSaving(true),
+                onFinish: () => setSaving(false),
+            },
+        );
+
+    return (
+        <section className="mt-4 rounded-xl border border-zinc-950/10 p-4 dark:border-white/10 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <Subheading>Nota Online</Subheading>
+                <span
+                    className={`rounded-md px-2 py-1 text-xs font-medium ring-1 ring-inset ${publicLink.active ? paymentBadges['paid-off'] : neutralBadge}`}
+                >
+                    {publicLink.active ? 'Aktif' : 'Nonaktif'}
+                </span>
+            </div>
+
+            {publicLink.active ? (
+                <a
+                    href={publicLink.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-3 block break-all text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                >
+                    {publicLink.url}
+                </a>
+            ) : (
+                <p className="mt-3 text-sm text-zinc-500 dark:text-zinc-400">
+                    Link dengan kode{' '}
+                    <code className="font-medium text-zinc-950 dark:text-white">
+                        {publicLink.code}
+                    </code>{' '}
+                    tidak bisa dibuka dan tidak dicetak di nota.
+                </p>
+            )}
+
+            <div className="mt-3 flex flex-wrap gap-2">
+                {publicLink.active && (
+                    <button
+                        type="button"
+                        onClick={copy}
+                        className={actionClass}
+                    >
+                        {copied ? 'Tersalin' : 'Salin Link'}
+                    </button>
+                )}
+                <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => setActive(!publicLink.active)}
+                    className={actionClass}
+                >
+                    {publicLink.active ? 'Nonaktifkan' : 'Aktifkan Lagi'}
+                </button>
+            </div>
+
+            {success && (
+                <p className="mt-2 text-sm text-green-600 dark:text-green-400">
+                    {success}
+                </p>
+            )}
+        </section>
+    );
+}
+
 const actionClass =
     'inline-flex cursor-pointer items-center gap-2 rounded-lg border border-zinc-950/10 px-3 py-2 text-sm font-medium text-zinc-950 hover:bg-zinc-950/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/15 dark:text-white dark:hover:bg-white/5';
 
-export default function TransactionShow({ transaction, backUrl }) {
+export default function TransactionShow({
+    transaction,
+    publicLink,
+    success,
+    backUrl,
+}) {
     const paymentType = transaction.payment_type;
     const title = `Transaksi ${transaction.invoice_number}`;
     const [printing, setPrinting] = useState(false);
@@ -187,6 +280,12 @@ export default function TransactionShow({ transaction, backUrl }) {
                             </DetailValue>
                         </dl>
                     </section>
+
+                    <PublicLinkCard
+                        transactionId={transaction.id}
+                        publicLink={publicLink}
+                        success={success}
+                    />
 
                     <section className="mt-6 min-w-0 rounded-xl border border-zinc-950/10 p-4 dark:border-white/10 sm:p-5">
                         <Subheading>Produk Terjual</Subheading>

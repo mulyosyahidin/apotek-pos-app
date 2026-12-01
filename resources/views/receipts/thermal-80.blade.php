@@ -33,6 +33,7 @@
         .item-name { padding-top: 3pt; }
         .grand td { font-size: 11pt; font-weight: bold; padding: 2pt 0; }
         .footer { margin-top: 2pt; }
+        .online { margin-top: 8pt; font-size: 8.5pt; word-break: break-all; }
     </style>
 </head>
 <body>
@@ -89,5 +90,12 @@
         <p>Terima kasih atas kunjungan Anda</p>
         <p class="bold">Semoga lekas sembuh</p>
     </div>
+
+    @if ($publicUrl)
+        <div class="center online">
+            <p>Lihat nota online:</p>
+            <p class="bold">{{ $publicUrl }}</p>
+        </div>
+    @endif
 </body>
 </html>

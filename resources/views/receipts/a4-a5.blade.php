@@ -43,6 +43,7 @@
         .totals .grand td { background: #e5efeb; padding: 9pt 10pt; }
         .amount { font-size: 14pt; font-weight: bold; }
         .footer { margin-top: 18pt; text-align: center; color: #4d665f; }
+        .online { margin-top: 4pt; text-align: center; color: #4d665f; font-size: 8pt; }
     </style>
 </head>
 <body>
@@ -140,5 +141,9 @@
     </table>
 
     <p class="footer">Terima kasih atas kunjungan Anda. Semoga lekas sembuh.</p>
+
+    @if ($publicUrl)
+        <p class="online">Lihat nota online: <strong>{{ $publicUrl }}</strong></p>
+    @endif
 </body>
 </html>
