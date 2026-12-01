@@ -62,7 +62,7 @@
 
     <table>
         @forelse ($transaction->items as $item)
-            <tr><td colspan="2" class="item-name">{{ $item->product?->name ?: 'Produk tidak tersedia' }}</td></tr>
+            <tr><td colspan="2" class="item-name">{{ \Illuminate\Support\Str::limit($item->product?->name ?: 'Produk tidak tersedia', 28, '..') }}</td></tr>
             <tr>
                 <td>&nbsp;{{ $item->quantity }} x {{ $number($item->price) }}</td>
                 <td class="right">{{ $number($item->subTotal) }}</td>
