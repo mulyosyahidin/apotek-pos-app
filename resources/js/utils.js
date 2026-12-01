@@ -77,22 +77,6 @@ export const transactionPaymentType = (type) => {
 };
 
 /**
- * Mengembalikan label jenis pelanggan berdasarkan tipe pelanggan.
- * @param {string} type - Tipe pelanggan ('general' atau 'medical').
- * @returns {string} - Label dalam bahasa Indonesia.
- */
-export const transactionCustomerType = (type) => {
-    switch (type) {
-        case 'general':
-            return 'Umum';
-        case 'medical':
-            return 'Medis';
-        default:
-            return 'Lainnya';
-    }
-};
-
-/**
  * Mengembalikan label kategori produk berdasarkan kode kategori.
  * @param {string} category - Kategori produk ('obat' atau 'bhp').
  * @returns {string} - Label dalam bahasa Indonesia.

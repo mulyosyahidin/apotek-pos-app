@@ -7,9 +7,11 @@ use App\Enums\ProductType;
 use App\Enums\ProductUnit;
 use App\Enums\StockTransactionType;
 use App\Enums\UserRole;
+use App\Models\CustomerType;
 use App\Models\Product;
 use App\Models\Product_stock_history;
 use App\Models\Supplier;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -54,7 +56,7 @@ class ProductController extends Controller
             ->when($supplier, fn ($query) => $supplier === 'none'
                 ? $query->whereDoesntHave('supplier')
                 : $query->where('supplier_id', $supplier))
-            ->with('productGroup', 'supplier')
+            ->with('productGroup', 'supplier', 'prices')
             ->orderBy('id')
             ->paginate($perPage);
 
@@ -71,6 +73,7 @@ class ProductController extends Controller
             'filters' => ['status' => $status, 'stock' => $stock, 'expiry' => $expiry, 'supplier' => $supplier],
             'statuses' => ProductStatus::labels(),
             'suppliers' => $suppliers,
+            'customerTypes' => $this->priceCustomerTypes(),
         ]);
     }
 
@@ -89,6 +92,7 @@ class ProductController extends Controller
             'productTypes' => $productTypes,
             'productStatuses' => $productStatuses,
             'productUnits' => $productUnits,
+            'customerTypes' => $this->priceCustomerTypes(),
             'success' => session('success'),
         ]);
     }
@@ -98,6 +102,8 @@ class ProductController extends Controller
      */
     public function store(Request $request)
     {
+        $customerTypes = $this->priceCustomerTypes();
+
         $request->validate([
             'batch_number' => 'required|string|max:20|unique:products,batch_number',
             'pbf_number' => 'required|string|max:64|unique:products,pbf_number',
@@ -110,7 +116,7 @@ class ProductController extends Controller
             'status' => 'required|string|in:'.implode(',', \App\Enums\ProductStatus::values()),
             'purchase_price' => 'required|numeric|min:0',
             'general_sell_price' => 'required|numeric|min:0',
-            'medical_sell_price' => 'required|numeric|min:0',
+            ...$this->priceRules($customerTypes),
             'supplier_id' => 'required|exists:suppliers,id,deleted_at,NULL',
             'product_group_id' => 'required|exists:product_groups,id,deleted_at,NULL',
         ], [
@@ -158,9 +164,7 @@ class ProductController extends Controller
             'general_sell_price.numeric' => 'Harga jual umum harus berupa angka',
             'general_sell_price.min' => 'Harga jual umum minimal 0',
 
-            'medical_sell_price.required' => 'Harga jual medis tidak boleh kosong',
-            'medical_sell_price.numeric' => 'Harga jual medis harus berupa angka',
-            'medical_sell_price.min' => 'Harga jual medis minimal 0',
+            ...$this->priceMessages(),
 
             'supplier_id.required' => 'Supplier tidak boleh kosong',
             'supplier_id.exists' => 'Supplier tidak ditemukan di database',
@@ -169,7 +173,11 @@ class ProductController extends Controller
             'product_group_id.exists' => 'Grup produk tidak ditemukan di database',
         ]);
 
-        Product::create($request->all());
+        DB::transaction(function () use ($request, $customerTypes) {
+            $product = Product::create($request->except('prices'));
+
+            $this->syncPrices($product, $request, $customerTypes);
+        });
 
         return redirect()->back()->with('success', 'Berhasil menambah data produk');
     }
@@ -179,7 +187,7 @@ class ProductController extends Controller
      */
     public function show(Product $product)
     {
-        $product->load('supplier', 'productGroup');
+        $product->load('supplier', 'productGroup', 'prices');
         $isAdmin = request()->user()->role === UserRole::ADMIN;
 
         // Optional filter on the history type; unknown values are ignored.
@@ -207,6 +215,7 @@ class ProductController extends Controller
                     'total_items' => $stockHistories->total(),
                 ],
             ] : null,
+            'customerTypes' => $this->priceCustomerTypes(),
             'stockType' => $stockType,
             'stockTypes' => [
                 StockTransactionType::SALE->value => 'Penjualan',
@@ -222,7 +231,7 @@ class ProductController extends Controller
      */
     public function edit(Product $product)
     {
-        $product->load('supplier', 'productGroup');
+        $product->load('supplier', 'productGroup', 'prices');
 
         $suppliers = Supplier::all();
         $productTypes = ProductType::array();
@@ -235,6 +244,7 @@ class ProductController extends Controller
             'productTypes' => $productTypes,
             'productStatuses' => $productStatuses,
             'productUnits' => $productUnits,
+            'customerTypes' => $this->priceCustomerTypes(),
             'success' => session('success'),
         ]);
     }
@@ -244,6 +254,8 @@ class ProductController extends Controller
      */
     public function update(Request $request, Product $product)
     {
+        $customerTypes = $this->priceCustomerTypes();
+
         $request->validate([
             'batch_number' => 'required|string|max:20|unique:products,batch_number,'.$product->id,
             'pbf_number' => 'required|string|max:64|unique:products,pbf_number,'.$product->id,
@@ -263,7 +275,7 @@ class ProductController extends Controller
             'status' => 'required|string|in:'.implode(',', \App\Enums\ProductStatus::values()),
             'purchase_price' => 'required|numeric|min:0',
             'general_sell_price' => 'required|numeric|min:0',
-            'medical_sell_price' => 'required|numeric|min:0',
+            ...$this->priceRules($customerTypes),
             'supplier_id' => 'nullable|exists:suppliers,id',
             'product_group_id' => 'nullable|exists:product_groups,id',
         ], [
@@ -311,20 +323,18 @@ class ProductController extends Controller
             'general_sell_price.numeric' => 'Harga jual umum harus berupa angka',
             'general_sell_price.min' => 'Harga jual umum minimal 0',
 
-            'medical_sell_price.required' => 'Harga jual medis tidak boleh kosong',
-            'medical_sell_price.numeric' => 'Harga jual medis harus berupa angka',
-            'medical_sell_price.min' => 'Harga jual medis minimal 0',
+            ...$this->priceMessages(),
 
             'supplier_id.exists' => 'Supplier tidak ditemukan',
             'product_group_id.exists' => 'Grup produk tidak ditemukan',
         ]);
 
-        $data = $request->all();
+        $data = $request->except('prices');
 
         $data['supplier_id'] = $data['supplier_id'] ?? $product->supplier_id;
         $data['product_group_id'] = $data['product_group_id'] ?? $product->product_group_id;
 
-        DB::transaction(function () use ($request, $product, $data) {
+        DB::transaction(function () use ($request, $product, $data, $customerTypes) {
             // Lock the row so a sale cannot change the stock between our read and write.
             $locked = Product::whereKey($product->id)->lockForUpdate()->firstOrFail();
 
@@ -343,6 +353,8 @@ class ProductController extends Controller
             }
 
             $locked->update($data);
+
+            $this->syncPrices($locked, $request, $customerTypes);
 
             // Only record a stock history when the stock actually changed.
             if ((int) $data['stock'] === $currentStock) {
@@ -373,5 +385,88 @@ class ProductController extends Controller
         $product->delete();
 
         return redirect()->route('products.index')->with('success', 'Berhasil menghapus produk');
+    }
+
+    /**
+     * The customer types that get their own price input: the active ones
+     * except the default, whose price is general_sell_price.
+     *
+     * @return Collection<int, CustomerType>
+     */
+    private function priceCustomerTypes(): Collection
+    {
+        return CustomerType::active()
+            ->ordered()
+            ->where('is_default', false)
+            ->get(['id', 'name']);
+    }
+
+    /**
+     * prices is a list of rows { customer_type_id, price } from the dynamic
+     * price form: one row per customer type that has its own price. A type
+     * without a row is sold at the general price.
+     *
+     * @param  Collection<int, CustomerType>  $customerTypes
+     * @return array<string, mixed>
+     */
+    private function priceRules(Collection $customerTypes): array
+    {
+        return [
+            'prices' => 'nullable|array',
+            'prices.*.customer_type_id' => ['required', 'integer', 'distinct', Rule::in($customerTypes->pluck('id')->all())],
+            'prices.*.price' => 'required|numeric|min:0',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function priceMessages(): array
+    {
+        return [
+            'prices.array' => 'Format harga jual tidak valid',
+            'prices.*.customer_type_id.required' => 'Pilih tipe pembeli',
+            'prices.*.customer_type_id.integer' => 'Tipe pembeli tidak valid',
+            'prices.*.customer_type_id.distinct' => 'Tipe pembeli ini sudah dipilih di baris lain',
+            'prices.*.customer_type_id.in' => 'Tipe pembeli tidak dikenal atau sudah nonaktif. Muat ulang halaman lalu isi harga lagi.',
+            'prices.*.price.required' => 'Harga tidak boleh kosong',
+            'prices.*.price.numeric' => 'Harga harus berupa angka',
+            'prices.*.price.min' => 'Harga minimal 0',
+        ];
+    }
+
+    /**
+     * Make the product's prices match the rows sent by the form, for the
+     * active non-default types: a row is created or updated, a type without
+     * a row loses its price and falls back to the general price. Prices of
+     * inactive types are kept for when the type is activated again.
+     *
+     * Nothing changes when the request has no prices field at all, so a
+     * client that does not know about prices cannot wipe them.
+     *
+     * @param  Collection<int, CustomerType>  $customerTypes
+     */
+    private function syncPrices(Product $product, Request $request, Collection $customerTypes): void
+    {
+        if (! $request->exists('prices')) {
+            return;
+        }
+
+        $rows = collect($request->input('prices') ?? [])->keyBy('customer_type_id');
+
+        foreach ($customerTypes as $customerType) {
+            $row = $rows->get($customerType->id);
+
+            if ($row === null) {
+                $product->prices()->where('customer_type_id', $customerType->id)->delete();
+
+                continue;
+            }
+
+            $product->prices()->updateOrCreate(
+                ['customer_type_id' => $customerType->id],
+                ['price' => $row['price']],
+            );
+        }
     }
 }

@@ -14,7 +14,6 @@ import {
 import {
     formatDateWithTime,
     formatRupiah,
-    transactionCustomerType,
     transactionPaymentType,
 } from '@/utils.js';
 
@@ -112,10 +111,9 @@ export default function TransactionShow({ transaction, backUrl }) {
                             <DetailValue label="No. HP Pelanggan">
                                 {transaction.customer_phone_number || '—'}
                             </DetailValue>
-                            <DetailValue label="Jenis Pelanggan">
-                                {transactionCustomerType(
-                                    transaction.customer_type,
-                                )}
+                            <DetailValue label="Tipe Pembeli">
+                                {/* The name at the time of the sale. */}
+                                {transaction.customer_type_name || '—'}
                             </DetailValue>
                             <DetailValue label="Kasir">
                                 {transaction.cashier?.name || '—'}

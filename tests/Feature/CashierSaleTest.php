@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\UserRole;
+use App\Models\CustomerType;
 use App\Models\Product;
 use App\Models\Product_stock_history;
 use App\Models\Transaction;
@@ -20,16 +21,21 @@ function cashierProduct(array $attributes = []): Product
         'status' => 'active',
         'purchase_price' => 20000,
         'general_sell_price' => 38000,
-        'medical_sell_price' => 34400,
     ], $attributes));
 }
 
-function saleRequest(array $items, string $customerType = 'general'): array
+// "Umum" and "Medis" are created by the customer types migration.
+function customerTypeId(string $name): int
+{
+    return CustomerType::where('name', $name)->value('id');
+}
+
+function saleRequest(array $items, string $customerType = 'Umum'): array
 {
     return [
         'name' => 'Pelanggan Uji',
         'phone_number' => null,
-        'customer_type' => $customerType,
+        'customer_type_id' => customerTypeId($customerType),
         'payment_type' => 'paid-off',
         'items' => $items,
     ];
@@ -63,12 +69,19 @@ test('penjualan valid menyimpan transaksi, item, stok, dan riwayat stok', functi
 
 test('pelanggan medis memakai harga jual medis', function () {
     $product = cashierProduct();
+    $product->prices()->create([
+        'customer_type_id' => customerTypeId('Medis'),
+        'price' => 34400,
+    ]);
 
     $this->actingAs($this->cashier)
-        ->post(route('cashier.store'), saleRequest([['id' => $product->id, 'quantity' => 2]], 'medical'))
+        ->post(route('cashier.store'), saleRequest([['id' => $product->id, 'quantity' => 2]], 'Medis'))
         ->assertSessionHas('success');
 
-    expect((float) Transaction::sole()->total_price)->toBe(68800.0);
+    $transaction = Transaction::sole();
+    expect((float) $transaction->total_price)->toBe(68800.0)
+        ->and($transaction->customer_type_id)->toBe(customerTypeId('Medis'))
+        ->and($transaction->customer_type_name)->toBe('Medis');
 });
 
 test('baris produk yang sama digabung sebelum cek stok', function () {

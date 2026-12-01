@@ -37,6 +37,7 @@ Route::group(['middleware' => ['auth']], function () {
         Route::patch('/cashiers/{cashier}/activate', [\App\Http\Controllers\CashierUserController::class, 'activate'])->name('cashiers.activate');
         Route::resource('cashiers', \App\Http\Controllers\CashierUserController::class)->except('destroy');
         Route::resource('suppliers', \App\Http\Controllers\SupplierController::class);
+        Route::resource('customer-types', \App\Http\Controllers\CustomerTypeController::class)->except('show');
     });
 });
 

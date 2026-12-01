@@ -17,12 +17,15 @@ import { Button } from '@/Components/Catalyst/button';
 import InputError from '@/Components/InputError';
 import SweetAlert2 from 'react-sweetalert2';
 
-export default function DashboardIndex({ success }) {
+export default function DashboardIndex({ success, customerTypes }) {
+    const defaultCustomerType =
+        customerTypes.find((type) => type.is_default) ?? customerTypes[0];
+
     const { data, setData, post, processing, errors, reset } = useForm({
         name: '',
         phone_number: '',
         payment_type: 'paid-off',
-        customer_type: 'general',
+        customer_type_id: defaultCustomerType?.id ?? '',
         items: [],
     });
 
@@ -50,15 +53,16 @@ export default function DashboardIndex({ success }) {
 
     // Derived from the form on every render, so the total, item prices and
     // change always match the customer type that is sent to the server.
-    const customerType = data.customer_type;
-    const total = items.reduce(
-        (sum, item) =>
-            sum +
-            (customerType === 'general'
-                ? item.general_subtotal
-                : item.medical_subtotal),
-        0,
+    const customerType = customerTypes.find(
+        (type) => type.id === Number(data.customer_type_id),
     );
+    // sell_prices comes from the server with the fallback to the general
+    // price already applied; the general price covers a type activated after
+    // the product was added to the cart.
+    const priceOf = (item) =>
+        Number(item.sell_prices[data.customer_type_id] ?? item.general_price);
+    const subtotalOf = (item) => item.quantity * priceOf(item);
+    const total = items.reduce((sum, item) => sum + subtotalOf(item), 0);
     // Negative when the payment is short, so the cashier sees how much is missing.
     const cashback = Number(pay || 0) - total;
     // The sale is always recorded as paid off, so the payment must cover the total.
@@ -156,12 +160,6 @@ export default function DashboardIndex({ success }) {
                           ...item,
                           quantity:
                               Number(item.quantity) + Number(tempQuantity),
-                          general_subtotal:
-                              (Number(item.quantity) + Number(tempQuantity)) *
-                              Number(item.general_price),
-                          medical_subtotal:
-                              (Number(item.quantity) + Number(tempQuantity)) *
-                              Number(item.medical_price),
                       }
                     : item,
             );
@@ -172,14 +170,9 @@ export default function DashboardIndex({ success }) {
                 product: tempProduct.name,
                 expire_date: tempProduct.expire_date,
                 quantity: Number(tempQuantity),
+                // Prices per customer type, so switching the type re-prices the cart.
                 general_price: Number(tempProduct.general_sell_price),
-                medical_price: Number(tempProduct.medical_sell_price),
-                general_subtotal:
-                    Number(tempQuantity) *
-                    Number(tempProduct.general_sell_price),
-                medical_subtotal:
-                    Number(tempQuantity) *
-                    Number(tempProduct.medical_sell_price),
+                sell_prices: tempProduct.sell_prices,
             };
 
             updatedItems = [...items, newItem];
@@ -395,14 +388,24 @@ export default function DashboardIndex({ success }) {
                                     </div>
                                     <select
                                         id="customer-type"
-                                        name="customer_type"
-                                        value={data.customer_type}
+                                        name="customer_type_id"
+                                        value={data.customer_type_id}
                                         onChange={handleChange}
                                         className="block w-full rounded-md border-0 bg-white py-1.5 pl-10 text-gray-900 ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 dark:bg-white/5 dark:text-white dark:ring-white/10 dark:*:bg-zinc-800 dark:*:text-white sm:text-sm sm:leading-6"
                                     >
-                                        <option value="general">Umum</option>
-                                        <option value="medical">Medis</option>
+                                        {customerTypes.map((type) => (
+                                            <option
+                                                key={type.id}
+                                                value={type.id}
+                                            >
+                                                {type.name}
+                                            </option>
+                                        ))}
                                     </select>
+                                    <InputError
+                                        message={errors.customer_type_id}
+                                        className="mt-2"
+                                    />
                                 </div>
                             </div>
                         </div>
@@ -413,6 +416,7 @@ export default function DashboardIndex({ success }) {
                             <Subheading className="mb-2">Produk</Subheading>
                             <ProductSelect
                                 ref={productSelectRef}
+                                customerType={customerType}
                                 onChange={(product) => {
                                     setTempProduct(product);
                                     setTempMaxStock(product.stock);
@@ -552,24 +556,16 @@ export default function DashboardIndex({ success }) {
                                                             {item.unit}
                                                         </td>
                                                         <td className="whitespace-nowrap px-3 py-4 text-sm text-gray-500 dark:text-zinc-400">
-                                                            {customerType ===
-                                                            'general'
-                                                                ? formatRupiah(
-                                                                      item.general_price,
-                                                                  )
-                                                                : formatRupiah(
-                                                                      item.medical_price,
-                                                                  )}
+                                                            {formatRupiah(
+                                                                priceOf(item),
+                                                            )}
                                                         </td>
                                                         <td className="whitespace-nowrap px-3 py-4 text-sm text-gray-500 dark:text-zinc-400">
-                                                            {customerType ===
-                                                            'general'
-                                                                ? formatRupiah(
-                                                                      item.general_subtotal,
-                                                                  )
-                                                                : formatRupiah(
-                                                                      item.medical_subtotal,
-                                                                  )}
+                                                            {formatRupiah(
+                                                                subtotalOf(
+                                                                    item,
+                                                                ),
+                                                            )}
                                                         </td>
                                                         <td className="relative whitespace-nowrap py-4 pl-3 pr-4 text-right text-sm font-medium sm:pr-6">
                                                             <button

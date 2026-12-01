@@ -17,6 +17,7 @@ import {
     ChartPieIcon,
     CircleStackIcon,
     HomeIcon,
+    IdentificationIcon,
     PaperAirplaneIcon,
     TagIcon,
     RocketLaunchIcon,
@@ -201,6 +202,18 @@ export default function AdminLayout({ children }) {
                                 >
                                     <CubeIcon />
                                     <SidebarLabel>Supplier</SidebarLabel>
+                                </SidebarItem>
+                            )}
+
+                            {isAdmin && (
+                                <SidebarItem
+                                    href={route('customer-types.index')}
+                                    current={pathname.startsWith(
+                                        '/customer-types',
+                                    )}
+                                >
+                                    <IdentificationIcon />
+                                    <SidebarLabel>Tipe Pembeli</SidebarLabel>
                                 </SidebarItem>
                             )}
                         </SidebarSection>

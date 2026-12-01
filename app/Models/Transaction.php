@@ -22,7 +22,20 @@ class Transaction extends Model
         'total_items',
         'payment_type',
         'customer_type',
+        'customer_type_id',
+        'customer_type_name',
     ];
+
+    /**
+     * Get the customer type the sale was made with. Show customer_type_name
+     * on receipts and reports: it is the name at the time of the sale.
+     *
+     * @return BelongsTo<CustomerType, $this>
+     */
+    public function customerType(): BelongsTo
+    {
+        return $this->belongsTo(CustomerType::class);
+    }
 
     /**
      * Get the cashier that owns the Transaction

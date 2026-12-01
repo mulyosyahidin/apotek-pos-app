@@ -9,6 +9,7 @@ import { Button } from '@/Components/Catalyst/button';
 import ProductGroupSelect from '@/Pages/Products/Components/ProductGroupSelect';
 import PriceInput from '@/Pages/Products/Components/PriceInput';
 import SupplierSelect from '@/Pages/Products/Components/SupplierSelect';
+import SellPriceFields from '@/Pages/Products/Components/SellPriceFields';
 
 function ProductSection({ title, children }) {
     return (
@@ -38,6 +39,7 @@ export default function ProductForm({
     productUnits,
     productTypes,
     productStatuses,
+    customerTypes,
     success,
     form: { data, setData, processing, errors },
     onSubmit,
@@ -152,15 +154,23 @@ export default function ProductForm({
                                 )}
                                 {field(
                                     'general_sell_price',
-                                    'Harga Jual (Umum)',
+                                    <>
+                                        Harga Jual (Umum){' '}
+                                        <span className="font-bold text-red-500">
+                                            *
+                                        </span>
+                                    </>,
                                     PriceInput,
-                                )}
-                                {field(
-                                    'medical_sell_price',
-                                    'Harga Jual (Medis)',
-                                    PriceInput,
+                                    { required: true },
                                 )}
                             </div>
+                            <SellPriceFields
+                                customerTypes={customerTypes}
+                                rows={data.prices}
+                                onChange={(rows) => setData('prices', rows)}
+                                errors={errors}
+                                generalPrice={data.general_sell_price}
+                            />
                         </ProductSection>
 
                         <ProductSection title="Barang Utama dan Supplier">
