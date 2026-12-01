@@ -27,12 +27,56 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  # Cache (incl. rate limits), sessions and the queue. Only on the internal
+  # network, never published. The password comes from the server's .env;
+  # compose refuses to start without it. Append-only file on a volume, so
+  # queued jobs and sessions survive a restart. volatile-lru only evicts keys
+  # with an expiry (cache, sessions), never queued jobs.
+  redis:
+    image: redis:7.4-alpine
+    container_name: apotek-redis
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --requirepass
+      - ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - volatile-lru
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+    volumes:
+      - redis-data:/data
+    networks:
+      - apotek-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   app:
     image: ${DOCKER_IMAGE}
     container_name: apotek-app
     restart: unless-stopped
     env_file:
       - .env
+    # The Redis service above, whatever REDIS_HOST the .env has.
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+    depends_on:
+      redis:
+        condition: service_healthy
     volumes:
       - app-public:/var/www/html/public
       - app-storage:/var/www/html/storage
@@ -57,6 +101,9 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
     volumes:
       - app-public:/var/www/html/public
       - app-storage:/var/www/html/storage
@@ -66,6 +113,8 @@ services:
     command: /bin/sh -c "runuser -u www-data -- php artisan queue:work --sleep=3 --tries=1 --timeout=960 --no-interaction & while true; do runuser -u www-data -- php artisan schedule:run --verbose --no-interaction; sleep 60; done"
     depends_on:
       app:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     logging:
       driver: json-file
@@ -86,3 +135,4 @@ networks:
 volumes:
   app-public:
   app-storage:
+  redis-data:
