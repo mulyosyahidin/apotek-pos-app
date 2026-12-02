@@ -69,4 +69,14 @@ class StockEvent extends Model
     {
         return $this->hasMany(StockEventItem::class);
     }
+
+    /**
+     * The counted batches of a stock opname.
+     *
+     * @return HasMany<StockOpnameItem, $this>
+     */
+    public function opnameItems(): HasMany
+    {
+        return $this->hasMany(StockOpnameItem::class);
+    }
 }

@@ -15,6 +15,10 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
+/**
+ * Goods receipts. Other event types (stock opname) have their own controller,
+ * so every action here refuses an event of another type.
+ */
 class StockEventController extends Controller
 {
     public function index(): Response
@@ -25,7 +29,8 @@ class StockEventController extends Controller
         $startDate = $this->dateParam(request('start_date'));
         $endDate = $this->dateParam(request('end_date'));
 
-        $events = StockEvent::with(['user:id,name', 'supplier:id,name'])
+        $events = StockEvent::where('type', StockEventType::RECEIPT->value)
+            ->with(['user:id,name', 'supplier:id,name'])
             ->withCount('items')
             ->when($searchQuery !== '', function ($query) use ($searchQuery) {
                 $like = '%'.$searchQuery.'%';
@@ -61,9 +66,9 @@ class StockEventController extends Controller
                 'start_date' => $startDate,
                 'end_date' => $endDate,
             ],
-            'types' => StockEventType::labels(),
+            'types' => [StockEventType::RECEIPT->value => StockEventType::labels()[StockEventType::RECEIPT->value]],
             'statuses' => StockEventStatus::labels(),
-            'drafts' => StockEvent::where('status', StockEventStatus::DRAFT->value)
+            'drafts' => StockEvent::where('draft_type', StockEventType::RECEIPT->value)
                 ->pluck('id', 'type'),
             'success' => session('success'),
         ]);
@@ -90,7 +95,7 @@ class StockEventController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $type = $request->validate([
-            'type' => 'required|in:'.implode(',', StockEventType::values()),
+            'type' => 'required|in:'.StockEventType::RECEIPT->value,
         ])['type'];
 
         $draft = StockEvent::where('draft_type', $type)->first();
@@ -116,6 +121,7 @@ class StockEventController extends Controller
 
     public function show(StockEvent $stockEvent): Response
     {
+        $this->ensureReceipt($stockEvent);
         $stockEvent->load(['user:id,name', 'supplier:id,name', 'items.product:id,name,unit,status,purchase_price,general_sell_price,stock']);
 
         // Admin only (routes/web.php): the receipt carries purchase prices.
@@ -132,6 +138,7 @@ class StockEventController extends Controller
      */
     public function update(Request $request, StockEvent $stockEvent): RedirectResponse
     {
+        $this->ensureReceipt($stockEvent);
         $this->ensureDraft($stockEvent);
 
         $data = $request->validate([
@@ -155,6 +162,7 @@ class StockEventController extends Controller
 
     public function storeItem(Request $request, StockEvent $stockEvent): RedirectResponse
     {
+        $this->ensureReceipt($stockEvent);
         $this->ensureDraft($stockEvent);
 
         $data = $this->validatedItem($request, $stockEvent, withProduct: true);
@@ -169,6 +177,7 @@ class StockEventController extends Controller
      */
     public function updateItem(Request $request, StockEvent $stockEvent, StockEventItem $item): RedirectResponse
     {
+        $this->ensureReceipt($stockEvent);
         $this->ensureDraft($stockEvent);
         abort_unless($item->stock_event_id === $stockEvent->id, 404);
 
@@ -240,6 +249,7 @@ class StockEventController extends Controller
 
     public function destroyItem(StockEvent $stockEvent, StockEventItem $item): RedirectResponse
     {
+        $this->ensureReceipt($stockEvent);
         $this->ensureDraft($stockEvent);
         abort_unless($item->stock_event_id === $stockEvent->id, 404);
 
@@ -253,6 +263,7 @@ class StockEventController extends Controller
 
     public function complete(Request $request, StockEvent $stockEvent, StockEventService $service): RedirectResponse
     {
+        $this->ensureReceipt($stockEvent);
         $service->completeReceipt($stockEvent, $request->user());
 
         return redirect()->back()->with('success', 'Penerimaan selesai, stok sudah diperbarui');
@@ -260,6 +271,7 @@ class StockEventController extends Controller
 
     public function cancel(StockEvent $stockEvent, StockEventService $service): RedirectResponse
     {
+        $this->ensureReceipt($stockEvent);
         $service->cancel($stockEvent);
 
         return redirect()->route('stock-events.index')->with('success', 'Draft dibatalkan');
@@ -277,6 +289,11 @@ class StockEventController extends Controller
         $this->ensureDraft($locked);
 
         return $locked;
+    }
+
+    private function ensureReceipt(StockEvent $stockEvent): void
+    {
+        abort_unless($stockEvent->type === StockEventType::RECEIPT->value, 404);
     }
 
     private function ensureDraft(StockEvent $stockEvent): void

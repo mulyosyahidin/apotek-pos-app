@@ -9,14 +9,16 @@ enum StockEventType: string
     use EnumToArray;
 
     case RECEIPT = 'receipt';
+    case STOCK_OPNAME = 'stock-opname';
 
     /**
-     * Prefix of the event number, e.g. PB-20261202-001.
+     * Prefix of the event number, e.g. PB-20261202-001 or SO-20261203-001.
      */
     public function prefix(): string
     {
         return match ($this) {
             self::RECEIPT => 'PB',
+            self::STOCK_OPNAME => 'SO',
         };
     }
 
@@ -24,6 +26,7 @@ enum StockEventType: string
     {
         return [
             self::RECEIPT->value => 'Penerimaan Barang',
+            self::STOCK_OPNAME->value => 'Stok Opname',
         ];
     }
 }
