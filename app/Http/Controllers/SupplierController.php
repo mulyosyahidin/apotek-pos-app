@@ -6,6 +6,8 @@ use App\Enums\SupplierStatus;
 use App\Models\Province;
 use App\Models\Regency;
 use App\Models\Supplier;
+use App\Services\ExpiryMonitor;
+use App\Services\ExpirySettings;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -59,6 +61,7 @@ class SupplierController extends Controller
         $regencies = Regency::all();
 
         return Inertia::render('Suppliers/Create', [
+            'defaultReturnDays' => app(ExpirySettings::class)->defaultReturnDays(),
             'provinces' => $provinces,
             'regencies' => $regencies,
             'success' => session('success'),
@@ -77,6 +80,7 @@ class SupplierController extends Controller
             'email' => 'nullable|string|email|max:100',
             'province_id' => 'nullable|exists:provinces,id',
             'regency_id' => 'nullable|exists:regencies,id',
+            'return_days_before_expiry' => 'nullable|integer|min:0|max:'.ExpiryMonitor::MAX_RETURN_DAYS,
         ], [
             'name.required' => 'Nama tidak boleh kosong',
             'name.string' => 'Nama harus berupa teks',
@@ -91,6 +95,10 @@ class SupplierController extends Controller
             'email.string' => 'Email harus berupa teks',
             'email.email' => 'Format email tidak valid',
             'email.max' => 'Email maksimal 100 karakter',
+
+            'return_days_before_expiry.integer' => 'Batas retur harus berupa angka bulat',
+            'return_days_before_expiry.min' => 'Batas retur minimal 0 hari',
+            'return_days_before_expiry.max' => 'Batas retur maksimal '.ExpiryMonitor::MAX_RETURN_DAYS.' hari',
 
             'province_id.exists' => 'Provinsi tidak ditemukan di database',
             'regency_id.exists' => 'Kabupaten/Kota tidak ditemukan di database',
@@ -115,6 +123,7 @@ class SupplierController extends Controller
             ->paginate(10, ['products.id', 'name', 'status', 'stock', 'unit', 'general_sell_price']);
 
         return Inertia::render('Suppliers/Show', [
+            'defaultReturnDays' => app(ExpirySettings::class)->defaultReturnDays(),
             'supplier' => $supplier,
             'products' => $products,
         ]);
@@ -129,6 +138,7 @@ class SupplierController extends Controller
         $regencies = Regency::all();
 
         return Inertia::render('Suppliers/Edit', [
+            'defaultReturnDays' => app(ExpirySettings::class)->defaultReturnDays(),
             'supplier' => $supplier,
             'provinces' => $provinces,
             'regencies' => $regencies,
@@ -148,6 +158,7 @@ class SupplierController extends Controller
             'email' => 'nullable|string|email|max:100',
             'province_id' => 'nullable|exists:provinces,id',
             'regency_id' => 'nullable|exists:regencies,id',
+            'return_days_before_expiry' => 'nullable|integer|min:0|max:'.ExpiryMonitor::MAX_RETURN_DAYS,
         ], [
             'name.required' => 'Nama tidak boleh kosong',
             'name.string' => 'Nama harus berupa teks',
@@ -162,6 +173,10 @@ class SupplierController extends Controller
             'email.string' => 'Email harus berupa teks',
             'email.email' => 'Format email tidak valid',
             'email.max' => 'Email maksimal 100 karakter',
+
+            'return_days_before_expiry.integer' => 'Batas retur harus berupa angka bulat',
+            'return_days_before_expiry.min' => 'Batas retur minimal 0 hari',
+            'return_days_before_expiry.max' => 'Batas retur maksimal '.ExpiryMonitor::MAX_RETURN_DAYS.' hari',
 
             'province_id.exists' => 'Provinsi tidak ditemukan',
             'regency_id.exists' => 'Kabupaten/Kota tidak ditemukan',

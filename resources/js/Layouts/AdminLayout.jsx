@@ -16,6 +16,7 @@ import {
 import {
     ChartPieIcon,
     CircleStackIcon,
+    ClockIcon,
     ClipboardDocumentCheckIcon,
     ClipboardDocumentListIcon,
     Cog6ToothIcon,
@@ -77,7 +78,7 @@ function prefersDarkMode() {
 
 export default function AdminLayout({ children }) {
     let pathname = window.location.pathname;
-    const { auth, store } = usePage().props;
+    const { auth, store, expiryAttentionCount } = usePage().props;
     const isAdmin = auth.user.role === 'admin';
     const [isDarkMode, setIsDarkMode] = useState(prefersDarkMode);
 
@@ -176,7 +177,7 @@ export default function AdminLayout({ children }) {
                         </SidebarSection>
 
                         <SidebarSection>
-                            <SidebarHeading>Inventori</SidebarHeading>
+                            <SidebarHeading>Produk</SidebarHeading>
                             <SidebarItem
                                 href={route('products.index')}
                                 current={pathname.startsWith('/products')}
@@ -193,22 +194,6 @@ export default function AdminLayout({ children }) {
                                 <SidebarLabel>Grup Produk</SidebarLabel>
                             </SidebarItem>
 
-                            <SidebarItem
-                                href={route('stock-events.index')}
-                                current={pathname.startsWith('/stock-events')}
-                            >
-                                <InboxArrowDownIcon />
-                                <SidebarLabel>Penerimaan Barang</SidebarLabel>
-                            </SidebarItem>
-
-                            <SidebarItem
-                                href={route('stock-opnames.index')}
-                                current={pathname.startsWith('/stock-opnames')}
-                            >
-                                <ClipboardDocumentCheckIcon />
-                                <SidebarLabel>Stok Opname</SidebarLabel>
-                            </SidebarItem>
-
                             {isAdmin && (
                                 <SidebarItem
                                     href={route('suppliers.index')}
@@ -218,6 +203,43 @@ export default function AdminLayout({ children }) {
                                     <SidebarLabel>Supplier</SidebarLabel>
                                 </SidebarItem>
                             )}
+                        </SidebarSection>
+
+                        <SidebarSection>
+                            <SidebarHeading>Stok</SidebarHeading>
+                            <SidebarItem
+                                href={route('stock-events.index')}
+                                current={pathname.startsWith('/stock-events')}
+                            >
+                                <InboxArrowDownIcon />
+                                <SidebarLabel>Penerimaan Barang</SidebarLabel>
+                            </SidebarItem>
+
+                            <SidebarItem
+                                href={route('expiry.index')}
+                                current={pathname.startsWith('/expiry')}
+                            >
+                                <ClockIcon />
+                                <SidebarLabel>Pantau Kedaluwarsa</SidebarLabel>
+                                {expiryAttentionCount > 0 && (
+                                    <span
+                                        className="ml-auto rounded-full bg-red-600 px-1.5 text-xs/5 font-semibold tabular-nums text-white"
+                                        title={`${expiryAttentionCount} batch belum ditindaklanjuti`}
+                                    >
+                                        {expiryAttentionCount > 99
+                                            ? '99+'
+                                            : expiryAttentionCount}
+                                    </span>
+                                )}
+                            </SidebarItem>
+
+                            <SidebarItem
+                                href={route('stock-opnames.index')}
+                                current={pathname.startsWith('/stock-opnames')}
+                            >
+                                <ClipboardDocumentCheckIcon />
+                                <SidebarLabel>Stok Opname</SidebarLabel>
+                            </SidebarItem>
                         </SidebarSection>
 
                         {isAdmin && (

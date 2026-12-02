@@ -12,7 +12,11 @@ import {
 import { Heading, Subheading } from '@/Components/Catalyst/heading';
 import RelatedProducts from '@/Pages/Products/Components/RelatedProducts';
 
-export default function SupplierShow({ supplier, products }) {
+export default function SupplierShow({
+    supplier,
+    products,
+    defaultReturnDays,
+}) {
     const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
     const { delete: destroy, processing } = useForm();
     const isActive = supplier.status === 'active';
@@ -22,6 +26,12 @@ export default function SupplierShow({ supplier, products }) {
         { label: 'Alamat', value: supplier.address },
         { label: 'Kabupaten/Kota', value: supplier.regency?.name },
         { label: 'Provinsi', value: supplier.province?.name },
+        {
+            label: 'Batas Retur',
+            value: `${supplier.return_days_before_expiry ?? defaultReturnDays} hari sebelum kedaluwarsa${
+                supplier.return_days_before_expiry === null ? ' (default)' : ''
+            }`,
+        },
     ];
 
     const handleDelete = () => {
