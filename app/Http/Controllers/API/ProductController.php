@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\API;
 
 use App\Enums\ProductStatus;
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\CustomerType;
 use App\Models\Product;
@@ -27,7 +28,7 @@ class ProductController extends Controller
         $products = Product::where('name', 'like', "$search%")
             ->where('status', ProductStatus::ACTIVE->value)
             ->with('prices')
-            ->select(['id', 'name', 'unit', 'general_sell_price', 'stock', 'expire_date'])
+            ->select(['id', 'name', 'unit', 'general_sell_price', 'purchase_price', 'stock', 'expire_date'])
             ->orderBy('name')
             ->limit(25)
             ->get();
@@ -35,8 +36,12 @@ class ProductController extends Controller
         // sell_prices: { customer_type_id: price } for every active type, with the
         // fallback to the general price already applied, so the cashier page
         // shows exactly the price the server will charge.
+        $isAdmin = $request->user()->role === UserRole::ADMIN;
+
         return response()->json($products->map(fn (Product $product) => [
             ...$product->only(['id', 'name', 'unit', 'general_sell_price', 'stock', 'expire_date']),
+            // The purchase price is for admins only (the goods receipt form shows the last one).
+            ...($isAdmin ? ['purchase_price' => $product->purchase_price] : []),
             'sell_prices' => $customerTypes->mapWithKeys(
                 fn (CustomerType $customerType) => [$customerType->id => $product->sellPriceFor($customerType)]
             ),

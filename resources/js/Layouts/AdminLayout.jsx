@@ -21,6 +21,7 @@ import {
     CubeIcon,
     HomeIcon,
     IdentificationIcon,
+    InboxArrowDownIcon,
     TagIcon,
     TruckIcon,
     UserGroupIcon,
@@ -190,6 +191,20 @@ export default function AdminLayout({ children }) {
                                 <TagIcon />
                                 <SidebarLabel>Grup Produk</SidebarLabel>
                             </SidebarItem>
+
+                            {isAdmin && (
+                                <SidebarItem
+                                    href={route('stock-events.index')}
+                                    current={pathname.startsWith(
+                                        '/stock-events',
+                                    )}
+                                >
+                                    <InboxArrowDownIcon />
+                                    <SidebarLabel>
+                                        Penerimaan Barang
+                                    </SidebarLabel>
+                                </SidebarItem>
+                            )}
 
                             {isAdmin && (
                                 <SidebarItem
