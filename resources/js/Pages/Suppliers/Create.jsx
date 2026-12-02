@@ -5,11 +5,17 @@ import { Heading, Subheading } from '@/Components/Catalyst/heading';
 import { Divider } from '@/Components/Catalyst/divider';
 import { Input } from '@/Components/Catalyst/input';
 import InputError from '@/Components/InputError';
+import { Text } from '@/Components/Catalyst/text';
 import { Textarea } from '@/Components/Catalyst/textarea';
 import { Button } from '@/Components/Catalyst/button';
 import { useState } from 'react';
 
-export default function SuppliersCreate({ provinces, regencies, success }) {
+export default function SuppliersCreate({
+    provinces,
+    regencies,
+    defaultReturnDays,
+    success,
+}) {
     const { data, setData, post, processing, errors, reset } = useForm({
         name: '',
         address: '',
@@ -18,6 +24,7 @@ export default function SuppliersCreate({ provinces, regencies, success }) {
         phone_number: '',
         email: '',
         status: 'active',
+        return_days_before_expiry: '',
     });
 
     const handleChange = (e) => {
@@ -231,6 +238,35 @@ export default function SuppliersCreate({ provinces, regencies, success }) {
                                 />
                                 <InputError
                                     message={errors.email}
+                                    className="mt-2"
+                                />
+                            </div>
+                        </section>
+
+                        <Divider className="my-10" soft />
+
+                        <section className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
+                            <div className="space-y-1">
+                                <Subheading>Batas Retur</Subheading>
+                                <Text>
+                                    Berapa hari sebelum kedaluwarsa barang harus
+                                    sudah diretur. Kosongkan untuk memakai
+                                    default {defaultReturnDays} hari.
+                                </Text>
+                            </div>
+                            <div>
+                                <Input
+                                    aria-label="Batas retur dalam hari sebelum kedaluwarsa"
+                                    name="return_days_before_expiry"
+                                    type="number"
+                                    min="0"
+                                    max="365"
+                                    placeholder={String(defaultReturnDays)}
+                                    value={data.return_days_before_expiry}
+                                    onChange={handleChange}
+                                />
+                                <InputError
+                                    message={errors.return_days_before_expiry}
                                     className="mt-2"
                                 />
                             </div>

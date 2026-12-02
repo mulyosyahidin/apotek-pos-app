@@ -8,7 +8,8 @@ export default function SettingsShell({ success, error, children }) {
         <AdminLayout>
             <Heading>Pengaturan</Heading>
             <Text className="mt-1">
-                Identitas toko, cara nota dicetak, dan backup Telegram.
+                Identitas toko, cara nota dicetak, stok, kedaluwarsa, dan backup
+                Telegram.
             </Text>
 
             {success && (

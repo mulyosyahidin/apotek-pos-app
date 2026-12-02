@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\ExpiryMonitor;
 use App\Services\StoreSettings;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -35,6 +36,10 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $request->user(),
             ],
+            // Badge of the "Pantau Kedaluwarsa" menu item.
+            'expiryAttentionCount' => fn () => $request->user()
+                ? app(ExpiryMonitor::class)->attentionCount()
+                : 0,
             // Shown in the sidebar header.
             'store' => fn () => [
                 'name' => app(StoreSettings::class)->name(),

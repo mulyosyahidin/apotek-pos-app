@@ -61,6 +61,9 @@ Route::group(['middleware' => ['auth']], function () {
         Route::get('/receipts/{transaction}/print', [\App\Http\Controllers\ReceiptController::class, 'print'])->name('receipts.print');
         Route::get('/receipts/{transaction}/download', [\App\Http\Controllers\ReceiptController::class, 'download'])->name('receipts.download');
 
+        // Expired batches and return deadlines; the follow-up is in the admin group.
+        Route::get('/expiry', [\App\Http\Controllers\ExpiryController::class, 'index'])->name('expiry.index');
+
         Route::resource('product-groups', \App\Http\Controllers\ProductGroupController::class)->only(['index', 'show'])->whereNumber('product_group');
         Route::resource('products', \App\Http\Controllers\ProductController::class)->only(['index', 'show'])->whereNumber('product');
 
@@ -98,6 +101,8 @@ Route::group(['middleware' => ['auth']], function () {
     });
 
     Route::middleware('role:admin')->group(function () {
+        Route::patch('/expiry/follow-up', [\App\Http\Controllers\ExpiryController::class, 'followUp'])->name('expiry.follow-up');
+
         // Goods receipt approval: only an admin enters the purchase prices and
         // completes or cancels a receipt (stock only changes on completion).
         Route::post('/stock-events/{stockEvent}/complete', [\App\Http\Controllers\StockEventController::class, 'complete'])->whereNumber('stockEvent')->name('stock-events.complete');
@@ -137,6 +142,8 @@ Route::group(['middleware' => ['auth']], function () {
         Route::post('/settings/receipt', [\App\Http\Controllers\SettingController::class, 'updateReceipt'])->name('settings.receipt.update');
         Route::get('/settings/stock-opname', [\App\Http\Controllers\StockOpnameSettingController::class, 'edit'])->name('settings.stock-opname.edit');
         Route::put('/settings/stock-opname', [\App\Http\Controllers\StockOpnameSettingController::class, 'update'])->name('settings.stock-opname.update');
+        Route::get('/settings/expiry', [\App\Http\Controllers\ExpirySettingController::class, 'edit'])->name('settings.expiry.edit');
+        Route::put('/settings/expiry', [\App\Http\Controllers\ExpirySettingController::class, 'update'])->name('settings.expiry.update');
         Route::get('/settings/telegram', [\App\Http\Controllers\TelegramSettingController::class, 'edit'])->name('settings.telegram.edit');
         Route::put('/settings/telegram', [\App\Http\Controllers\TelegramSettingController::class, 'update'])->name('settings.telegram.update');
 

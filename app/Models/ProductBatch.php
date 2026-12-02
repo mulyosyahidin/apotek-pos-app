@@ -8,6 +8,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ProductBatch extends Model
 {
+    /** Attribute values of a batch that is not followed up for a return. */
+    public const NO_RETURN_FOLLOW_UP = [
+        'return_status' => null,
+        'return_note' => null,
+        'return_updated_at' => null,
+        'return_updated_by' => null,
+    ];
+
     /**
      * The attributes that are mass assignable.
      *
@@ -19,7 +27,21 @@ class ProductBatch extends Model
         'expire_date',
         'stock',
         'purchase_price',
+        'return_status',
+        'return_note',
+        'return_updated_at',
+        'return_updated_by',
     ];
+
+    protected static function booted(): void
+    {
+        // A corrected expiry date moves the return deadline: follow up again.
+        static::updating(function (ProductBatch $batch) {
+            if ($batch->isDirty('expire_date')) {
+                $batch->fill(self::NO_RETURN_FOLLOW_UP);
+            }
+        });
+    }
 
     /**
      * The order sales take stock in (FEFO): unexpired batches by expiry date,
