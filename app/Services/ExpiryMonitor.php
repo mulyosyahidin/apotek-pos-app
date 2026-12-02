@@ -35,7 +35,7 @@ class ExpiryMonitor
     /**
      * Every listed batch, most urgent first.
      *
-     * @return Collection<int, array<string, mixed>>
+     * @return Collection<int, covariant array<string, mixed>>
      */
     public function batches(bool $onlyNotFollowedUp = false): Collection
     {
@@ -77,7 +77,7 @@ class ExpiryMonitor
             ->map(function (ProductBatch $batch) use ($suppliers, $today, $defaultDays) {
                 $supplier = $suppliers->get($batch->getAttribute('receipt_supplier_id'))
                     ?? $suppliers->get($batch->getAttribute('main_supplier_id'));
-                $returnDays = (int) ($supplier?->return_days_before_expiry ?? $defaultDays);
+                $returnDays = (int) ($supplier->return_days_before_expiry ?? $defaultDays);
                 $expiry = CarbonImmutable::parse($batch->expire_date)->startOfDay();
                 $deadline = $expiry->subDays($returnDays);
                 $daysToExpiry = (int) round($today->diffInDays($expiry));

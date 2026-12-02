@@ -33,17 +33,19 @@ class ExpiryController extends Controller
         $supplierId = filter_var($supplier, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         $supplier = $supplier === 'none' ? 'none' : ($supplierId && $suppliers->contains('id', $supplierId) ? (string) $supplierId : null);
 
-        $matching = $monitor->batches()
-            ->when($search !== '', fn ($rows) => $rows->filter(
-                fn (array $row) => mb_stripos($row['product_name'], $search) !== false
-                    || mb_stripos((string) $row['batch_number'], $search) !== false,
-            ))
-            ->when($supplier, fn ($rows) => $rows->filter(fn (array $row) => $supplier === 'none'
+        $matching = $monitor->batches()->filter(fn (array $row) => (
+            $search === ''
+            || mb_stripos($row['product_name'], $search) !== false
+            || mb_stripos((string) $row['batch_number'], $search) !== false
+        ) && (
+            $supplier === null
+            || ($supplier === 'none'
                 ? $row['supplier'] === null
-                : (string) ($row['supplier']['id'] ?? '') === $supplier))
-            ->when($followUp, fn ($rows) => $rows->filter(
-                fn (array $row) => $row['return_status'] === ($followUp === self::NOT_FOLLOWED_UP ? null : $followUp),
-            ));
+                : (string) ($row['supplier']['id'] ?? '') === $supplier)
+        ) && (
+            $followUp === null
+            || $row['return_status'] === ($followUp === self::NOT_FOLLOWED_UP ? null : $followUp)
+        ));
 
         // The summary follows the other filters, so each card shows what
         // clicking it will list.
@@ -59,7 +61,7 @@ class ExpiryController extends Controller
         $rows = $group ? $matching->where('group', $group) : $matching;
         $perPage = $this->perPage();
         $totalPages = max(1, (int) ceil($rows->count() / $perPage));
-        $page = min(max(1, (int) $request->query('page', 1)), $totalPages);
+        $page = min(max(1, (int) $request->query('page', '1')), $totalPages);
 
         $items = $rows->forPage($page, $perPage)->values();
 
