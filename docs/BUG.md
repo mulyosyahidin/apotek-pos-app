@@ -284,13 +284,14 @@ Lokasi: `CashierController.php:50-112`
 - `Route::resource('products')` berada di grup `role:admin,cashier` (`routes/web.php:15`).
 - Perlu dikonfirmasi apakah ini memang disengaja.
 
-**Status:** 🔧 Sebagian diperbaiki (30 November 2026). Kasir sudah tidak bisa menghapus; mengubah harga dan stok masih boleh, menunggu keputusan.
+**Status:** 🔧 Sebagian diperbaiki (30 November 2026, diperbarui 2 Desember 2026). Kasir sudah tidak bisa menghapus, dan stok tidak bisa lagi diubah lewat form Edit Produk (siapa pun, termasuk kasir). Mengubah harga masih boleh, menunggu keputusan.
 
 **Perbaikan yang dilakukan:**
 
 - **Hapus produk dan grup produk khusus admin.** Di `routes/web.php`, `products.destroy` dan `product-groups.destroy` dikeluarkan dari resource di grup `role:admin,cashier` dan didaftarkan ulang di grup `role:admin`. Kasir yang mencoba menghapus lewat request langsung mendapat 403.
 - **Tombol hapus disembunyikan untuk kasir** di `resources/js/Pages/Products/Index.jsx`, `resources/js/Pages/Products/Show.jsx`, dan `resources/js/Pages/ProductGroups/Index.jsx`.
-- Kasir masih bisa menambah dan mengedit produk (termasuk harga dan stok). Bagian ini belum diubah karena belum ada keputusan.
+- Kasir masih bisa menambah dan mengedit produk (termasuk harga). Bagian ini belum diubah karena belum ada keputusan.
+- **Stok dikunci di form Edit (2 Desember 2026, branch `feat/stock-update-events`).** `ProductController@update` mengabaikan `stock` dan `original_stock`; stok hanya berubah lewat penjualan dan (nanti) event stok. Field Stok di `ProductForm.jsx` tampil read-only saat edit. Stok sekarang disimpan per batch di tabel `product_batches` (`products.stock` = jumlah stok batch), dan penjualan memotong batch dengan urutan FEFO lewat `App\Services\ProductStockService`.
 
 <a id="bug-14"></a>
 

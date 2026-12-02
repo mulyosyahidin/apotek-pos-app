@@ -127,9 +127,32 @@ export default function ProductForm({
 
                         <ProductSection title="Stok dan Kedaluwarsa">
                             <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
-                                {field('stock', 'Stok', Input, {
-                                    type: 'number',
-                                })}
+                                {product ? (
+                                    <div className="min-w-0">
+                                        <label
+                                            htmlFor="stock"
+                                            className="mb-2 block text-sm font-medium text-zinc-900 dark:text-zinc-100"
+                                        >
+                                            Stok
+                                        </label>
+                                        <Input
+                                            id="stock"
+                                            name="stock"
+                                            type="number"
+                                            value={data.stock ?? ''}
+                                            disabled
+                                            readOnly
+                                        />
+                                        <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+                                            Stok hanya berubah lewat penjualan
+                                            dan event stok.
+                                        </p>
+                                    </div>
+                                ) : (
+                                    field('stock', 'Stok', Input, {
+                                        type: 'number',
+                                    })
+                                )}
                                 {field('unit', 'Satuan', Select, {
                                     children: selectOptions(
                                         productUnits,

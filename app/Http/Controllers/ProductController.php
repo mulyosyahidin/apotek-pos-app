@@ -9,13 +9,11 @@ use App\Enums\StockTransactionType;
 use App\Enums\UserRole;
 use App\Models\CustomerType;
 use App\Models\Product;
-use App\Models\Product_stock_history;
 use App\Models\Supplier;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class ProductController extends Controller
@@ -271,8 +269,6 @@ class ProductController extends Controller
             'pbf_number' => 'required|string|max:64|unique:products,pbf_number,'.$product->id,
             'barcode_content' => 'nullable|string|max:64|unique:products,barcode_content,'.$product->id,
             'name' => 'nullable|string|max:64',
-            'stock' => 'required|integer|min:0',
-            'original_stock' => 'nullable|integer|min:0',
             'unit' => 'required|string|in:'.implode(',', \App\Enums\ProductUnit::values()),
             'type' => 'required|string|in:'.implode(',', \App\Enums\ProductType::values()),
             // An unchanged expiry date is accepted even if it has passed, so expired
@@ -306,10 +302,6 @@ class ProductController extends Controller
             'name.string' => 'Nama produk harus berupa teks',
             'name.max' => 'Nama produk maksimal 64 karakter',
 
-            'stock.required' => 'Stok tidak boleh kosong',
-            'stock.integer' => 'Stok harus berupa angka bulat',
-            'stock.min' => 'Stok minimal 0',
-
             'unit.required' => 'Satuan produk tidak boleh kosong',
             'unit.string' => 'Satuan produk harus berupa teks',
             'unit.in' => 'Satuan produk tidak valid',
@@ -339,47 +331,34 @@ class ProductController extends Controller
             'product_group_id.exists' => 'Grup produk tidak ditemukan',
         ]);
 
-        $data = $request->except('prices');
+        // Stock is not editable here: it only changes through sales and stock events.
+        $data = $request->except('prices', 'stock', 'original_stock');
 
         $data['supplier_id'] = $data['supplier_id'] ?? $product->supplier_id;
         $data['product_group_id'] = $data['product_group_id'] ?? $product->product_group_id;
 
         DB::transaction(function () use ($request, $product, $data, $customerTypes) {
-            // Lock the row so a sale cannot change the stock between our read and write.
+            // Lock the row so a sale cannot change the product while we save it.
             $locked = Product::whereKey($product->id)->lockForUpdate()->firstOrFail();
 
-            $currentStock = (int) $locked->stock;
-            $originalStock = (int) $request->input('original_stock', $currentStock);
-            $requestedStock = (int) $data['stock'];
+            // With a single batch, the batch fields of the form belong to that batch.
+            // With several batches they are managed per batch (stock events), so the
+            // product keeps the values derived from its batches.
+            $batches = $locked->batches()->lockForUpdate()->get();
 
-            if ($requestedStock === $originalStock) {
-                // Stock field was not edited: keep the live stock so sales made while
-                // the form was open are not overwritten.
-                $data['stock'] = $currentStock;
-            } elseif ($currentStock !== $originalStock) {
-                throw ValidationException::withMessages([
-                    'stock' => 'Stok produk sudah berubah menjadi '.$currentStock.' sejak form dibuka (ada transaksi lain). Muat ulang halaman, periksa stok, lalu simpan lagi.',
+            if ($batches->count() === 1) {
+                $batches->first()->update([
+                    'batch_number' => $data['batch_number'],
+                    'expire_date' => $data['expire_date'] ?? null,
+                    'purchase_price' => $data['purchase_price'],
                 ]);
+            } else {
+                unset($data['batch_number'], $data['expire_date'], $data['purchase_price']);
             }
 
             $locked->update($data);
 
             $this->syncPrices($locked, $request, $customerTypes);
-
-            // Only record a stock history when the stock actually changed.
-            if ((int) $data['stock'] === $currentStock) {
-                return;
-            }
-
-            Product_stock_history::create([
-                'user_id' => $request->user()->id,
-                'product_id' => $locked->id,
-                'transaction_type' => StockTransactionType::STOCK_UPDATE->value,
-                'stock_before' => $currentStock,
-                'stock_after' => $data['stock'],
-                'stock_change' => $data['stock'] - $currentStock,
-                'description' => 'User '.$request->user()->name.' melakukan update data',
-            ]);
         });
 
         \Cache::forget('product-'.$product->id);

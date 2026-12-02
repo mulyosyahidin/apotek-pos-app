@@ -32,6 +32,30 @@ class Product extends Model
         'general_sell_price',
     ];
 
+    protected static function booted(): void
+    {
+        // A new product starts with one batch holding its initial stock, so
+        // stock always lives in product_batches (see ProductStockService).
+        static::created(function (Product $product) {
+            $product->batches()->create([
+                'batch_number' => $product->batch_number,
+                'expire_date' => $product->expire_date,
+                'stock' => $product->stock ?? 0,
+                'purchase_price' => $product->purchase_price ?? 0,
+            ]);
+        });
+    }
+
+    /**
+     * Get the stock batches of the Product
+     *
+     * @return HasMany<ProductBatch, $this>
+     */
+    public function batches(): HasMany
+    {
+        return $this->hasMany(ProductBatch::class);
+    }
+
     /**
      * Get the supplier that owns the Product
      */
