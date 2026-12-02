@@ -126,6 +126,8 @@ Route::group(['middleware' => ['auth']], function () {
         Route::post('/settings/store', [\App\Http\Controllers\SettingController::class, 'updateStore'])->name('settings.store.update');
         Route::get('/settings/receipt', [\App\Http\Controllers\SettingController::class, 'editReceipt'])->name('settings.receipt.edit');
         Route::post('/settings/receipt', [\App\Http\Controllers\SettingController::class, 'updateReceipt'])->name('settings.receipt.update');
+        Route::get('/settings/stock-opname', [\App\Http\Controllers\StockOpnameSettingController::class, 'edit'])->name('settings.stock-opname.edit');
+        Route::put('/settings/stock-opname', [\App\Http\Controllers\StockOpnameSettingController::class, 'update'])->name('settings.stock-opname.update');
         Route::get('/settings/telegram', [\App\Http\Controllers\TelegramSettingController::class, 'edit'])->name('settings.telegram.edit');
         Route::put('/settings/telegram', [\App\Http\Controllers\TelegramSettingController::class, 'update'])->name('settings.telegram.update');
 

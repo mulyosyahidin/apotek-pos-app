@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\Product_stock_history;
 use App\Models\Transaction;
 use App\Services\ProductStockService;
+use App\Services\StockOpnameSalesGuard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -73,14 +74,20 @@ class CashierController extends Controller
         // One DB transaction with row locks: either the whole sale is saved or nothing is,
         // and two cashiers cannot sell the same stock at the same time.
         $stock = app(ProductStockService::class);
+        $opnameGuard = app(StockOpnameSalesGuard::class);
 
-        $failure = DB::transaction(function () use ($request, $quantities, $user, $customerType, $stock) {
+        $failure = DB::transaction(function () use ($request, $quantities, $user, $customerType, $stock, $opnameGuard) {
             $products = Product::whereIn('id', $quantities->keys())
                 ->with(['prices' => fn ($query) => $query->where('customer_type_id', $customerType->id)])
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->get()
                 ->keyBy('id');
+
+            // An open stock opname may hold back these products (or every sale).
+            if ($blocked = $opnameGuard->blockedMessage($quantities->keys())) {
+                return $blocked;
+            }
 
             foreach ($quantities as $productId => $quantity) {
                 $product = $products->get($productId);

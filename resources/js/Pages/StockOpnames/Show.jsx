@@ -302,6 +302,7 @@ export default function StockOpnameShow({
     progress,
     summary,
     isAdmin,
+    salesBlock,
     statuses,
     success,
 }) {
@@ -488,6 +489,29 @@ export default function StockOpnameShow({
                             Hitung jumlah fisik setiap batch di rak. Stok sistem
                             tidak ditampilkan; admin akan meninjau dan
                             menyelesaikan stok opname ini.
+                        </p>
+                    )}
+
+                    {salesBlock && (
+                        <p className="mt-3 rounded-lg bg-zinc-50 px-3 py-2 text-sm text-zinc-700 dark:bg-white/5 dark:text-zinc-300">
+                            Penjualan selama stok opname:{' '}
+                            <span className="font-medium">
+                                {salesBlock.label}
+                            </span>
+                            .
+                            {isAdmin && (
+                                <>
+                                    {' '}
+                                    <a
+                                        href={route(
+                                            'settings.stock-opname.edit',
+                                        )}
+                                        className="underline"
+                                    >
+                                        Ubah di Pengaturan
+                                    </a>
+                                </>
+                            )}
                         </p>
                     )}
 

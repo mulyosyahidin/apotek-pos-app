@@ -4,13 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\CustomerType;
 use App\Models\Transaction;
+use App\Services\StockOpnameSalesGuard;
 use App\Services\StoreSettings;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
 class PosController extends Controller
 {
-    public function index(Request $request, StoreSettings $settings)
+    public function index(Request $request, StoreSettings $settings, StockOpnameSalesGuard $opnameGuard)
     {
         $lastSale = Transaction::query()
             ->where('user_id', $request->user()->id)
@@ -20,6 +21,8 @@ class PosController extends Controller
         return Inertia::render('Pos/Index', [
             // The types the cashier can pick; the default one is preselected.
             'customerTypes' => CustomerType::active()->ordered()->get(['id', 'name', 'is_default']),
+            // An open stock opname that holds back sales: shown as a banner.
+            'stockOpnameBlock' => $opnameGuard->activeBlock(),
             'receiptSettings' => [
                 'show_print_dialog' => $settings->showPrintDialog(),
                 'paper_size' => $settings->paperSize()->value,

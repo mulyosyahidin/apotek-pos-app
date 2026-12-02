@@ -11,6 +11,7 @@ use App\Models\StockOpnameItem;
 use App\Models\Supplier;
 use App\Services\StockEventService;
 use App\Services\StockOpnameService;
+use App\Services\StockOpnameSettings;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -104,7 +105,7 @@ class StockOpnameController extends Controller
         return redirect()->route('stock-opnames.show', $draft);
     }
 
-    public function show(Request $request, StockEvent $stockEvent, StockOpnameService $service): Response
+    public function show(Request $request, StockEvent $stockEvent, StockOpnameService $service, StockOpnameSettings $settings): Response
     {
         $this->ensureOpname($stockEvent);
         $stockEvent->load('user:id,name');
@@ -134,6 +135,11 @@ class StockOpnameController extends Controller
             // The review numbers are for admins only (blind count for cashiers).
             'summary' => $isAdmin ? $service->summary($stockEvent) : null,
             'isAdmin' => $isAdmin,
+            // Which sales the open draft holds back (Pengaturan > Stok Opname).
+            'salesBlock' => $stockEvent->isDraft() ? [
+                'mode' => $settings->salesBlock()->value,
+                'label' => $settings->salesBlock()->label(),
+            ] : null,
             'statuses' => StockEventStatus::labels(),
             'success' => session('success'),
         ]);
