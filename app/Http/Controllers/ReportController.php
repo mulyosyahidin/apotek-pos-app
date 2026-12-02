@@ -15,24 +15,77 @@ use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportController extends Controller
 {
     use FiltersTransactionsByPeriod;
 
+    private const STREAM_SECONDS = 60;
+
+    private const STREAM_INTERVAL = 3;
+
     public function index(Request $request)
     {
         $period = $this->reportPeriod($request);
         ['time' => $time, 'start_date' => $startDate, 'end_date' => $endDate] = $period;
-        $baseQuery = $this->filteredTransactionsQuery($time, $startDate, $endDate);
 
         return Inertia::render('Reports/Index', [
             'period' => $period,
             'timeAsText' => $this->timeAsText($time, $startDate, $endDate),
-            'totalSales' => (clone $baseQuery)->sum('total_price'),
+            ...$this->overviewSummary($time, $startDate, $endDate),
+        ]);
+    }
+
+    /**
+     * Server-sent events for the overview: pushes the summary whenever it
+     * changes (a new sale, ...). The stream ends after a minute; the browser's
+     * EventSource reconnects by itself, so a PHP worker is never held forever.
+     */
+    public function stream(Request $request): StreamedResponse
+    {
+        ['time' => $time, 'start_date' => $startDate, 'end_date' => $endDate] = $this->reportPeriod($request);
+        // Do not hold the session while streaming.
+        $request->session()->save();
+
+        return response()->stream(function () use ($time, $startDate, $endDate) {
+            set_time_limit(0);
+            $deadline = time() + self::STREAM_SECONDS;
+            $lastHash = null;
+
+            while (time() < $deadline && ! connection_aborted()) {
+                $summary = $this->overviewSummary($time, $startDate, $endDate);
+                $hash = md5(json_encode($summary));
+
+                if ($hash !== $lastHash) {
+                    $lastHash = $hash;
+                    echo "event: summary\ndata: ".json_encode($summary)."\n\n";
+                } else {
+                    echo ": ping\n\n";
+                }
+
+                if (ob_get_level() > 0) {
+                    ob_flush();
+                }
+                flush();
+                sleep(self::STREAM_INTERVAL);
+            }
+        }, 200, [
+            'Content-Type' => 'text/event-stream',
+            'Cache-Control' => 'no-cache, no-store',
+            'X-Accel-Buffering' => 'no',
+        ]);
+    }
+
+    private function overviewSummary(?string $time, ?string $startDate, ?string $endDate): array
+    {
+        $baseQuery = $this->filteredTransactionsQuery($time, $startDate, $endDate);
+
+        return [
+            'totalSales' => (float) (clone $baseQuery)->sum('total_price'),
             'salesTrend' => $this->salesTrend(clone $baseQuery, $time, $startDate, $endDate),
             'topProducts' => $this->topProducts($baseQuery),
-        ]);
+        ];
     }
 
     public function transactions(Request $request)
