@@ -93,9 +93,9 @@ export const productGroupCategory = (category) => {
 };
 
 /**
- * Menentukan apakah tanggal kadaluarsa sudah lewat (sebelum hari ini, waktu lokal).
- * Produk yang kadaluarsa hari ini belum dianggap kadaluarsa.
- * @param {string|null} date - Tanggal kadaluarsa (YYYY-MM-DD).
+ * Menentukan apakah tanggal kedaluwarsa sudah lewat (sebelum hari ini, waktu lokal).
+ * Produk yang kedaluwarsa hari ini belum dianggap kedaluwarsa.
+ * @param {string|null} date - Tanggal kedaluwarsa (YYYY-MM-DD).
  * @returns {boolean}
  */
 export const isExpired = (date) => {

@@ -8,6 +8,7 @@ use App\Models\CustomerType;
 use App\Models\Product;
 use App\Models\Product_stock_history;
 use App\Models\Transaction;
+use App\Services\ProductStockService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -71,7 +72,9 @@ class CashierController extends Controller
 
         // One DB transaction with row locks: either the whole sale is saved or nothing is,
         // and two cashiers cannot sell the same stock at the same time.
-        $failure = DB::transaction(function () use ($request, $quantities, $user, $customerType) {
+        $stock = app(ProductStockService::class);
+
+        $failure = DB::transaction(function () use ($request, $quantities, $user, $customerType, $stock) {
             $products = Product::whereIn('id', $quantities->keys())
                 ->with(['prices' => fn ($query) => $query->where('customer_type_id', $customerType->id)])
                 ->orderBy('id')
@@ -134,7 +137,7 @@ class CashierController extends Controller
             foreach ($quantities as $productId => $quantity) {
                 $product = $products[$productId];
 
-                $transaction->items()->create([
+                $item = $transaction->items()->create([
                     'product_id' => $product->id,
                     'price' => $priceOf($product),
                     'quantity' => $quantity,
@@ -142,9 +145,26 @@ class CashierController extends Controller
                 ]);
 
                 $beforeStock = $product->stock;
-                $afterStock = $beforeStock - $quantity;
 
-                $product->update(['stock' => $afterStock]);
+                // First-expired-first-out: take the stock from the batches that expire first.
+                $used = $stock->deduct($product, $quantity);
+
+                if ($used === null) {
+                    // The batches hold less than the product stock said; throwing rolls the whole sale back.
+                    throw ValidationException::withMessages([
+                        'items' => 'Stok batch produk '.$product->name.' tidak mencukupi.',
+                    ]);
+                }
+
+                foreach ($used as $line) {
+                    $item->batches()->create([
+                        'product_batch_id' => $line['batch']->id,
+                        'quantity' => $line['quantity'],
+                        'purchase_price' => $line['batch']->purchase_price,
+                    ]);
+                }
+
+                $afterStock = $product->stock;
 
                 Product_stock_history::create([
                     'user_id' => $user->id,

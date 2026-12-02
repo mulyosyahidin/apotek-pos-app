@@ -8,125 +8,137 @@ import {
 import { Input } from '@/Components/Catalyst/input.jsx';
 import { formatDate, formatRupiah, isExpired } from '@/utils.js';
 
-const ProductSelect = forwardRef(({ onChange, onClick, customerType }, ref) => {
-    const [query, setQuery] = useState('');
-    const [options, setOptions] = useState([]);
-    const [loading, setLoading] = useState(false);
-    const [showDropdown, setShowDropdown] = useState(false);
-    const isManualSelect = useRef(false);
+// includeInactive: also list inactive products (goods receipt form, admin only).
+const ProductSelect = forwardRef(
+    ({ onChange, onClick, customerType, includeInactive = false }, ref) => {
+        const [query, setQuery] = useState('');
+        const [options, setOptions] = useState([]);
+        const [loading, setLoading] = useState(false);
+        const [showDropdown, setShowDropdown] = useState(false);
+        const isManualSelect = useRef(false);
 
-    useImperativeHandle(ref, () => ({
-        reset() {
-            setQuery('');
-            onChange('');
-        },
-    }));
+        useImperativeHandle(ref, () => ({
+            reset() {
+                setQuery('');
+                onChange('');
+            },
+        }));
 
-    useEffect(() => {
-        if (isManualSelect.current) {
-            isManualSelect.current = false;
+        useEffect(() => {
+            if (isManualSelect.current) {
+                isManualSelect.current = false;
 
-            return;
-        }
-
-        if (query.length === 0) {
-            setOptions([]);
-            setShowDropdown(false);
-
-            return;
-        }
-
-        const fetchData = async () => {
-            setLoading(true);
-
-            try {
-                const response = await fetch(
-                    route('api.products.search', { search: query }),
-                );
-                const data = await response.json();
-
-                setOptions(data);
-                setShowDropdown(true);
-            } catch (error) {
-                console.error('Error fetching data:', error);
-                setOptions([]);
+                return;
             }
 
-            setLoading(false);
+            if (query.length === 0) {
+                setOptions([]);
+                setShowDropdown(false);
+
+                return;
+            }
+
+            const fetchData = async () => {
+                setLoading(true);
+
+                try {
+                    const response = await fetch(
+                        route('api.products.search', {
+                            search: query,
+                            ...(includeInactive ? { include_inactive: 1 } : {}),
+                        }),
+                    );
+                    const data = await response.json();
+
+                    setOptions(data);
+                    setShowDropdown(true);
+                } catch (error) {
+                    console.error('Error fetching data:', error);
+                    setOptions([]);
+                }
+
+                setLoading(false);
+            };
+
+            const delayDebounce = setTimeout(fetchData, 500);
+
+            return () => clearTimeout(delayDebounce);
+        }, [query, includeInactive]);
+
+        const handleSelect = (item) => {
+            isManualSelect.current = true;
+
+            setQuery(item.name);
+            onChange(item);
+            setShowDropdown(false);
         };
 
-        const delayDebounce = setTimeout(fetchData, 500);
+        return (
+            <div className="relative">
+                <Input
+                    type="text"
+                    placeholder="Cari Produk..."
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    onClick={onClick}
+                    className="w-full"
+                />
 
-        return () => clearTimeout(delayDebounce);
-    }, [query]);
+                {loading && (
+                    <div className="absolute right-2 top-2 text-gray-500 dark:text-zinc-400">
+                        Loading...
+                    </div>
+                )}
 
-    const handleSelect = (item) => {
-        isManualSelect.current = true;
-
-        setQuery(item.name);
-        onChange(item);
-        setShowDropdown(false);
-    };
-
-    return (
-        <div className="relative">
-            <Input
-                type="text"
-                placeholder="Cari Produk..."
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onClick={onClick}
-                className="w-full"
-            />
-
-            {loading && (
-                <div className="absolute right-2 top-2 text-gray-500 dark:text-zinc-400">
-                    Loading...
-                </div>
-            )}
-
-            {showDropdown && (
-                <ul className="absolute z-50 mt-1 max-h-40 w-full overflow-auto rounded-md border border-gray-300 bg-white shadow-lg dark:border-white/10 dark:bg-zinc-800 dark:text-white">
-                    {options.length > 0 ? (
-                        options.map((item) => (
-                            <li
-                                key={item.id}
-                                className="cursor-pointer p-2 hover:bg-blue-100 dark:hover:bg-white/10"
-                                onClick={() => handleSelect(item)}
-                            >
-                                {item.name} | Satuan: {item.unit} | Harga{' '}
-                                {customerType?.name ?? 'Umum'}:{' '}
-                                {formatRupiah(
-                                    item.sell_prices[customerType?.id] ??
-                                        item.general_sell_price,
-                                )}{' '}
-                                | Stok: {item.stock} | Expire:{' '}
-                                {item.expire_date ? (
-                                    <span
-                                        className={
-                                            isExpired(item.expire_date)
-                                                ? 'font-semibold text-red-600 dark:text-red-400'
-                                                : undefined
-                                        }
-                                    >
-                                        {formatDate(item.expire_date)}
-                                        {isExpired(item.expire_date) &&
-                                            ' (kadaluarsa)'}
-                                    </span>
-                                ) : (
-                                    '-'
-                                )}
+                {showDropdown && (
+                    <ul className="absolute z-50 mt-1 max-h-40 w-full overflow-auto rounded-md border border-gray-300 bg-white shadow-lg dark:border-white/10 dark:bg-zinc-800 dark:text-white">
+                        {options.length > 0 ? (
+                            options.map((item) => (
+                                <li
+                                    key={item.id}
+                                    className="cursor-pointer p-2 hover:bg-blue-100 dark:hover:bg-white/10"
+                                    onClick={() => handleSelect(item)}
+                                >
+                                    {item.name}
+                                    {item.status === 'inactive' && (
+                                        <span className="ml-1 font-semibold text-yellow-700 dark:text-yellow-300">
+                                            (nonaktif)
+                                        </span>
+                                    )}{' '}
+                                    | Satuan: {item.unit} | Harga{' '}
+                                    {customerType?.name ?? 'Umum'}:{' '}
+                                    {formatRupiah(
+                                        item.sell_prices[customerType?.id] ??
+                                            item.general_sell_price,
+                                    )}{' '}
+                                    | Stok: {item.stock} | Expire:{' '}
+                                    {item.expire_date ? (
+                                        <span
+                                            className={
+                                                isExpired(item.expire_date)
+                                                    ? 'font-semibold text-red-600 dark:text-red-400'
+                                                    : undefined
+                                            }
+                                        >
+                                            {formatDate(item.expire_date)}
+                                            {isExpired(item.expire_date) &&
+                                                ' (kedaluwarsa)'}
+                                        </span>
+                                    ) : (
+                                        '-'
+                                    )}
+                                </li>
+                            ))
+                        ) : (
+                            <li className="p-2 text-gray-500 dark:text-zinc-400">
+                                Tidak ada hasil
                             </li>
-                        ))
-                    ) : (
-                        <li className="p-2 text-gray-500 dark:text-zinc-400">
-                            Tidak ada hasil
-                        </li>
-                    )}
-                </ul>
-            )}
-        </div>
-    );
-});
+                        )}
+                    </ul>
+                )}
+            </div>
+        );
+    },
+);
 
 export default ProductSelect;

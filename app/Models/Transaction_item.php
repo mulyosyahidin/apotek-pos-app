@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Transaction_item extends Model
 {
@@ -34,6 +35,16 @@ class Transaction_item extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    /**
+     * The batches this line was taken from
+     *
+     * @return HasMany<TransactionItemBatch, $this>
+     */
+    public function batches(): HasMany
+    {
+        return $this->hasMany(TransactionItemBatch::class, 'transaction_item_id');
     }
 
     /**

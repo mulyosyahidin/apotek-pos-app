@@ -269,7 +269,7 @@ export default function ProductsIndex({
                                         </TableHeader>
                                     ))}
                                     <TableHeader>
-                                        Tanggal Kadaluarsa
+                                        Tanggal Kedaluwarsa
                                     </TableHeader>
                                     <TableHeader className="w-px text-right">
                                         Aksi

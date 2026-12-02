@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\API;
 
 use App\Enums\ProductStatus;
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\CustomerType;
 use App\Models\Product;
@@ -14,6 +15,7 @@ class ProductController extends Controller
     {
         $request->validate([
             'search' => 'nullable|string|min:1|max:100',
+            'include_inactive' => 'nullable|boolean',
         ]);
 
         $search = $request->input('search');
@@ -23,11 +25,16 @@ class ProductController extends Controller
         }
 
         $customerTypes = CustomerType::active()->get();
+        $isAdmin = $request->user()->role === UserRole::ADMIN;
+
+        // The goods receipt form (admin only) also lists inactive products, since
+        // stock can only be added through a receipt; the cashier never sees them.
+        $includeInactive = $isAdmin && $request->boolean('include_inactive');
 
         $products = Product::where('name', 'like', "$search%")
-            ->where('status', ProductStatus::ACTIVE->value)
+            ->when(! $includeInactive, fn ($query) => $query->where('status', ProductStatus::ACTIVE->value))
             ->with('prices')
-            ->select(['id', 'name', 'unit', 'general_sell_price', 'stock', 'expire_date'])
+            ->select(['id', 'name', 'unit', 'status', 'general_sell_price', 'purchase_price', 'stock', 'expire_date'])
             ->orderBy('name')
             ->limit(25)
             ->get();
@@ -36,7 +43,9 @@ class ProductController extends Controller
         // fallback to the general price already applied, so the cashier page
         // shows exactly the price the server will charge.
         return response()->json($products->map(fn (Product $product) => [
-            ...$product->only(['id', 'name', 'unit', 'general_sell_price', 'stock', 'expire_date']),
+            ...$product->only(['id', 'name', 'unit', 'status', 'general_sell_price', 'stock', 'expire_date']),
+            // The purchase price is for admins only (the goods receipt form shows the last one).
+            ...($isAdmin ? ['purchase_price' => $product->purchase_price] : []),
             'sell_prices' => $customerTypes->mapWithKeys(
                 fn (CustomerType $customerType) => [$customerType->id => $product->sellPriceFor($customerType)]
             ),
