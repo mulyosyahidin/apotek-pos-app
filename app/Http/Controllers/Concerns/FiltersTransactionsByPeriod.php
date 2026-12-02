@@ -48,14 +48,80 @@ trait FiltersTransactionsByPeriod
         };
     }
 
+    /**
+     * The period before the selected one to compare it with, as exact start
+     * and end times, or null when there is none ("Semua"). A running period
+     * (today, this week, ...) is compared with the same stretch of the
+     * previous one: today until now against yesterday until the same time.
+     *
+     * @return array{0: Carbon, 1: Carbon}|null
+     */
+    protected function comparisonRange(?string $time, ?string $startDate, ?string $endDate): ?array
+    {
+        $now = Carbon::now();
+
+        return match ($time) {
+            '1' => [$now->copy()->subDay()->startOfDay(), $now->copy()->subDay()],
+            '7' => [Carbon::today()->subDays(2), Carbon::today()->subDays(2)->endOfDay()],
+            '2' => [$now->copy()->subWeek()->startOfWeek(), $now->copy()->subWeek()],
+            '3' => [$now->copy()->subMonthNoOverflow()->startOfMonth(), $now->copy()->subMonthNoOverflow()],
+            '4' => [$now->copy()->subYearNoOverflow()->startOfYear(), $now->copy()->subYearNoOverflow()],
+            '6' => ($range = $this->customRange($startDate, $endDate))
+                ? [
+                    $range[0]->copy()->subDays((int) round($range[0]->diffInDays($range[1])) + 1)->startOfDay(),
+                    $range[0]->copy()->subDay()->endOfDay(),
+                ]
+                : null,
+            default => null,
+        };
+    }
+
+    /**
+     * "01/12/2026 00:00 - 01/12/2026 14:30", or dates only for whole days.
+     *
+     * @param  array{0: Carbon, 1: Carbon}  $range
+     */
+    protected function rangeText(array $range): string
+    {
+        [$start, $end] = $range;
+        $wholeDays = $start->format('H:i:s') === '00:00:00' && $end->format('H:i:s') === '23:59:59';
+        $format = $wholeDays ? 'd/m/Y' : 'd/m/Y H:i';
+
+        return $wholeDays && $start->isSameDay($end)
+            ? $start->format($format)
+            : $start->format($format).' - '.$end->format($format);
+    }
+
+    /**
+     * Customer name or phone number, or the receipt number: "INV-20261202-00123"
+     * or the number alone ("123").
+     */
     protected function applySearch(Builder $query, ?string $searchQuery): Builder
     {
         return $query->when($searchQuery, function (Builder $query) use ($searchQuery) {
             $query->where(function (Builder $query) use ($searchQuery) {
                 $query->where('customer_name', 'like', '%'.$searchQuery.'%')
                     ->orWhere('customer_phone_number', 'like', '%'.$searchQuery.'%');
+
+                if ($id = $this->invoiceId($searchQuery)) {
+                    $query->orWhere('id', $id);
+                }
             });
         });
+    }
+
+    /**
+     * The transaction id in a receipt number (see Transaction::invoiceNumber).
+     */
+    protected function invoiceId(string $searchQuery): ?int
+    {
+        $searchQuery = trim($searchQuery);
+
+        if (preg_match('/^INV-?\d{8}-?(\d{1,9})$/i', $searchQuery, $matches)) {
+            return (int) $matches[1] ?: null;
+        }
+
+        return preg_match('/^\d{1,9}$/', $searchQuery) ? ((int) $searchQuery ?: null) : null;
     }
 
     /**

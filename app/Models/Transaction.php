@@ -110,8 +110,17 @@ class Transaction extends Model
     protected function invoiceNumber(): Attribute
     {
         return Attribute::make(
-            get: fn () => 'INV-'.Carbon::parse($this->date)->format('Ymd').'-'.str_pad((string) $this->id, 5, '0', STR_PAD_LEFT),
+            get: fn () => self::invoiceNumberFor((int) $this->id, $this->date),
         );
+    }
+
+    /**
+     * The receipt number of a sale from its id and date, for rows read
+     * without the model (e.g. the sale lines of the report export).
+     */
+    public static function invoiceNumberFor(int $id, mixed $date): string
+    {
+        return 'INV-'.Carbon::parse($date)->format('Ymd').'-'.str_pad((string) $id, 5, '0', STR_PAD_LEFT);
     }
 
     /**

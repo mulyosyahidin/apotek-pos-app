@@ -170,9 +170,29 @@ const sortOptions = [
 ];
 
 const sortDescriptions = {
-    quantity: 'Berdasarkan jumlah unit terjual',
+    quantity: 'Berdasarkan jumlah terjual',
     sales: 'Berdasarkan total penjualan',
 };
+
+// A product sold in two units over time has a row per unit.
+const productKey = (product) => `${product.id ?? 'unknown'}-${product.unit}`;
+
+const soldText = (product) =>
+    `${number.format(product.quantity)} ${product.unit ?? 'unit'}`;
+
+// The product group tells apart products with the same name.
+function ProductName({ product }) {
+    return (
+        <>
+            {product.name}
+            {product.group && (
+                <span className="block text-xs text-zinc-500 dark:text-zinc-400">
+                    {product.group}
+                </span>
+            )}
+        </>
+    );
+}
 
 // How best sellers are ranked: units sold (default) or sales total.
 function SortToggle({ value, onChange }) {
@@ -306,11 +326,10 @@ function TopProductsDialog({ open, onClose, period, sort, onSortChange }) {
                                             {product.rank}
                                         </TableCell>
                                         <TableCell className="whitespace-normal break-words">
-                                            {product.name}
+                                            <ProductName product={product} />
                                         </TableCell>
                                         <TableCell className="text-right tabular-nums">
-                                            {number.format(product.quantity)}{' '}
-                                            unit
+                                            {soldText(product)}
                                         </TableCell>
                                         <TableCell className="text-right tabular-nums">
                                             {formatRupiah(product.sales)}
@@ -359,11 +378,12 @@ function TopProductsDialog({ open, onClose, period, sort, onSortChange }) {
 function TopProducts({ byQuantity, bySales, total, period }) {
     const [showAll, setShowAll] = useState(false);
     const [sort, setSort] = useState('quantity');
-    const [selectedId, setSelectedId] = useState(undefined);
+    const [selectedKey, setSelectedKey] = useState(undefined);
     const bySalesTotal = sort === 'sales';
     const products = bySalesTotal ? bySales : byQuantity;
     const selected =
-        products.find((product) => product.id === selectedId) ?? products[0];
+        products.find((product) => productKey(product) === selectedKey) ??
+        products[0];
     // The value the list is ranked by (bar length and right-hand figure).
     const metric = (product) =>
         bySalesTotal ? product.sales : product.quantity;
@@ -386,38 +406,38 @@ function TopProducts({ byQuantity, bySales, total, period }) {
                         {selected.name} ·{' '}
                         <strong>
                             {bySalesTotal
-                                ? `${number.format(selected.quantity)} unit`
+                                ? soldText(selected)
                                 : formatRupiah(selected.sales)}
                         </strong>
                     </p>
                     <ol className="mt-3 space-y-1">
                         {products.map((product) => {
-                            const active = product.id === selected.id;
-                            const quantity = number.format(product.quantity);
-                            const detail = `${product.name}, ${quantity} unit, ${formatRupiah(product.sales)}`;
+                            const key = productKey(product);
+                            const active = key === productKey(selected);
+                            const detail = `${product.name}${product.group ? ` (${product.group})` : ''}, ${soldText(product)}, ${formatRupiah(product.sales)}`;
 
                             return (
-                                <li key={product.id ?? 'unknown'}>
+                                <li key={key}>
                                     <button
                                         type="button"
                                         title={detail}
                                         aria-label={detail}
                                         aria-pressed={active}
-                                        onClick={() =>
-                                            setSelectedId(product.id)
-                                        }
+                                        onClick={() => setSelectedKey(key)}
                                         className="group w-full rounded-sm px-1 py-1 text-left text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600"
                                     >
                                         <span className="mb-1 flex items-start justify-between gap-3 text-zinc-700 dark:text-zinc-300">
                                             <span className="min-w-0 break-words">
-                                                {product.name}
+                                                <ProductName
+                                                    product={product}
+                                                />
                                             </span>
                                             <span className="shrink-0 tabular-nums">
                                                 {bySalesTotal
                                                     ? formatRupiah(
                                                           product.sales,
                                                       )
-                                                    : `${quantity} unit`}
+                                                    : soldText(product)}
                                             </span>
                                         </span>
                                         <span

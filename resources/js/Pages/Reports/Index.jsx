@@ -3,10 +3,102 @@ import { useEffect, useState } from 'react';
 import ReportLayout from './ReportLayout';
 import SalesCharts from './SalesCharts';
 
+const number = new Intl.NumberFormat('id-ID');
+const percent = new Intl.NumberFormat('id-ID', {
+    style: 'percent',
+    maximumFractionDigits: 1,
+});
+
+const cards = [
+    { key: 'sales', label: 'Omzet', format: (value) => formatRupiah(value) },
+    {
+        key: 'transactions',
+        label: 'Jumlah Transaksi',
+        format: (value) => number.format(value),
+    },
+    {
+        key: 'average',
+        label: 'Rata-rata per Transaksi',
+        format: (value) => formatRupiah(Math.round(value)),
+    },
+    {
+        key: 'units',
+        label: 'Unit Terjual',
+        format: (value) => number.format(value),
+    },
+];
+
+// Up or down against the period compared with; "—" when it had nothing.
+function Change({ current, previous }) {
+    if (previous <= 0) {
+        return <span className="text-zinc-500 dark:text-zinc-400">—</span>;
+    }
+
+    const change = (current - previous) / previous;
+
+    if (change === 0) {
+        return <span className="text-zinc-500 dark:text-zinc-400">0%</span>;
+    }
+
+    return (
+        <span
+            className={
+                change > 0
+                    ? 'font-medium text-green-700 dark:text-green-400'
+                    : 'font-medium text-red-700 dark:text-red-400'
+            }
+        >
+            <span aria-hidden="true">{change > 0 ? '▲' : '▼'}</span>{' '}
+            <span className="sr-only">{change > 0 ? 'naik' : 'turun'} </span>
+            {percent.format(Math.abs(change))}
+        </span>
+    );
+}
+
+function SummaryCards({ summary, comparison }) {
+    return (
+        <section aria-label="Ringkasan penjualan" className="mt-4">
+            <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                {cards.map((card) => (
+                    <div
+                        key={card.key}
+                        className="min-w-0 rounded-xl border border-zinc-200 p-4 dark:border-zinc-700"
+                    >
+                        <dt className="text-sm text-zinc-500 dark:text-zinc-400">
+                            {card.label}
+                        </dt>
+                        <dd className="mt-1 break-words text-xl font-semibold tabular-nums text-zinc-950 dark:text-white sm:text-2xl">
+                            {card.format(summary[card.key])}
+                        </dd>
+                        {comparison && (
+                            <dd className="mt-1 flex flex-wrap gap-x-2 text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
+                                <Change
+                                    current={summary[card.key]}
+                                    previous={comparison.summary[card.key]}
+                                />
+                                <span>
+                                    vs{' '}
+                                    {card.format(comparison.summary[card.key])}
+                                </span>
+                            </dd>
+                        )}
+                    </div>
+                ))}
+            </dl>
+            <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+                {comparison
+                    ? `Dibandingkan dengan ${comparison.text}.`
+                    : 'Tidak ada pembanding untuk semua waktu.'}
+            </p>
+        </section>
+    );
+}
+
 export default function ReportsIndex({
     period,
     timeAsText,
-    totalSales,
+    summary,
+    comparison,
     salesTrend,
     topProducts,
     topProductsBySales,
@@ -39,7 +131,9 @@ export default function ReportsIndex({
 
     // Ignore pushed data that belongs to a previous period.
     const current = live?.key === periodKey ? live : null;
-    totalSales = current?.totalSales ?? totalSales;
+    timeAsText = current?.timeAsText ?? timeAsText;
+    summary = current?.summary ?? summary;
+    comparison = current ? current.comparison : comparison;
     salesTrend = current?.salesTrend ?? salesTrend;
     topProducts = current?.topProducts ?? topProducts;
     topProductsBySales = current?.topProductsBySales ?? topProductsBySales;
@@ -47,43 +141,22 @@ export default function ReportsIndex({
 
     return (
         <ReportLayout period={period} routeName="reports.index">
-            <div className="mb-8 mt-8 flow-root">
-                <div className="-mx-4 -my-2 overflow-x-auto sm:-mx-6 lg:-mx-8">
-                    <div className="inline-block min-w-full py-2 align-middle sm:px-6 lg:px-8">
-                        <div className="overflow-hidden shadow ring-1 ring-black ring-opacity-5 dark:ring-white/10 sm:rounded-lg">
-                            <table className="min-w-full divide-y divide-gray-300 dark:divide-white/10">
-                                <tbody className="divide-y divide-gray-200 bg-white dark:divide-white/10 dark:bg-zinc-900">
-                                    <tr key="1">
-                                        <td className="whitespace-nowrap py-4 pl-4 pr-3 text-sm font-medium text-gray-900 dark:text-white sm:pl-6">
-                                            Waktu
-                                        </td>
-                                        <td className="whitespace-nowrap py-4 pl-4 pr-3 text-sm font-bold text-gray-900 dark:text-white sm:pl-6">
-                                            {timeAsText}
-                                        </td>
-                                    </tr>
-                                    <tr key="2">
-                                        <td className="whitespace-nowrap py-4 pl-4 pr-3 text-sm font-medium text-gray-900 dark:text-white sm:pl-6">
-                                            Total Penjualan
-                                        </td>
-                                        <td className="whitespace-nowrap py-4 pl-4 pr-3 text-sm font-bold text-gray-900 dark:text-white sm:pl-6">
-                                            {formatRupiah(totalSales)}
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-            </div>
+            <p className="mt-6 text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                {timeAsText}
+            </p>
 
-            <SalesCharts
-                key={`${period.time}-${period.start_date}-${period.end_date}`}
-                salesTrend={salesTrend}
-                topProducts={topProducts}
-                topProductsBySales={topProductsBySales}
-                topProductsTotal={topProductsTotal}
-                period={period}
-            />
+            <SummaryCards summary={summary} comparison={comparison} />
+
+            <div className="mt-8">
+                <SalesCharts
+                    key={`${period.time}-${period.start_date}-${period.end_date}`}
+                    salesTrend={salesTrend}
+                    topProducts={topProducts}
+                    topProductsBySales={topProductsBySales}
+                    topProductsTotal={topProductsTotal}
+                    period={period}
+                />
+            </div>
         </ReportLayout>
     );
 }

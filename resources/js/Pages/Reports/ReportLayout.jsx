@@ -11,19 +11,37 @@ import {
 import { Heading, Subheading } from '@/Components/Catalyst/heading';
 import AdminLayout from '@/Layouts/AdminLayout';
 
+// Each tab exports its own sheets (see ReportController::export).
 const tabs = [
-    { label: 'Overview', routeName: 'reports.index' },
-    { label: 'Transaksi', routeName: 'reports.transactions' },
+    { label: 'Overview', routeName: 'reports.index', exportTab: 'overview' },
+    { label: 'Rekap Harian', routeName: 'reports.daily', exportTab: 'daily' },
+    {
+        label: 'Penjualan Obat',
+        routeName: 'reports.products',
+        exportTab: 'products',
+    },
+    {
+        label: 'Transaksi',
+        routeName: 'reports.transactions',
+        exportTab: 'transactions',
+    },
 ];
 
 export default function ReportLayout({
     period,
     routeName,
+    // Query kept when the period changes (search, per page, ...).
     transactionFilters,
-    // The cashier's own list: no export and no Overview tab.
+    // The filters of the current tab sent with the Excel download.
+    exportFilters,
+    // The cashier's own list: no export and no report tabs.
     cashier = false,
     children,
 }) {
+    const exportTab = tabs.find(
+        (tab) => tab.routeName === routeName,
+    )?.exportTab;
+
     const [isFilterDialogOpen, setIsFilterDialogOpen] = useState(false);
     const [selectedTime, setSelectedTime] = useState(period.time);
     const [startDate, setStartDate] = useState(period.start_date);
@@ -73,7 +91,8 @@ export default function ReportLayout({
                             <a
                                 href={route('reports.export', {
                                     ...period,
-                                    search: transactionFilters?.search,
+                                    ...exportFilters,
+                                    tab: exportTab,
                                 })}
                                 title="Download Excel"
                                 aria-label="Download Excel"
@@ -96,7 +115,7 @@ export default function ReportLayout({
                 {!cashier && (
                     <nav
                         aria-label="Halaman laporan"
-                        className="mt-6 flex gap-6 border-b border-zinc-950/10 dark:border-white/10"
+                        className="mt-6 flex gap-6 overflow-x-auto border-b border-zinc-950/10 dark:border-white/10"
                     >
                         {tabs.map((tab) => {
                             const isCurrent = tab.routeName === routeName;
@@ -108,7 +127,7 @@ export default function ReportLayout({
                                     aria-current={
                                         isCurrent ? 'page' : undefined
                                     }
-                                    className={`-mb-px border-b-2 pb-3 text-sm font-medium ${
+                                    className={`whitespace-nowrap border-b-2 pb-3 text-sm font-medium ${
                                         isCurrent
                                             ? 'border-zinc-950 text-zinc-950 dark:border-white dark:text-white'
                                             : 'border-transparent text-zinc-500 hover:border-zinc-300 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200'
