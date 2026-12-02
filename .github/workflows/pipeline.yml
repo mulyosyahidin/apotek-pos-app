@@ -400,10 +400,21 @@ jobs:
             *) echo "Set vars.SERVER_ARCH to x86_64 or aarch64." >&2; exit 1 ;;
           esac
           export EXPECTED_IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${IMAGE_NAME,,}"
+          [[ "$CI_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
+          # "Re-run failed jobs" (e.g. only the Telegram release job) starts a
+          # new attempt that carries the passed jobs over without uploading a
+          # new artifact, so use the newest tested-images-<n> of this run up to
+          # that attempt. Every artifact of the run is for the same commit, and
+          # the metadata is still checked against the run, commit and tree.
+          tested_attempt="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID/artifacts?per_page=100" --jq '.artifacts' \
+            | jq -r --argjson max "$CI_ATTEMPT" \
+              '[.[] | select(.expired | not) | .name | capture("^tested-images-(?<n>[1-9][0-9]*)$") | .n | tonumber | select(. <= $max)] | max // empty')"
+          [[ "$tested_attempt" =~ ^[1-9][0-9]*$ ]] || { echo "Development CI run $CI_RUN_ID has no tested-images artifact. Re-run all its jobs, then re-run the failed deployment jobs." >&2; exit 1; }
+          echo "Using the images tested in attempt $tested_attempt of development CI run $CI_RUN_ID."
           evidence="$RUNNER_TEMP/tested-images"
           gh run download "$CI_RUN_ID" --repo "$GITHUB_REPOSITORY" \
-            --name "tested-images-$CI_ATTEMPT" --dir "$evidence"
-          node scripts/release-images.mjs "$evidence/tested-images.json" >> "$GITHUB_OUTPUT"
+            --name "tested-images-$tested_attempt" --dir "$evidence"
+          CI_ATTEMPT="$tested_attempt" node scripts/release-images.mjs "$evidence/tested-images.json" >> "$GITHUB_OUTPUT"
 
   deploy:
     name: Deploy Production over Tailscale

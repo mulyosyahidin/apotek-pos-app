@@ -6,7 +6,7 @@ Tanggal Pembayaran Berikutnya:
 Alur rilis ada di `.github/workflows/pipeline.yml`. `development` adalah branch kerja, `main` adalah branch produksi.
 
 1. **Push ke `development`** menjalankan secara paralel: lint JavaScript/JSX, Pint dan PHPStan, tes Laravel, uji migration di MySQL 8.4 (migrate dari nol, seed dua kali, rollback semua, migrate lagi), serta build image kandidat yang langsung di-push ke GHCR dengan tag unik `ci-<sha>-<run>-<attempt>`. Image itu lalu di-*smoke test* (PHP, ekstensi, PHP-FPM, `mysqldump`, aset Vite).
-2. Job **Quality Gate** lulus hanya jika semua job di atas lulus. Ia menyimpan digest image yang diuji (`tested-images-<attempt>`, 90 hari).
+2. Job **Quality Gate** lulus hanya jika semua job di atas lulus. Ia menyimpan digest image yang diuji (`tested-images-<attempt>`, 90 hari). Bila hanya job yang gagal yang dijalankan ulang (misalnya notifikasi Telegram), deploy memakai artifact dari attempt terakhir yang memilikinya.
 3. Setelah itu workflow membuat (atau memakai ulang) PR `development` → `main` dan mengirim tautannya ke Telegram. Tidak ada PR baru bila `main` sudah berisi isi yang sama.
 4. **Merge PR ke `main`** (manual, setelah review) memverifikasi bahwa CI `development` untuk commit sumber yang sama lulus dan isi merge identik dengan yang diuji, lalu men-deploy **digest image yang sama persis** lewat Tailscale + SSH. Hasilnya (berhasil, gagal, atau diblokir) dikirim ke Telegram.
 
