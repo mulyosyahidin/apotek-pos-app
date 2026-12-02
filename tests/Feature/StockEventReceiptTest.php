@@ -53,14 +53,18 @@ function startReceipt(): StockEvent
         ->post(route('stock-events.store'), ['type' => StockEventType::RECEIPT->value])
         ->assertRedirect();
 
-    return StockEvent::where('draft_type', StockEventType::RECEIPT->value)->sole();
+    return StockEvent::where('draft_type', StockEvent::draftKey(StockEventType::RECEIPT, test()->admin->id))->sole();
 }
 
-test('penerimaan barang hanya untuk admin', function () {
+test('kasir bisa mencatat penerimaan, hanya admin yang menyelesaikan atau membatalkan', function () {
     $cashier = User::factory()->create(['role' => UserRole::CASHIER->value]);
 
-    $this->actingAs($cashier)->get(route('stock-events.index'))->assertForbidden();
-    $this->actingAs($cashier)->post(route('stock-events.store'), ['type' => 'receipt'])->assertForbidden();
+    $this->actingAs($cashier)->get(route('stock-events.index'))->assertOk();
+    $this->actingAs($cashier)->post(route('stock-events.store'), ['type' => 'receipt'])->assertRedirect();
+
+    $draft = StockEvent::where('draft_type', StockEvent::draftKey(StockEventType::RECEIPT, $cashier->id))->sole();
+    $this->actingAs($cashier)->post(route('stock-events.complete', $draft))->assertForbidden();
+    $this->actingAs($cashier)->post(route('stock-events.cancel', $draft))->assertForbidden();
 });
 
 test('draft baru diberi nomor berurutan per hari dan hanya ada satu draft', function () {

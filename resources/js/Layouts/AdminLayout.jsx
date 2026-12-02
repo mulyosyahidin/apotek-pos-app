@@ -192,19 +192,13 @@ export default function AdminLayout({ children }) {
                                 <SidebarLabel>Grup Produk</SidebarLabel>
                             </SidebarItem>
 
-                            {isAdmin && (
-                                <SidebarItem
-                                    href={route('stock-events.index')}
-                                    current={pathname.startsWith(
-                                        '/stock-events',
-                                    )}
-                                >
-                                    <InboxArrowDownIcon />
-                                    <SidebarLabel>
-                                        Penerimaan Barang
-                                    </SidebarLabel>
-                                </SidebarItem>
-                            )}
+                            <SidebarItem
+                                href={route('stock-events.index')}
+                                current={pathname.startsWith('/stock-events')}
+                            >
+                                <InboxArrowDownIcon />
+                                <SidebarLabel>Penerimaan Barang</SidebarLabel>
+                            </SidebarItem>
 
                             {isAdmin && (
                                 <SidebarItem

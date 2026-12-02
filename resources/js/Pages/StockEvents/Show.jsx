@@ -28,13 +28,15 @@ import {
 import PriceInput from '@/Pages/Products/Components/PriceInput';
 import SupplierSelect from '@/Pages/Products/Components/SupplierSelect';
 import ProductSelect from '@/Pages/Pos/Components/ProductSelect';
-import { formatDate, formatRupiah } from '@/utils.js';
+import { formatDate, formatDateWithTime, formatRupiah } from '@/utils.js';
 
 const badgeClass =
     'inline-flex items-center rounded-md px-2 py-1 text-xs font-medium ring-1 ring-inset';
 
 const statusClass = {
     draft: 'bg-yellow-50 text-yellow-800 ring-yellow-600/20 dark:bg-yellow-500/10 dark:text-yellow-200 dark:ring-yellow-500/30',
+    waiting_approval:
+        'bg-blue-50 text-blue-700 ring-blue-600/20 dark:bg-blue-500/10 dark:text-blue-300 dark:ring-blue-500/30',
     completed:
         'bg-green-50 text-green-700 ring-green-600/20 dark:bg-green-500/10 dark:text-green-300 dark:ring-green-500/30',
     cancelled:
@@ -65,18 +67,49 @@ function Section({ title, children }) {
     );
 }
 
+// The prices an admin approves with: the line's own, else the latest purchase price.
+const initialPrices = (items) =>
+    Object.fromEntries(
+        items.map((row) => [
+            row.id,
+            {
+                purchase: row.purchase_price ?? row.last_purchase_price ?? '',
+                sell: row.sell_price ?? '',
+            },
+        ]),
+    );
+
 export default function StockEventShow({
     event,
+    isAdmin,
     typeLabel,
     statuses,
     success,
 }) {
     const isDraft = event.status === 'draft';
-    const [confirm, setConfirm] = useState(null); // 'complete' | 'cancel'
+    const isWaiting = event.status === 'waiting_approval';
+    const isOpen = isDraft || isWaiting;
+    // A receipt waiting for approval is the admin's to change.
+    const canEdit = isDraft || (isWaiting && isAdmin);
+    const [confirm, setConfirm] = useState(null); // 'complete' | 'cancel' | 'submit'
+    // Only the prices the admin typed; the rest come from initialPrices.
+    const [edited, setEdited] = useState({});
+    const [priceErrors, setPriceErrors] = useState({});
     const [selected, setSelected] = useState(null);
     const [editing, setEditing] = useState(null);
     const productSelectRef = useRef(null);
     const [actionError, setActionError] = useState(null);
+
+    // Effective price of a line: what the admin typed, else the prefill.
+    const defaults = initialPrices(event.items);
+    const priceValue = (id, field) =>
+        edited[id]?.[field] ?? defaults[id]?.[field] ?? '';
+
+    const setPrice = (id, field, value) =>
+        setEdited((current) => ({
+            ...current,
+            [id]: { ...current[id], [field]: value },
+        }));
 
     const header = useForm({
         supplier_id: event.supplier_id ?? '',
@@ -116,6 +149,17 @@ export default function StockEventShow({
 
         const options = { preserveScroll: true, onSuccess: resetItemForm };
 
+        // Prices are the admin's: a cashier's line goes without them.
+        item.transform((data) =>
+            isAdmin
+                ? data
+                : {
+                      ...data,
+                      purchase_price: undefined,
+                      sell_price: undefined,
+                  },
+        );
+
         if (editing) {
             item.patch(
                 route('stock-events.items.update', [event.id, editing.id]),
@@ -134,7 +178,7 @@ export default function StockEventShow({
             batch_number: row.batch_number,
             expire_date: row.expire_date ?? '',
             quantity: row.quantity,
-            purchase_price: row.purchase_price,
+            purchase_price: row.purchase_price ?? row.last_purchase_price ?? '',
             sell_price: row.sell_price ?? '',
         });
         setEditing(row);
@@ -151,26 +195,60 @@ export default function StockEventShow({
     };
 
     const runAction = () => {
-        const name = confirm === 'complete' ? 'complete' : 'cancel';
+        const name = confirm;
+
+        // Approving sends the prices the admin entered in the list.
+        const payload =
+            name === 'complete'
+                ? {
+                      purchase_prices: Object.fromEntries(
+                          event.items.map((row) => [
+                              row.id,
+                              priceValue(row.id, 'purchase'),
+                          ]),
+                      ),
+                      sell_prices: Object.fromEntries(
+                          event.items.map((row) => [
+                              row.id,
+                              priceValue(row.id, 'sell'),
+                          ]),
+                      ),
+                  }
+                : {};
 
         const post = () =>
-            router.post(
-                route(`stock-events.${name}`, event.id),
-                {},
-                {
-                    preserveScroll: true,
-                    onSuccess: () => setConfirm(null),
-                    onError: (errors) => {
-                        setActionError(
-                            errors.event ?? 'Gagal memproses event.',
-                        );
-                    },
+            router.post(route(`stock-events.${name}`, event.id), payload, {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setConfirm(null);
+                    setPriceErrors({});
+                    setEdited({});
                 },
-            );
+                onError: (errors) => {
+                    const lineErrors = {};
+                    Object.entries(errors).forEach(([key, message]) => {
+                        const match = key.match(
+                            /^(purchase|sell)_prices\.(\d+)$/,
+                        );
+
+                        if (match) {
+                            lineErrors[`${match[2]}.${match[1]}`] = message;
+                        }
+                    });
+                    setPriceErrors(lineErrors);
+                    setActionError(
+                        errors.event ??
+                            (Object.keys(lineErrors).length
+                                ? 'Periksa harga di daftar barang.'
+                                : 'Gagal memproses penerimaan.'),
+                    );
+                },
+            });
 
         // Unsaved changes to the receipt data are saved first, so completing
-        // never drops a supplier or invoice number typed in but not saved.
-        if (name === 'complete' && header.isDirty) {
+        // or submitting never drops a supplier or invoice number typed in
+        // but not saved.
+        if ((name === 'complete' || name === 'submit') && header.isDirty) {
             header.patch(route('stock-events.update', event.id), {
                 preserveScroll: true,
                 onSuccess: () => {
@@ -195,8 +273,11 @@ export default function StockEventShow({
         setActionError(null);
     };
 
+    // The admin's total, from the prices in the list (while open) or saved.
+    const priceOf = (row) =>
+        isOpen ? priceValue(row.id, 'purchase') : row.purchase_price;
     const total = event.items.reduce(
-        (sum, row) => sum + row.quantity * Number(row.purchase_price),
+        (sum, row) => sum + row.quantity * Number(priceOf(row) || 0),
         0,
     );
 
@@ -248,8 +329,36 @@ export default function StockEventShow({
                         className="mt-3"
                     />
 
+                    {isWaiting && (
+                        <div
+                            className="mt-3 border-l-4 border-blue-500 bg-blue-50 p-3 text-sm text-blue-900 dark:bg-blue-950/40 dark:text-blue-200"
+                            role="status"
+                        >
+                            <p className="font-semibold">
+                                Menunggu persetujuan admin
+                            </p>
+                            <p className="mt-1">
+                                Diajukan oleh {event.review_requester ?? '-'}
+                                {event.review_requested_at &&
+                                    ` pada ${formatDateWithTime(event.review_requested_at)}`}
+                                .{' '}
+                                {isAdmin
+                                    ? 'Periksa barangnya, isi harga beli (terisi harga beli terakhir), lalu setujui.'
+                                    : 'Stok bertambah setelah admin menyetujui. Penerimaan ini tidak bisa diubah lagi.'}
+                            </p>
+                        </div>
+                    )}
+
+                    {isDraft && !isAdmin && (
+                        <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-400">
+                            Catat barang yang datang tanpa harga. Setelah
+                            selesai, ajukan ke admin; admin mengisi harga beli
+                            dan menyetujui penerimaan.
+                        </p>
+                    )}
+
                     <div className="mt-6 space-y-5">
-                        {isDraft ? (
+                        {canEdit ? (
                             <Section title="Data Penerimaan">
                                 <form onSubmit={saveHeader}>
                                     <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
@@ -377,7 +486,7 @@ export default function StockEventShow({
                             </Section>
                         )}
 
-                        {isDraft && (
+                        {canEdit && (
                             <Section
                                 title={
                                     editing ? 'Ubah Barang' : 'Tambah Barang'
@@ -404,15 +513,29 @@ export default function StockEventShow({
                                                 ) : (
                                                     <ProductSelect
                                                         ref={productSelectRef}
-                                                        includeInactive
+                                                        includeInactive={
+                                                            isAdmin
+                                                        }
                                                         onChange={(product) => {
                                                             setSelected(
                                                                 product || null,
                                                             );
                                                             item.setData(
-                                                                'product_id',
-                                                                product?.id ??
-                                                                    '',
+                                                                (data) => ({
+                                                                    ...data,
+                                                                    product_id:
+                                                                        product?.id ??
+                                                                        '',
+                                                                    // Prefilled with the latest purchase price.
+                                                                    purchase_price:
+                                                                        isAdmin &&
+                                                                        data.purchase_price ===
+                                                                            '' &&
+                                                                        product?.purchase_price !=
+                                                                            null
+                                                                            ? product.purchase_price
+                                                                            : data.purchase_price,
+                                                                }),
                                                             );
                                                         }}
                                                     />
@@ -487,78 +610,97 @@ export default function StockEventShow({
                                                 }
                                             />
                                         </Field>
-                                        <Field
-                                            label="Harga Beli (per satuan)"
-                                            htmlFor="purchase_price"
-                                            error={item.errors.purchase_price}
-                                        >
-                                            <PriceInput
-                                                id="purchase_price"
-                                                type="number"
-                                                min="0"
-                                                step="any"
-                                                value={item.data.purchase_price}
-                                                onChange={(e) =>
-                                                    item.setData(
-                                                        'purchase_price',
-                                                        e.target.value,
-                                                    )
-                                                }
-                                            />
-                                            {selected && (
-                                                <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
-                                                    Harga beli terakhir:{' '}
-                                                    {formatRupiah(
-                                                        selected.purchase_price,
+                                        {isAdmin && (
+                                            <>
+                                                <Field
+                                                    label="Harga Beli (per satuan)"
+                                                    htmlFor="purchase_price"
+                                                    error={
+                                                        item.errors
+                                                            .purchase_price
+                                                    }
+                                                >
+                                                    <PriceInput
+                                                        id="purchase_price"
+                                                        type="number"
+                                                        min="0"
+                                                        step="any"
+                                                        value={
+                                                            item.data
+                                                                .purchase_price
+                                                        }
+                                                        onChange={(e) =>
+                                                            item.setData(
+                                                                'purchase_price',
+                                                                e.target.value,
+                                                            )
+                                                        }
+                                                    />
+                                                    {selected && (
+                                                        <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+                                                            Harga beli terakhir:{' '}
+                                                            {formatRupiah(
+                                                                selected.purchase_price,
+                                                            )}
+                                                        </p>
                                                     )}
-                                                </p>
-                                            )}
-                                        </Field>
-                                        <Field
-                                            label="Harga Jual Baru (opsional)"
-                                            htmlFor="sell_price"
-                                            error={item.errors.sell_price}
-                                        >
-                                            <PriceInput
-                                                id="sell_price"
-                                                type="number"
-                                                min="0"
-                                                step="any"
-                                                value={item.data.sell_price}
-                                                onChange={(e) =>
-                                                    item.setData(
-                                                        'sell_price',
-                                                        e.target.value,
-                                                    )
-                                                }
-                                            />
-                                            {selected && (
-                                                <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
-                                                    Harga jual sekarang:{' '}
-                                                    {formatRupiah(
-                                                        selected.general_sell_price,
+                                                </Field>
+                                                <Field
+                                                    label="Harga Jual Baru (opsional)"
+                                                    htmlFor="sell_price"
+                                                    error={
+                                                        item.errors.sell_price
+                                                    }
+                                                >
+                                                    <PriceInput
+                                                        id="sell_price"
+                                                        type="number"
+                                                        min="0"
+                                                        step="any"
+                                                        value={
+                                                            item.data.sell_price
+                                                        }
+                                                        onChange={(e) =>
+                                                            item.setData(
+                                                                'sell_price',
+                                                                e.target.value,
+                                                            )
+                                                        }
+                                                    />
+                                                    {selected && (
+                                                        <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+                                                            Harga jual sekarang:{' '}
+                                                            {formatRupiah(
+                                                                selected.general_sell_price,
+                                                            )}
+                                                        </p>
                                                     )}
-                                                </p>
-                                            )}
-                                            {margin !== null && (
-                                                <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
-                                                    Margin{' '}
-                                                    {formatRupiah(margin)} (
-                                                    {(
-                                                        (margin / buy) *
-                                                        100
-                                                    ).toFixed(1)}
-                                                    %)
-                                                    {item.data.sell_price === ''
-                                                        ? ' dari harga jual sekarang'
-                                                        : ''}
-                                                </p>
-                                            )}
-                                            <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                                                Kosongkan agar harga jual tidak
-                                                berubah.
-                                            </p>
-                                        </Field>
+                                                    {margin !== null && (
+                                                        <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+                                                            Margin{' '}
+                                                            {formatRupiah(
+                                                                margin,
+                                                            )}{' '}
+                                                            (
+                                                            {(
+                                                                (margin / buy) *
+                                                                100
+                                                            ).toFixed(1)}
+                                                            %)
+                                                            {item.data
+                                                                .sell_price ===
+                                                            ''
+                                                                ? ' dari harga jual sekarang'
+                                                                : ''}
+                                                        </p>
+                                                    )}
+                                                    <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                                                        Kosongkan agar harga
+                                                        jual tidak berubah.
+                                                    </p>
+                                                </Field>
+                                            </>
+                                        )}
                                     </div>
                                     <Button
                                         type="submit"
@@ -601,16 +743,20 @@ export default function StockEventShow({
                                             <TableHeader className="text-right">
                                                 Jumlah
                                             </TableHeader>
-                                            <TableHeader className="text-right">
-                                                Harga Beli
-                                            </TableHeader>
-                                            <TableHeader className="text-right">
-                                                Harga Jual Baru
-                                            </TableHeader>
-                                            <TableHeader className="text-right">
-                                                Subtotal
-                                            </TableHeader>
-                                            {isDraft && (
+                                            {isAdmin && (
+                                                <>
+                                                    <TableHeader className="text-right">
+                                                        Harga Beli
+                                                    </TableHeader>
+                                                    <TableHeader className="text-right">
+                                                        Harga Jual Baru
+                                                    </TableHeader>
+                                                    <TableHeader className="text-right">
+                                                        Subtotal
+                                                    </TableHeader>
+                                                </>
+                                            )}
+                                            {canEdit && (
                                                 <TableHeader className="w-px">
                                                     <span className="sr-only">
                                                         Aksi
@@ -642,25 +788,121 @@ export default function StockEventShow({
                                                     {row.quantity}{' '}
                                                     {row.product?.unit}
                                                 </TableCell>
-                                                <TableCell className="text-right">
-                                                    {formatRupiah(
-                                                        row.purchase_price,
-                                                    )}
-                                                </TableCell>
-                                                <TableCell className="text-right">
-                                                    {row.sell_price !== null
-                                                        ? formatRupiah(
-                                                              row.sell_price,
-                                                          )
-                                                        : '-'}
-                                                </TableCell>
-                                                <TableCell className="text-right">
-                                                    {formatRupiah(
-                                                        row.quantity *
-                                                            row.purchase_price,
-                                                    )}
-                                                </TableCell>
-                                                {isDraft && (
+                                                {isAdmin && isOpen && (
+                                                    <>
+                                                        <TableCell className="w-40">
+                                                            <PriceInput
+                                                                type="number"
+                                                                min="0"
+                                                                step="any"
+                                                                aria-label={`Harga beli ${row.product?.name}`}
+                                                                invalid={Boolean(
+                                                                    priceErrors[
+                                                                        `${row.id}.purchase`
+                                                                    ],
+                                                                )}
+                                                                value={priceValue(
+                                                                    row.id,
+                                                                    'purchase',
+                                                                )}
+                                                                onChange={(e) =>
+                                                                    setPrice(
+                                                                        row.id,
+                                                                        'purchase',
+                                                                        e.target
+                                                                            .value,
+                                                                    )
+                                                                }
+                                                            />
+                                                            <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                                                                Terakhir:{' '}
+                                                                {row.last_purchase_price !=
+                                                                null
+                                                                    ? formatRupiah(
+                                                                          row.last_purchase_price,
+                                                                      )
+                                                                    : '-'}
+                                                            </p>
+                                                            <InputError
+                                                                message={
+                                                                    priceErrors[
+                                                                        `${row.id}.purchase`
+                                                                    ]
+                                                                }
+                                                                className="mt-1"
+                                                            />
+                                                        </TableCell>
+                                                        <TableCell className="w-40">
+                                                            <PriceInput
+                                                                type="number"
+                                                                min="0"
+                                                                step="any"
+                                                                aria-label={`Harga jual baru ${row.product?.name}`}
+                                                                placeholder="Tidak berubah"
+                                                                value={priceValue(
+                                                                    row.id,
+                                                                    'sell',
+                                                                )}
+                                                                onChange={(e) =>
+                                                                    setPrice(
+                                                                        row.id,
+                                                                        'sell',
+                                                                        e.target
+                                                                            .value,
+                                                                    )
+                                                                }
+                                                            />
+                                                            <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                                                                Sekarang:{' '}
+                                                                {formatRupiah(
+                                                                    row.current_sell_price ??
+                                                                        0,
+                                                                )}
+                                                            </p>
+                                                        </TableCell>
+                                                        <TableCell className="text-right">
+                                                            {formatRupiah(
+                                                                row.quantity *
+                                                                    Number(
+                                                                        priceValue(
+                                                                            row.id,
+                                                                            'purchase',
+                                                                        ) || 0,
+                                                                    ),
+                                                            )}
+                                                        </TableCell>
+                                                    </>
+                                                )}
+                                                {isAdmin && !isOpen && (
+                                                    <>
+                                                        <TableCell className="text-right">
+                                                            {row.purchase_price !==
+                                                            null
+                                                                ? formatRupiah(
+                                                                      row.purchase_price,
+                                                                  )
+                                                                : '-'}
+                                                        </TableCell>
+                                                        <TableCell className="text-right">
+                                                            {row.sell_price !==
+                                                            null
+                                                                ? formatRupiah(
+                                                                      row.sell_price,
+                                                                  )
+                                                                : '-'}
+                                                        </TableCell>
+                                                        <TableCell className="text-right">
+                                                            {formatRupiah(
+                                                                row.quantity *
+                                                                    Number(
+                                                                        row.purchase_price ||
+                                                                            0,
+                                                                    ),
+                                                            )}
+                                                        </TableCell>
+                                                    </>
+                                                )}
+                                                {canEdit && (
                                                     <TableCell className="w-px">
                                                         <div className="inline-flex items-center gap-2">
                                                             <Button
@@ -711,26 +953,44 @@ export default function StockEventShow({
                                     </TableBody>
                                 </Table>
                             )}
-                            <p className="mt-4 text-right text-sm font-semibold">
-                                Total nilai: {formatRupiah(total)}
-                            </p>
+                            {isAdmin && (
+                                <p className="mt-4 text-right text-sm font-semibold">
+                                    Total nilai: {formatRupiah(total)}
+                                </p>
+                            )}
                         </Section>
 
-                        {isDraft && (
+                        {isDraft && !isAdmin && (
+                            <div className="flex flex-wrap justify-end gap-3">
+                                <Button
+                                    className="cursor-pointer"
+                                    disabled={event.items.length === 0}
+                                    onClick={() => setConfirm('submit')}
+                                >
+                                    Ajukan ke Admin
+                                </Button>
+                            </div>
+                        )}
+
+                        {isOpen && isAdmin && (
                             <div className="flex flex-wrap justify-end gap-3">
                                 <Button
                                     outline
                                     className="cursor-pointer text-red-600"
                                     onClick={() => setConfirm('cancel')}
                                 >
-                                    Batalkan Draft
+                                    {isWaiting
+                                        ? 'Batalkan Penerimaan'
+                                        : 'Batalkan Draft'}
                                 </Button>
                                 <Button
                                     className="cursor-pointer"
                                     disabled={event.items.length === 0}
                                     onClick={() => setConfirm('complete')}
                                 >
-                                    Selesaikan Penerimaan
+                                    {isWaiting
+                                        ? 'Setujui & Selesaikan'
+                                        : 'Selesaikan Penerimaan'}
                                 </Button>
                             </div>
                         )}
@@ -741,14 +1001,26 @@ export default function StockEventShow({
             <Dialog open={confirm !== null} onClose={closeConfirm}>
                 <DialogTitle>
                     {confirm === 'complete'
-                        ? 'Selesaikan Penerimaan?'
-                        : 'Batalkan Draft?'}
+                        ? isWaiting
+                            ? 'Setujui Penerimaan?'
+                            : 'Selesaikan Penerimaan?'
+                        : confirm === 'submit'
+                          ? 'Ajukan ke Admin?'
+                          : isWaiting
+                            ? 'Batalkan Penerimaan?'
+                            : 'Batalkan Draft?'}
                 </DialogTitle>
                 <DialogBody>
                     <p className="text-sm text-zinc-600 dark:text-zinc-300">
-                        {confirm === 'complete'
-                            ? `Stok ${event.items.length} barang akan bertambah sekarang dan penerimaan tidak bisa diubah lagi.${header.isDirty ? ' Perubahan di Data Penerimaan yang belum disimpan akan disimpan dulu.' : ''}`
-                            : 'Draft dibatalkan dan tidak mengubah stok. Draft yang dibatalkan tidak bisa dibuka lagi.'}
+                        {confirm === 'complete' &&
+                            `Stok ${event.items.length} barang bertambah sekarang dengan harga beli yang diisi (total ${formatRupiah(total)}), dan penerimaan tidak bisa diubah lagi.`}
+                        {confirm === 'submit' &&
+                            `${event.items.length} barang diajukan ke admin. Setelah diajukan, penerimaan tidak bisa diubah lagi; stok bertambah setelah admin menyetujui.`}
+                        {confirm === 'cancel' &&
+                            'Penerimaan dibatalkan dan tidak mengubah stok. Penerimaan yang dibatalkan tidak bisa dibuka lagi.'}
+                        {(confirm === 'complete' || confirm === 'submit') &&
+                            header.isDirty &&
+                            ' Perubahan di Data Penerimaan yang belum disimpan akan disimpan dulu.'}
                     </p>
                     {actionError && (
                         <p className="mt-3 text-sm font-medium text-red-600 dark:text-red-400">
@@ -762,8 +1034,12 @@ export default function StockEventShow({
                     </Button>
                     <Button className="cursor-pointer" onClick={runAction}>
                         {confirm === 'complete'
-                            ? 'Ya, Selesaikan'
-                            : 'Ya, Batalkan'}
+                            ? isWaiting
+                                ? 'Ya, Setujui'
+                                : 'Ya, Selesaikan'
+                            : confirm === 'submit'
+                              ? 'Ya, Ajukan'
+                              : 'Ya, Batalkan'}
                     </Button>
                 </DialogActions>
             </Dialog>

@@ -63,11 +63,8 @@ Route::group(['middleware' => ['auth']], function () {
 
         Route::resource('product-groups', \App\Http\Controllers\ProductGroupController::class)->only(['index', 'show'])->whereNumber('product_group');
         Route::resource('products', \App\Http\Controllers\ProductController::class)->only(['index', 'show'])->whereNumber('product');
-    });
-
-    Route::middleware('role:admin')->group(function () {
-        // Stock events (goods receipt, ...): admin only, since they carry purchase prices.
-        // Stock only changes when an event is completed.
+        // Goods receipts: cashiers and admins enter them; a cashier enters no
+        // prices and submits the receipt for an admin's approval.
         Route::get('/stock-events', [\App\Http\Controllers\StockEventController::class, 'index'])->name('stock-events.index');
         Route::post('/stock-events', [\App\Http\Controllers\StockEventController::class, 'store'])->name('stock-events.store');
         Route::get('/stock-events/{stockEvent}', [\App\Http\Controllers\StockEventController::class, 'show'])->whereNumber('stockEvent')->name('stock-events.show');
@@ -75,6 +72,12 @@ Route::group(['middleware' => ['auth']], function () {
         Route::post('/stock-events/{stockEvent}/items', [\App\Http\Controllers\StockEventController::class, 'storeItem'])->whereNumber('stockEvent')->name('stock-events.items.store');
         Route::patch('/stock-events/{stockEvent}/items/{item}', [\App\Http\Controllers\StockEventController::class, 'updateItem'])->whereNumber(['stockEvent', 'item'])->name('stock-events.items.update');
         Route::delete('/stock-events/{stockEvent}/items/{item}', [\App\Http\Controllers\StockEventController::class, 'destroyItem'])->whereNumber(['stockEvent', 'item'])->name('stock-events.items.destroy');
+        Route::post('/stock-events/{stockEvent}/submit', [\App\Http\Controllers\StockEventController::class, 'submit'])->whereNumber('stockEvent')->name('stock-events.submit');
+    });
+
+    Route::middleware('role:admin')->group(function () {
+        // Goods receipt approval: only an admin enters the purchase prices and
+        // completes or cancels a receipt (stock only changes on completion).
         Route::post('/stock-events/{stockEvent}/complete', [\App\Http\Controllers\StockEventController::class, 'complete'])->whereNumber('stockEvent')->name('stock-events.complete');
         Route::post('/stock-events/{stockEvent}/cancel', [\App\Http\Controllers\StockEventController::class, 'cancel'])->whereNumber('stockEvent')->name('stock-events.cancel');
 
