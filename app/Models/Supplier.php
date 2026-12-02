@@ -25,6 +25,7 @@ class Supplier extends Model
         'phone_number',
         'email',
         'status',
+        'return_days_before_expiry',
     ];
 
     /**

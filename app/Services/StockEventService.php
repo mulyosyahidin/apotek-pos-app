@@ -125,10 +125,11 @@ class StockEventService
                         ->first();
 
                     if ($batch) {
+                        // Newly received goods need their own return follow-up.
                         $batch->update([
                             'stock' => $batch->stock + $line->quantity,
                             'purchase_price' => $line->purchase_price,
-                        ]);
+                        ] + ProductBatch::NO_RETURN_FOLLOW_UP);
                     } else {
                         $batch = ProductBatch::create([
                             'product_id' => $product->id,
