@@ -63,9 +63,38 @@ Route::group(['middleware' => ['auth']], function () {
 
         Route::resource('product-groups', \App\Http\Controllers\ProductGroupController::class)->only(['index', 'show'])->whereNumber('product_group');
         Route::resource('products', \App\Http\Controllers\ProductController::class)->only(['index', 'show'])->whereNumber('product');
+
+        // Stock opname: cashiers and admins count (cashiers blind); review,
+        // completion and cancellation are in the admin group below.
+        Route::controller(\App\Http\Controllers\StockOpnameController::class)
+            ->prefix('stock-opnames')
+            ->name('stock-opnames.')
+            ->whereNumber(['stockEvent', 'item', 'product'])
+            ->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::post('/', 'store')->name('store');
+                Route::get('/{stockEvent}', 'show')->name('show');
+                Route::patch('/{stockEvent}', 'update')->name('update');
+                Route::post('/{stockEvent}/products', 'addProducts')->name('products.store');
+                Route::delete('/{stockEvent}/products/{product}', 'removeProduct')->name('products.destroy');
+                Route::post('/{stockEvent}/new-batches', 'addNewBatch')->name('new-batches.store');
+                Route::patch('/{stockEvent}/items/{item}', 'count')->name('items.count');
+                Route::delete('/{stockEvent}/items/{item}', 'destroyItem')->name('items.destroy');
+            });
     });
 
     Route::middleware('role:admin')->group(function () {
+        // Stock opname review: only an admin sees the system stock and applies the counts.
+        Route::controller(\App\Http\Controllers\StockOpnameController::class)
+            ->prefix('stock-opnames')
+            ->name('stock-opnames.')
+            ->whereNumber('stockEvent')
+            ->group(function () {
+                Route::post('/{stockEvent}/match-system', 'matchSystem')->name('match-system');
+                Route::post('/{stockEvent}/complete', 'complete')->name('complete');
+                Route::post('/{stockEvent}/cancel', 'cancel')->name('cancel');
+            });
+
         // Stock events (goods receipt, ...): admin only, since they carry purchase prices.
         // Stock only changes when an event is completed.
         Route::get('/stock-events', [\App\Http\Controllers\StockEventController::class, 'index'])->name('stock-events.index');
