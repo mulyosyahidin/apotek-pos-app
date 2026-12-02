@@ -108,10 +108,11 @@ class SupplierController extends Controller
     {
         $supplier->load('province:id,name', 'regency:id,name');
 
-        $products = $supplier->products()
+        // Main supplier or supplier of a goods receipt (product_supplier).
+        $products = $supplier->suppliedProducts()
             ->orderBy('name')
             ->orderBy('id')
-            ->paginate(10, ['id', 'name', 'status', 'stock', 'unit', 'general_sell_price']);
+            ->paginate(10, ['products.id', 'name', 'status', 'stock', 'unit', 'general_sell_price']);
 
         return Inertia::render('Suppliers/Show', [
             'supplier' => $supplier,

@@ -66,6 +66,18 @@ Route::group(['middleware' => ['auth']], function () {
     });
 
     Route::middleware('role:admin')->group(function () {
+        // Stock events (goods receipt, ...): admin only, since they carry purchase prices.
+        // Stock only changes when an event is completed.
+        Route::get('/stock-events', [\App\Http\Controllers\StockEventController::class, 'index'])->name('stock-events.index');
+        Route::post('/stock-events', [\App\Http\Controllers\StockEventController::class, 'store'])->name('stock-events.store');
+        Route::get('/stock-events/{stockEvent}', [\App\Http\Controllers\StockEventController::class, 'show'])->whereNumber('stockEvent')->name('stock-events.show');
+        Route::patch('/stock-events/{stockEvent}', [\App\Http\Controllers\StockEventController::class, 'update'])->whereNumber('stockEvent')->name('stock-events.update');
+        Route::post('/stock-events/{stockEvent}/items', [\App\Http\Controllers\StockEventController::class, 'storeItem'])->whereNumber('stockEvent')->name('stock-events.items.store');
+        Route::patch('/stock-events/{stockEvent}/items/{item}', [\App\Http\Controllers\StockEventController::class, 'updateItem'])->whereNumber(['stockEvent', 'item'])->name('stock-events.items.update');
+        Route::delete('/stock-events/{stockEvent}/items/{item}', [\App\Http\Controllers\StockEventController::class, 'destroyItem'])->whereNumber(['stockEvent', 'item'])->name('stock-events.items.destroy');
+        Route::post('/stock-events/{stockEvent}/complete', [\App\Http\Controllers\StockEventController::class, 'complete'])->whereNumber('stockEvent')->name('stock-events.complete');
+        Route::post('/stock-events/{stockEvent}/cancel', [\App\Http\Controllers\StockEventController::class, 'cancel'])->whereNumber('stockEvent')->name('stock-events.cancel');
+
         Route::resource('product-groups', \App\Http\Controllers\ProductGroupController::class)->only(['create', 'store', 'edit', 'update']);
         Route::resource('products', \App\Http\Controllers\ProductController::class)->only(['create', 'store', 'edit', 'update']);
         Route::delete('/product-groups/{product_group}', [\App\Http\Controllers\ProductGroupController::class, 'destroy'])->name('product-groups.destroy');

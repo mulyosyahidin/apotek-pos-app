@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -49,8 +50,23 @@ class Supplier extends Model
         return $this->belongsTo(Regency::class);
     }
 
+    /**
+     * Products with this supplier as their main supplier.
+     */
     public function products(): HasMany
     {
         return $this->hasMany(Product::class);
+    }
+
+    /**
+     * Products this supplier supplies: as main supplier or through a goods receipt.
+     *
+     * @return BelongsToMany<Product, $this>
+     */
+    public function suppliedProducts(): BelongsToMany
+    {
+        return $this->belongsToMany(Product::class)
+            ->withPivot('last_received_at')
+            ->withTimestamps();
     }
 }

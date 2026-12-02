@@ -67,6 +67,7 @@ function displayPrice(price) {
 
 export default function ProductShow({
     product,
+    batches,
     stockHistories,
     stockType,
     stockTypes,
@@ -252,12 +253,32 @@ export default function ProductShow({
                                 ? `${product.product_group.name} (${productGroupCategory(product.product_group.category)})`
                                 : '—'}
                         </DetailValue>
-                        <DetailValue label="Supplier">
+                        <DetailValue label="Supplier Utama">
                             {product.supplier?.name || '—'}
+                        </DetailValue>
+                        <DetailValue
+                            label={`Semua Supplier (${product.suppliers.length})`}
+                        >
+                            {product.suppliers.length === 0 ? (
+                                '—'
+                            ) : (
+                                <ul className="space-y-1">
+                                    {product.suppliers.map((supplier) => (
+                                        <li key={supplier.id}>
+                                            {supplier.name}
+                                            <span className="block text-xs font-normal text-zinc-500 dark:text-zinc-400">
+                                                {supplier.pivot.last_received_at
+                                                    ? `Terakhir menerima ${formatDate(supplier.pivot.last_received_at)}`
+                                                    : 'Belum ada penerimaan'}
+                                            </span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
                         </DetailValue>
                     </DetailSection>
                     <DetailSection title="Kode Produk">
-                        <DetailValue label="No. Batch">
+                        <DetailValue label="No. Batch Terakhir">
                             {product.batch_number || '—'}
                         </DetailValue>
                         <DetailValue label="No. PBF">
@@ -268,6 +289,93 @@ export default function ProductShow({
                         </DetailValue>
                     </DetailSection>
                 </div>
+
+                <section className={`mt-4 ${detailCardClass}`}>
+                    <Subheading>Batch ({batches.length})</Subheading>
+                    <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                        Urutan sesuai urutan penjualan (FEFO): yang paling cepat
+                        kedaluwarsa terjual lebih dulu, batch yang sudah
+                        kedaluwarsa dipakai terakhir. Batch dengan stok 0 tidak
+                        ditampilkan.
+                    </p>
+                    {batches.length === 0 ? (
+                        <p className="mt-4 text-sm text-zinc-500 dark:text-zinc-400">
+                            Tidak ada batch yang berstok.
+                        </p>
+                    ) : (
+                        <Table className="mt-4 [--gutter:theme(spacing.4)] sm:[--gutter:theme(spacing.5)]">
+                            <TableHead>
+                                <TableRow>
+                                    <TableHeader>#</TableHeader>
+                                    <TableHeader>No. Batch</TableHeader>
+                                    <TableHeader>Kedaluwarsa</TableHeader>
+                                    <TableHeader className="text-right">
+                                        Stok
+                                    </TableHeader>
+                                    {isAdmin && (
+                                        <TableHeader className="text-right">
+                                            Harga Beli
+                                        </TableHeader>
+                                    )}
+                                    <TableHeader>Masuk</TableHeader>
+                                </TableRow>
+                            </TableHead>
+                            <TableBody>
+                                {batches.map((batch, index) => {
+                                    const batchExpired = isExpired(
+                                        batch.expire_date,
+                                    );
+
+                                    return (
+                                        <TableRow key={batch.id}>
+                                            <TableCell className="text-zinc-500 dark:text-zinc-400">
+                                                {index + 1}
+                                            </TableCell>
+                                            <TableCell className="font-medium">
+                                                {batch.batch_number || '—'}
+                                                {index === 0 && (
+                                                    <span className="ml-2 inline-flex items-center rounded-md bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-600/20 dark:bg-blue-500/10 dark:text-blue-300 dark:ring-blue-500/30">
+                                                        Terjual berikutnya
+                                                    </span>
+                                                )}
+                                            </TableCell>
+                                            <TableCell
+                                                className={
+                                                    batchExpired
+                                                        ? 'font-medium text-red-700 dark:text-red-400'
+                                                        : undefined
+                                                }
+                                            >
+                                                {batch.expire_date
+                                                    ? formatDate(
+                                                          batch.expire_date,
+                                                      )
+                                                    : '—'}
+                                                {batchExpired &&
+                                                    ' (kedaluwarsa)'}
+                                            </TableCell>
+                                            <TableCell className="text-right tabular-nums">
+                                                {batch.stock}
+                                                {product.unit &&
+                                                    ` ${product.unit}`}
+                                            </TableCell>
+                                            {isAdmin && (
+                                                <TableCell className="text-right tabular-nums">
+                                                    {displayPrice(
+                                                        batch.purchase_price,
+                                                    )}
+                                                </TableCell>
+                                            )}
+                                            <TableCell className="text-zinc-500 dark:text-zinc-400">
+                                                {formatDate(batch.created_at)}
+                                            </TableCell>
+                                        </TableRow>
+                                    );
+                                })}
+                            </TableBody>
+                        </Table>
+                    )}
+                </section>
 
                 {canViewStockHistories && (
                     <>

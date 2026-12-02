@@ -548,13 +548,13 @@ export default function PosIndex({ customerTypes, receiptSettings, lastSale }) {
                         >
                             <p className="font-semibold">
                                 Ada {expiredItems.length} item yang sudah
-                                melewati tanggal kadaluarsa di sistem.
+                                melewati tanggal kedaluwarsa di sistem.
                             </p>
                             <p className="mt-1">
-                                Periksa tanggal kadaluarsa pada kemasan sebelum
+                                Periksa tanggal kedaluwarsa pada kemasan sebelum
                                 menjual. Jika produk masih layak dan tanggal di
                                 sistem belum diperbarui, minta admin memperbarui
-                                tanggal kadaluarsanya.
+                                tanggal kedaluwarsanya.
                             </p>
                         </div>
                     )}
@@ -620,7 +620,7 @@ export default function PosIndex({ customerTypes, receiptSettings, lastSale }) {
                                                                 item.expire_date,
                                                             ) && (
                                                                 <span className="ml-2 inline-flex items-center rounded-md bg-red-50 px-1.5 py-0.5 text-xs font-medium text-red-700 ring-1 ring-inset ring-red-600/20 dark:bg-red-500/10 dark:text-red-300 dark:ring-red-500/30">
-                                                                    Kadaluarsa{' '}
+                                                                    Kedaluwarsa{' '}
                                                                     {formatDate(
                                                                         item.expire_date,
                                                                     )}
