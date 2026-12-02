@@ -119,7 +119,7 @@ test('hanya admin yang bisa mengisi sama dengan sistem, menyelesaikan, dan memba
 
 test('admin menyelesaikan opname dan stok disesuaikan', function () {
     $product = httpOpnameProduct();
-    $draft = openOpname($this->admin);
+    $draft = openOpname($this->cashier);
     $this->actingAs($this->admin)->post(route('stock-opnames.products.store', $draft), ['scope' => 'product', 'product_id' => $product->id]);
     $this->actingAs($this->cashier)->patch(route('stock-opnames.items.count', [$draft, $draft->opnameItems()->sole()]), ['counted_stock' => 12]);
 

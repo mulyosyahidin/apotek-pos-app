@@ -122,6 +122,7 @@ Route::group(['middleware' => ['auth']], function () {
 
         Route::get('/reports', [\App\Http\Controllers\ReportController::class, 'index'])->name('reports.index');
         Route::get('/reports/stream', [\App\Http\Controllers\ReportController::class, 'stream'])->name('reports.stream');
+        Route::get('/reports/top-products', [\App\Http\Controllers\ReportController::class, 'topProductsPage'])->name('reports.top-products');
         Route::get('/reports/transactions', [\App\Http\Controllers\ReportController::class, 'transactions'])->name('reports.transactions');
         Route::get('/reports/export', [\App\Http\Controllers\ReportController::class, 'export'])->name('reports.export');
         Route::patch('/reports/{transaction}/public-link', [\App\Http\Controllers\ReportController::class, 'updatePublicLink'])->name('reports.public-link');

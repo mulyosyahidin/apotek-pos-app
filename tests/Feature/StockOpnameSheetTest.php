@@ -39,7 +39,7 @@ beforeEach(function () {
         'type' => StockEventType::STOCK_OPNAME->value,
         'status' => StockEventStatus::DRAFT->value,
         'draft_type' => StockEventType::STOCK_OPNAME->value,
-        'user_id' => $this->admin->id,
+        'user_id' => $this->cashier->id,
         'event_date' => today(),
         'note' => 'Rak depan',
     ]);

@@ -7,6 +7,8 @@ use App\Http\Controllers\Concerns\FiltersTransactionsByPeriod;
 use App\Models\Transaction;
 use App\Services\ReceiptRenderer;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -24,6 +26,12 @@ class ReportController extends Controller
     private const STREAM_SECONDS = 60;
 
     private const STREAM_INTERVAL = 3;
+
+    // Best sellers shown on the overview; the rest are in the "Selengkapnya" dialog.
+    private const TOP_PRODUCTS = 5;
+
+    // How best sellers can be ranked: units sold (default) or sales total.
+    private const TOP_PRODUCT_SORTS = ['quantity', 'sales'];
 
     public function index(Request $request)
     {
@@ -84,8 +92,39 @@ class ReportController extends Controller
         return [
             'totalSales' => (float) (clone $baseQuery)->sum('total_price'),
             'salesTrend' => $this->salesTrend(clone $baseQuery, $time, $startDate, $endDate),
-            'topProducts' => $this->topProducts($baseQuery),
+            // Both rankings, so the overview can switch between them without a request.
+            'topProducts' => $this->topProducts(clone $baseQuery, 'quantity'),
+            'topProductsBySales' => $this->topProducts(clone $baseQuery, 'sales'),
+            'topProductsTotal' => DB::query()->fromSub($this->topProductsQuery(clone $baseQuery), 'top_products')->count(),
         ];
+    }
+
+    /**
+     * Every product sold in the period, best sellers first, a page at a time
+     * (JSON for the "Selengkapnya" dialog of the overview).
+     */
+    public function topProductsPage(Request $request): JsonResponse
+    {
+        ['time' => $time, 'start_date' => $startDate, 'end_date' => $endDate] = $this->reportPeriod($request);
+
+        $sort = in_array($request->query('sort'), self::TOP_PRODUCT_SORTS, true) ? $request->query('sort') : 'quantity';
+
+        $products = $this->topProductsQuery($this->filteredTransactionsQuery($time, $startDate, $endDate), $sort)
+            ->paginate($this->perPage());
+
+        return response()->json([
+            'items' => collect($products->items())
+                ->values()
+                ->map(fn ($product, $index) => $this->topProductData($product) + [
+                    'rank' => $products->firstItem() + $index,
+                ]),
+            'meta' => [
+                'current_page' => $products->currentPage(),
+                'total_pages' => $products->lastPage(),
+                'per_page' => $products->perPage(),
+                'total_items' => $products->total(),
+            ],
+        ]);
     }
 
     public function transactions(Request $request)
@@ -241,24 +280,44 @@ class ReportController extends Controller
         return ['interval' => $interval, 'points' => $points];
     }
 
-    private function topProducts(Builder $query): array
+    private function topProducts(Builder $query, string $sort): array
     {
+        return $this->topProductsQuery($query, $sort)
+            ->limit(self::TOP_PRODUCTS)
+            ->get()
+            ->map(fn ($product) => $this->topProductData($product))
+            ->all();
+    }
+
+    /**
+     * The products sold by the transactions of the query, ranked by units
+     * sold ("quantity") or by sales total ("sales"); ties go to the other one.
+     */
+    private function topProductsQuery(Builder $query, string $sort = 'quantity'): QueryBuilder
+    {
+        $tieBreak = $sort === 'sales' ? 'quantity' : 'sales';
+
         return DB::table('transaction_items')
             ->leftJoin('products', 'products.id', '=', 'transaction_items.product_id')
             ->whereIn('transaction_items.transaction_id', $query->select('id')->toBase())
             ->select(['transaction_items.product_id', 'products.name'])
             ->selectRaw('SUM(transaction_items.quantity) as quantity, SUM(transaction_items.price * transaction_items.quantity) as sales')
             ->groupBy('transaction_items.product_id', 'products.name')
-            ->orderByDesc('quantity')
-            ->orderBy('transaction_items.product_id')
-            ->limit(10)
-            ->get()
-            ->map(fn ($product) => [
-                'id' => $product->product_id,
-                'name' => $product->name ?? 'Produk tanpa nama',
-                'quantity' => (int) $product->quantity,
-                'sales' => (float) $product->sales,
-            ])
-            ->all();
+            ->orderByDesc($sort === 'sales' ? 'sales' : 'quantity')
+            ->orderByDesc($tieBreak)
+            ->orderBy('transaction_items.product_id');
+    }
+
+    /**
+     * @return array{id: int|null, name: string, quantity: int, sales: float}
+     */
+    private function topProductData(object $product): array
+    {
+        return [
+            'id' => $product->product_id,
+            'name' => $product->name ?? 'Produk tanpa nama',
+            'quantity' => (int) $product->quantity,
+            'sales' => (float) $product->sales,
+        ];
     }
 }

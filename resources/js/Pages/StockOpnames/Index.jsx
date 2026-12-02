@@ -47,6 +47,7 @@ export default function StockOpnamesIndex({
     meta,
     statuses,
     openStatus,
+    openByOther,
     filters,
     success,
 }) {
@@ -105,13 +106,25 @@ export default function StockOpnamesIndex({
                             saat admin menyelesaikan stok opname.
                         </Text>
                     </div>
-                    <Button className="cursor-pointer" onClick={startOpname}>
-                        {openStatus === 'in_review'
-                            ? 'Buka Stok Opname (Menunggu Review)'
-                            : openStatus
-                              ? 'Lanjutkan Draft Stok Opname'
-                              : 'Buat Stok Opname'}
-                    </Button>
+                    <div className="flex flex-col items-end gap-1">
+                        <Button
+                            className="cursor-pointer"
+                            onClick={startOpname}
+                            disabled={openByOther}
+                        >
+                            {openStatus === 'in_review'
+                                ? 'Buka Stok Opname (Menunggu Review)'
+                                : openStatus
+                                  ? 'Lanjutkan Draft Stok Opname'
+                                  : 'Buat Stok Opname'}
+                        </Button>
+                        {/* One opname at a time for the store; a cashier does not see another user's. */}
+                        {openByOther && (
+                            <Text className="text-sm">
+                                Sedang ada stok opname yang berjalan.
+                            </Text>
+                        )}
+                    </div>
                 </div>
 
                 {success && (

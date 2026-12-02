@@ -26,11 +26,17 @@ use Inertia\Response;
  * Stock opname (stock count). Cashiers and admins count; a cashier counts
  * blind (no system stock, difference or price is sent to the page), and only
  * an admin reviews and completes or cancels.
+ *
+ * A cashier only sees and opens their own opnames; an admin sees all. There
+ * is still one open opname for the whole store (sales are held for it), so a
+ * cashier cannot start one while another user's opname is open.
  */
 class StockOpnameController extends Controller
 {
     public function index(Request $request): Response
     {
+        $user = $request->user();
+        $isAdmin = $user->role === UserRole::ADMIN;
         $searchQuery = trim((string) $request->query('search'));
         $status = in_array($request->query('status'), StockEventStatus::values(), true) ? $request->query('status') : null;
         $startDate = $this->dateParam($request->query('start_date'));
@@ -38,6 +44,8 @@ class StockOpnameController extends Controller
 
         $events = StockEvent::where('type', StockEventType::STOCK_OPNAME->value)
             ->with('user:id,name')
+            // A cashier only sees their own opnames.
+            ->when(! $isAdmin, fn ($query) => $query->where('user_id', $user->id))
             ->withCount([
                 'opnameItems as lines_count',
                 'opnameItems as counted_count' => fn ($query) => $query->whereNotNull('counted_stock'),
@@ -60,6 +68,11 @@ class StockOpnameController extends Controller
             ->latest('id')
             ->paginate($this->perPage());
 
+        // The open opname (draft or in review), if any: one at a time for the store.
+        $open = StockEvent::where('draft_type', StockEvent::draftKey(StockEventType::STOCK_OPNAME, $user->id))
+            ->first(['id', 'status', 'user_id']);
+        $openIsVisible = $open && $this->canSee($open, $request);
+
         return Inertia::render('StockOpnames/Index', [
             'items' => $events->items(),
             'meta' => [
@@ -75,8 +88,9 @@ class StockOpnameController extends Controller
                 'end_date' => $endDate,
             ],
             'statuses' => StockEventStatus::labels(),
-            // The open opname (draft or in review), if any: one at a time.
-            'openStatus' => StockEvent::where('draft_type', StockEventType::STOCK_OPNAME->value)->value('status'),
+            'openStatus' => $openIsVisible ? $open->status : null,
+            // Another user's opname is open: a cashier cannot start one now.
+            'openByOther' => $open !== null && ! $openIsVisible,
             'success' => session('success'),
         ]);
     }
@@ -87,7 +101,8 @@ class StockOpnameController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $type = StockEventType::STOCK_OPNAME->value;
-        $draft = StockEvent::where('draft_type', $type)->first();
+        $draftKey = StockEvent::draftKey(StockEventType::STOCK_OPNAME, $request->user()->id);
+        $draft = StockEvent::where('draft_type', $draftKey)->first();
 
         if (! $draft) {
             try {
@@ -95,14 +110,19 @@ class StockOpnameController extends Controller
                     'number' => StockEvent::nextNumber(StockEventType::STOCK_OPNAME),
                     'type' => $type,
                     'status' => StockEventStatus::DRAFT->value,
-                    'draft_type' => $type,
+                    'draft_type' => $draftKey,
                     'user_id' => $request->user()->id,
                     'event_date' => today(),
                 ]);
             } catch (UniqueConstraintViolationException $e) {
                 // Someone else started the draft at the same moment.
-                $draft = StockEvent::where('draft_type', $type)->first() ?? throw $e;
+                $draft = StockEvent::where('draft_type', $draftKey)->first() ?? throw $e;
             }
+        }
+
+        // Another user's opname is open (a cashier cannot see it).
+        if (! $this->canSee($draft, $request)) {
+            throw ValidationException::withMessages(['event' => 'Sedang ada stok opname yang berjalan.']);
         }
 
         return redirect()->route('stock-opnames.show', $draft);
@@ -110,7 +130,7 @@ class StockOpnameController extends Controller
 
     public function show(Request $request, StockEvent $stockEvent, StockOpnameService $service, StockOpnameSettings $settings): Response
     {
-        $this->ensureOpname($stockEvent);
+        $this->ensureVisible($stockEvent, $request);
         $stockEvent->load(['user:id,name', 'reviewRequester:id,name']);
         $isAdmin = $request->user()->role === UserRole::ADMIN;
 
@@ -154,7 +174,7 @@ class StockOpnameController extends Controller
      */
     public function update(Request $request, StockEvent $stockEvent): RedirectResponse
     {
-        $this->ensureOpname($stockEvent);
+        $this->ensureVisible($stockEvent, $request);
 
         $data = $request->validate([
             'event_date' => 'required|date|before_or_equal:today',
@@ -181,7 +201,7 @@ class StockOpnameController extends Controller
      */
     public function addProducts(Request $request, StockEvent $stockEvent, StockOpnameService $service): RedirectResponse
     {
-        $this->ensureOpname($stockEvent);
+        $this->ensureVisible($stockEvent, $request);
 
         $data = $request->validate([
             'scope' => 'required|in:product,supplier,all',
@@ -208,7 +228,7 @@ class StockOpnameController extends Controller
 
     public function removeProduct(Request $request, StockEvent $stockEvent, Product $product, StockOpnameService $service): RedirectResponse
     {
-        $this->ensureOpname($stockEvent);
+        $this->ensureVisible($stockEvent, $request);
         $service->removeProduct($stockEvent, $product->id, $request->user());
 
         return redirect()->back()->with('success', 'Produk '.$product->name.' dihapus dari stok opname');
@@ -221,7 +241,7 @@ class StockOpnameController extends Controller
      */
     public function addNewBatch(Request $request, StockEvent $stockEvent, StockOpnameService $service): RedirectResponse
     {
-        $this->ensureOpname($stockEvent);
+        $this->ensureVisible($stockEvent, $request);
         $isAdmin = $request->user()->role === UserRole::ADMIN;
 
         $data = $request->validate([
@@ -268,7 +288,7 @@ class StockOpnameController extends Controller
      */
     public function count(Request $request, StockEvent $stockEvent, StockOpnameItem $item, StockOpnameService $service): RedirectResponse
     {
-        $this->ensureLine($stockEvent, $item);
+        $this->ensureLine($stockEvent, $item, $request);
 
         $data = $request->validate([
             'counted_stock' => 'required|integer|min:0|max:65535',
@@ -288,7 +308,7 @@ class StockOpnameController extends Controller
 
     public function destroyItem(Request $request, StockEvent $stockEvent, StockOpnameItem $item, StockOpnameService $service): RedirectResponse
     {
-        $this->ensureLine($stockEvent, $item);
+        $this->ensureLine($stockEvent, $item, $request);
         $service->removeNewBatch($item, $request->user());
 
         return redirect()->back()->with('success', 'Batch baru dihapus');
@@ -299,7 +319,7 @@ class StockOpnameController extends Controller
      */
     public function requestReview(Request $request, StockEvent $stockEvent, StockOpnameService $service): RedirectResponse
     {
-        $this->ensureOpname($stockEvent);
+        $this->ensureVisible($stockEvent, $request);
         $service->requestReview($stockEvent, $request->user());
 
         return redirect()->back()->with('success', 'Stok opname diajukan untuk direview admin');
@@ -362,7 +382,7 @@ class StockOpnameController extends Controller
      */
     public function sheet(Request $request, StockEvent $stockEvent, StockOpnameSheetRenderer $renderer): HttpResponse
     {
-        $this->ensureOpname($stockEvent);
+        $this->ensureVisible($stockEvent, $request);
 
         return response($renderer->html($stockEvent, $request->user(), $request->boolean('belum')), 200, [
             'Content-Type' => 'text/html; charset=UTF-8',
@@ -375,7 +395,7 @@ class StockOpnameController extends Controller
      */
     public function sheetPdf(Request $request, StockEvent $stockEvent, StockOpnameSheetRenderer $renderer): HttpResponse
     {
-        $this->ensureOpname($stockEvent);
+        $this->ensureVisible($stockEvent, $request);
         $onlyUncounted = $request->boolean('belum');
 
         return response($renderer->pdf($stockEvent, $request->user(), $onlyUncounted), 200, [
@@ -431,9 +451,26 @@ class StockOpnameController extends Controller
         abort_unless($stockEvent->type === StockEventType::STOCK_OPNAME->value, 404);
     }
 
-    private function ensureLine(StockEvent $stockEvent, StockOpnameItem $item): void
+    /**
+     * A cashier may only open their own opnames: another user's is "not
+     * found", so its existence is not revealed. An admin may open any.
+     */
+    private function ensureVisible(StockEvent $stockEvent, Request $request): void
     {
         $this->ensureOpname($stockEvent);
+        abort_unless($this->canSee($stockEvent, $request), 404);
+    }
+
+    private function canSee(StockEvent $stockEvent, Request $request): bool
+    {
+        $user = $request->user();
+
+        return $user->role === UserRole::ADMIN || $stockEvent->user_id === $user->id;
+    }
+
+    private function ensureLine(StockEvent $stockEvent, StockOpnameItem $item, Request $request): void
+    {
+        $this->ensureVisible($stockEvent, $request);
         abort_unless($item->stock_event_id === $stockEvent->id, 404);
     }
 

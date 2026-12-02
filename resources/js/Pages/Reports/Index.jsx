@@ -9,6 +9,8 @@ export default function ReportsIndex({
     totalSales,
     salesTrend,
     topProducts,
+    topProductsBySales,
+    topProductsTotal,
 }) {
     const [live, setLive] = useState(null);
 
@@ -40,6 +42,8 @@ export default function ReportsIndex({
     totalSales = current?.totalSales ?? totalSales;
     salesTrend = current?.salesTrend ?? salesTrend;
     topProducts = current?.topProducts ?? topProducts;
+    topProductsBySales = current?.topProductsBySales ?? topProductsBySales;
+    topProductsTotal = current?.topProductsTotal ?? topProductsTotal;
 
     return (
         <ReportLayout period={period} routeName="reports.index">
@@ -76,6 +80,9 @@ export default function ReportsIndex({
                 key={`${period.time}-${period.start_date}-${period.end_date}`}
                 salesTrend={salesTrend}
                 topProducts={topProducts}
+                topProductsBySales={topProductsBySales}
+                topProductsTotal={topProductsTotal}
+                period={period}
             />
         </ReportLayout>
     );
