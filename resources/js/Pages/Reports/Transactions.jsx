@@ -33,6 +33,7 @@ export default function ReportTransactions({
     period,
     timeAsText,
     searchQuery,
+    summary,
     items,
     meta,
 }) {
@@ -75,9 +76,13 @@ export default function ReportTransactions({
             period={period}
             routeName="reports.transactions"
             transactionFilters={{ search: searchQuery, per_page: perPage }}
+            exportFilters={{ search: searchQuery }}
         >
             <p className="mt-6 text-sm text-zinc-600 dark:text-zinc-400">
-                {timeAsText}
+                {timeAsText} ·{' '}
+                {new Intl.NumberFormat('id-ID').format(summary.transactions)}{' '}
+                transaksi · Total {formatRupiah(summary.sales)}
+                {searchQuery && ' (sesuai pencarian)'}
             </p>
 
             <form
@@ -108,7 +113,7 @@ export default function ReportTransactions({
                 <Input
                     aria-label="Cari penjualan"
                     onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Cari penjualan"
+                    placeholder="Cari nama, telepon, atau no. nota"
                     value={search}
                 />
                 <Button

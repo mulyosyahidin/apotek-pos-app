@@ -33,6 +33,8 @@ export default function CashierTransactions({
     period,
     timeAsText,
     searchQuery,
+    // Only for today and yesterday; null otherwise.
+    totalSales,
     items,
     meta,
 }) {
@@ -79,6 +81,7 @@ export default function CashierTransactions({
         >
             <p className="mt-6 text-sm text-zinc-600 dark:text-zinc-400">
                 {timeAsText} · {meta.total_items} transaksi
+                {totalSales !== null && ` · Total ${formatRupiah(totalSales)}`}
             </p>
 
             <form
@@ -109,7 +112,7 @@ export default function CashierTransactions({
                 <Input
                     aria-label="Cari penjualan"
                     onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Cari penjualan"
+                    placeholder="Cari nama, telepon, atau no. nota"
                     value={search}
                 />
                 <Button

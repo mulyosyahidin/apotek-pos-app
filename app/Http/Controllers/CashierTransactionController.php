@@ -10,8 +10,9 @@ use Inertia\Inertia;
 
 /**
  * "Transaksi Saya": the signed-in user's own sales, with the same period
- * filter and search as the admin report but no totals in rupiah, charts or
- * export. Lets a cashier look up a sale and reprint an old receipt.
+ * filter and search as the admin report but no charts or export, and a
+ * total in rupiah only for today and yesterday. Lets a cashier look up a
+ * sale, reprint an old receipt and check the takings of a shift.
  */
 class CashierTransactionController extends Controller
 {
@@ -22,11 +23,12 @@ class CashierTransactionController extends Controller
         $period = $this->reportPeriod($request);
         ['time' => $time, 'start_date' => $startDate, 'end_date' => $endDate] = $period;
         $searchQuery = $request->query('search');
-        $transactions = $this->applySearch(
+        $query = $this->applySearch(
             $this->filteredTransactionsQuery($time, $startDate, $endDate),
             $searchQuery,
         )
-            ->where('user_id', $request->user()->id)
+            ->where('user_id', $request->user()->id);
+        $transactions = (clone $query)
             ->latest()
             ->orderByDesc('id')
             ->paginate($this->perPage());
@@ -35,6 +37,9 @@ class CashierTransactionController extends Controller
             'period' => $period,
             'timeAsText' => $this->timeAsText($time, $startDate, $endDate),
             'searchQuery' => $searchQuery,
+            // The cashier's own sales total, for today and yesterday only
+            // (e.g. to check the cash at the end of a shift).
+            'totalSales' => in_array($time, ['1', '7'], true) ? (float) (clone $query)->sum('total_price') : null,
             'items' => $transactions->items(),
             'meta' => [
                 'current_page' => $transactions->currentPage(),
