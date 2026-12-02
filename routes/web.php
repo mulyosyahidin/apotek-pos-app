@@ -63,11 +63,30 @@ Route::group(['middleware' => ['auth']], function () {
 
         Route::resource('product-groups', \App\Http\Controllers\ProductGroupController::class)->only(['index', 'show'])->whereNumber('product_group');
         Route::resource('products', \App\Http\Controllers\ProductController::class)->only(['index', 'show'])->whereNumber('product');
-    });
 
-    Route::middleware('role:admin')->group(function () {
-        // Stock events (goods receipt, ...): admin only, since they carry purchase prices.
-        // Stock only changes when an event is completed.
+        // Stock opname: cashiers and admins count (cashiers blind); review,
+        // completion and cancellation are in the admin group below.
+        Route::controller(\App\Http\Controllers\StockOpnameController::class)
+            ->prefix('stock-opnames')
+            ->name('stock-opnames.')
+            ->whereNumber(['stockEvent', 'item', 'product'])
+            ->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::post('/', 'store')->name('store');
+                Route::get('/{stockEvent}', 'show')->name('show');
+                Route::patch('/{stockEvent}', 'update')->name('update');
+                Route::post('/{stockEvent}/products', 'addProducts')->name('products.store');
+                Route::delete('/{stockEvent}/products/{product}', 'removeProduct')->name('products.destroy');
+                Route::post('/{stockEvent}/new-batches', 'addNewBatch')->name('new-batches.store');
+                Route::patch('/{stockEvent}/items/{item}', 'count')->name('items.count');
+                Route::delete('/{stockEvent}/items/{item}', 'destroyItem')->name('items.destroy');
+                Route::post('/{stockEvent}/request-review', 'requestReview')->name('request-review');
+                Route::get('/{stockEvent}/sheet', 'sheet')->name('sheet');
+                Route::get('/{stockEvent}/sheet.pdf', 'sheetPdf')->name('sheet.pdf');
+            });
+
+        // Goods receipts: cashiers and admins enter them; a cashier enters no
+        // prices and submits the receipt for an admin's approval.
         Route::get('/stock-events', [\App\Http\Controllers\StockEventController::class, 'index'])->name('stock-events.index');
         Route::post('/stock-events', [\App\Http\Controllers\StockEventController::class, 'store'])->name('stock-events.store');
         Route::get('/stock-events/{stockEvent}', [\App\Http\Controllers\StockEventController::class, 'show'])->whereNumber('stockEvent')->name('stock-events.show');
@@ -75,8 +94,26 @@ Route::group(['middleware' => ['auth']], function () {
         Route::post('/stock-events/{stockEvent}/items', [\App\Http\Controllers\StockEventController::class, 'storeItem'])->whereNumber('stockEvent')->name('stock-events.items.store');
         Route::patch('/stock-events/{stockEvent}/items/{item}', [\App\Http\Controllers\StockEventController::class, 'updateItem'])->whereNumber(['stockEvent', 'item'])->name('stock-events.items.update');
         Route::delete('/stock-events/{stockEvent}/items/{item}', [\App\Http\Controllers\StockEventController::class, 'destroyItem'])->whereNumber(['stockEvent', 'item'])->name('stock-events.items.destroy');
+        Route::post('/stock-events/{stockEvent}/submit', [\App\Http\Controllers\StockEventController::class, 'submit'])->whereNumber('stockEvent')->name('stock-events.submit');
+    });
+
+    Route::middleware('role:admin')->group(function () {
+        // Goods receipt approval: only an admin enters the purchase prices and
+        // completes or cancels a receipt (stock only changes on completion).
         Route::post('/stock-events/{stockEvent}/complete', [\App\Http\Controllers\StockEventController::class, 'complete'])->whereNumber('stockEvent')->name('stock-events.complete');
         Route::post('/stock-events/{stockEvent}/cancel', [\App\Http\Controllers\StockEventController::class, 'cancel'])->whereNumber('stockEvent')->name('stock-events.cancel');
+
+        // Stock opname review: only an admin sees the system stock and applies the counts.
+        Route::controller(\App\Http\Controllers\StockOpnameController::class)
+            ->prefix('stock-opnames')
+            ->name('stock-opnames.')
+            ->whereNumber('stockEvent')
+            ->group(function () {
+                Route::post('/{stockEvent}/match-system', 'matchSystem')->name('match-system');
+                Route::post('/{stockEvent}/return', 'returnToCounter')->name('return');
+                Route::post('/{stockEvent}/complete', 'complete')->name('complete');
+                Route::post('/{stockEvent}/cancel', 'cancel')->name('cancel');
+            });
 
         Route::resource('product-groups', \App\Http\Controllers\ProductGroupController::class)->only(['create', 'store', 'edit', 'update']);
         Route::resource('products', \App\Http\Controllers\ProductController::class)->only(['create', 'store', 'edit', 'update']);
@@ -84,6 +121,8 @@ Route::group(['middleware' => ['auth']], function () {
         Route::delete('/products/{product}', [\App\Http\Controllers\ProductController::class, 'destroy'])->name('products.destroy');
 
         Route::get('/reports', [\App\Http\Controllers\ReportController::class, 'index'])->name('reports.index');
+        Route::get('/reports/stream', [\App\Http\Controllers\ReportController::class, 'stream'])->name('reports.stream');
+        Route::get('/reports/top-products', [\App\Http\Controllers\ReportController::class, 'topProductsPage'])->name('reports.top-products');
         Route::get('/reports/transactions', [\App\Http\Controllers\ReportController::class, 'transactions'])->name('reports.transactions');
         Route::get('/reports/export', [\App\Http\Controllers\ReportController::class, 'export'])->name('reports.export');
         Route::patch('/reports/{transaction}/public-link', [\App\Http\Controllers\ReportController::class, 'updatePublicLink'])->name('reports.public-link');
@@ -96,6 +135,8 @@ Route::group(['middleware' => ['auth']], function () {
         Route::post('/settings/store', [\App\Http\Controllers\SettingController::class, 'updateStore'])->name('settings.store.update');
         Route::get('/settings/receipt', [\App\Http\Controllers\SettingController::class, 'editReceipt'])->name('settings.receipt.edit');
         Route::post('/settings/receipt', [\App\Http\Controllers\SettingController::class, 'updateReceipt'])->name('settings.receipt.update');
+        Route::get('/settings/stock-opname', [\App\Http\Controllers\StockOpnameSettingController::class, 'edit'])->name('settings.stock-opname.edit');
+        Route::put('/settings/stock-opname', [\App\Http\Controllers\StockOpnameSettingController::class, 'update'])->name('settings.stock-opname.update');
         Route::get('/settings/telegram', [\App\Http\Controllers\TelegramSettingController::class, 'edit'])->name('settings.telegram.edit');
         Route::put('/settings/telegram', [\App\Http\Controllers\TelegramSettingController::class, 'update'])->name('settings.telegram.update');
 

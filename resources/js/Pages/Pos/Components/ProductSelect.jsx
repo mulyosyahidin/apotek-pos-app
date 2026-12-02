@@ -9,8 +9,18 @@ import { Input } from '@/Components/Catalyst/input.jsx';
 import { formatDate, formatRupiah, isExpired } from '@/utils.js';
 
 // includeInactive: also list inactive products (goods receipt form, admin only).
+// hideStock: leave the stock out of the list (blind count in a stock opname).
 const ProductSelect = forwardRef(
-    ({ onChange, onClick, customerType, includeInactive = false }, ref) => {
+    (
+        {
+            onChange,
+            onClick,
+            customerType,
+            includeInactive = false,
+            hideStock = false,
+        },
+        ref,
+    ) => {
         const [query, setQuery] = useState('');
         const [options, setOptions] = useState([]);
         const [loading, setLoading] = useState(false);
@@ -111,7 +121,8 @@ const ProductSelect = forwardRef(
                                         item.sell_prices[customerType?.id] ??
                                             item.general_sell_price,
                                     )}{' '}
-                                    | Stok: {item.stock} | Expire:{' '}
+                                    {!hideStock && `| Stok: ${item.stock} `}|
+                                    Expire:{' '}
                                     {item.expire_date ? (
                                         <span
                                             className={

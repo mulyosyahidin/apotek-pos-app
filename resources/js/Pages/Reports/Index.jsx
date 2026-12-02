@@ -1,4 +1,5 @@
 import { formatRupiah } from '@/utils.js';
+import { useEffect, useState } from 'react';
 import ReportLayout from './ReportLayout';
 import SalesCharts from './SalesCharts';
 
@@ -8,7 +9,42 @@ export default function ReportsIndex({
     totalSales,
     salesTrend,
     topProducts,
+    topProductsBySales,
+    topProductsTotal,
 }) {
+    const [live, setLive] = useState(null);
+
+    // Live updates (SSE): the server pushes a new summary when sales change.
+    const periodKey = `${period.time}|${period.start_date}|${period.end_date}`;
+
+    useEffect(() => {
+        const [time, startDate, endDate] = periodKey.split('|');
+        const params = new URLSearchParams();
+        [
+            ['time', time],
+            ['start_date', startDate],
+            ['end_date', endDate],
+        ].forEach(([key, value]) => {
+            if (value && value !== 'null' && value !== 'undefined') {
+                params.set(key, value);
+            }
+        });
+        const source = new EventSource(`${route('reports.stream')}?${params}`);
+        source.addEventListener('summary', (e) =>
+            setLive({ key: periodKey, ...JSON.parse(e.data) }),
+        );
+
+        return () => source.close();
+    }, [periodKey]);
+
+    // Ignore pushed data that belongs to a previous period.
+    const current = live?.key === periodKey ? live : null;
+    totalSales = current?.totalSales ?? totalSales;
+    salesTrend = current?.salesTrend ?? salesTrend;
+    topProducts = current?.topProducts ?? topProducts;
+    topProductsBySales = current?.topProductsBySales ?? topProductsBySales;
+    topProductsTotal = current?.topProductsTotal ?? topProductsTotal;
+
     return (
         <ReportLayout period={period} routeName="reports.index">
             <div className="mb-8 mt-8 flow-root">
@@ -44,6 +80,9 @@ export default function ReportsIndex({
                 key={`${period.time}-${period.start_date}-${period.end_date}`}
                 salesTrend={salesTrend}
                 topProducts={topProducts}
+                topProductsBySales={topProductsBySales}
+                topProductsTotal={topProductsTotal}
+                period={period}
             />
         </ReportLayout>
     );

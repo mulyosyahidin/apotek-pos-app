@@ -20,19 +20,54 @@ class StockEventService
     public function __construct(private ProductStockService $stock) {}
 
     /**
-     * Complete a goods receipt: every line is added to its batch (created when
-     * the product has no batch with that number and expiry), the product's
-     * stock, latest purchase price and, when the line has one, sell price are
-     * updated, and a stock history row is written. All or nothing.
+     * A cashier hands the receipt to an admin: it waits for approval, when the
+     * admin fills in the purchase prices. Cashiers can no longer change it.
      *
      * @throws ValidationException
      */
-    public function completeReceipt(StockEvent $event, User $user): void
+    public function submitReceipt(StockEvent $event, User $user): void
     {
         DB::transaction(function () use ($event, $user) {
             $event = StockEvent::whereKey($event->id)->lockForUpdate()->firstOrFail();
 
             if (! $event->isDraft()) {
+                throw ValidationException::withMessages(['event' => 'Penerimaan ini sudah diajukan, selesai, atau dibatalkan.']);
+            }
+
+            if (! $event->items()->exists()) {
+                throw ValidationException::withMessages(['event' => 'Tambahkan minimal satu barang sebelum mengajukan penerimaan.']);
+            }
+
+            $event->update([
+                'status' => StockEventStatus::WAITING_APPROVAL->value,
+                'review_requested_at' => now(),
+                'review_requested_by' => $user->id,
+            ]);
+        });
+    }
+
+    /**
+     * Complete a goods receipt (an admin's draft, or a cashier's receipt
+     * waiting for approval): every line is added to its batch (created when
+     * the product has no batch with that number and expiry), the product's
+     * stock, latest purchase price and, when the line has one, sell price are
+     * updated, and a stock history row is written. All or nothing.
+     *
+     * $purchasePrices and $sellPrices ([item id => price]) are what the admin
+     * entered when approving; they are saved on the lines first. Every line
+     * must end up with a purchase price.
+     *
+     * @param  array<int|string, mixed>  $purchasePrices
+     * @param  array<int|string, mixed>  $sellPrices
+     *
+     * @throws ValidationException
+     */
+    public function completeReceipt(StockEvent $event, User $user, array $purchasePrices = [], array $sellPrices = []): void
+    {
+        DB::transaction(function () use ($event, $user, $purchasePrices, $sellPrices) {
+            $event = StockEvent::whereKey($event->id)->lockForUpdate()->firstOrFail();
+
+            if (! $event->isOpen()) {
                 throw ValidationException::withMessages(['event' => 'Event ini sudah selesai atau dibatalkan.']);
             }
 
@@ -40,6 +75,27 @@ class StockEventService
 
             if ($items->isEmpty()) {
                 throw ValidationException::withMessages(['event' => 'Tambahkan minimal satu barang sebelum menyelesaikan penerimaan.']);
+            }
+
+            foreach ($items as $item) {
+                $changes = [];
+
+                if (array_key_exists($item->id, $purchasePrices)) {
+                    $changes['purchase_price'] = $purchasePrices[$item->id];
+                }
+
+                if (array_key_exists($item->id, $sellPrices)) {
+                    $changes['sell_price'] = $sellPrices[$item->id] === '' ? null : $sellPrices[$item->id];
+                }
+
+                if ($changes) {
+                    $item->update($changes);
+                }
+            }
+
+            $unpriced = $items->whereNull('purchase_price')->count();
+            if ($unpriced > 0) {
+                throw ValidationException::withMessages(['event' => 'Harga beli '.$unpriced.' barang belum diisi.']);
             }
 
             foreach ($items->groupBy('product_id') as $productId => $lines) {
@@ -134,7 +190,8 @@ class StockEventService
     }
 
     /**
-     * Cancel a draft. Nothing was changed in stock, so nothing is undone.
+     * Cancel a draft (or a stock opname in review). Nothing was changed in
+     * stock, so nothing is undone.
      *
      * @throws ValidationException
      */
@@ -143,7 +200,9 @@ class StockEventService
         DB::transaction(function () use ($event) {
             $event = StockEvent::whereKey($event->id)->lockForUpdate()->firstOrFail();
 
-            if (! $event->isDraft()) {
+            // A receipt waiting for approval or a stock opname in review can be
+            // cancelled too.
+            if (! $event->isOpen()) {
                 throw ValidationException::withMessages(['event' => 'Event ini sudah selesai atau dibatalkan.']);
             }
 

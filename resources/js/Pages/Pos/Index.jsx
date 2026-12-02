@@ -19,7 +19,12 @@ import { Button } from '@/Components/Catalyst/button';
 import InputError from '@/Components/InputError';
 import SweetAlert2 from 'react-sweetalert2';
 
-export default function PosIndex({ customerTypes, receiptSettings, lastSale }) {
+export default function PosIndex({
+    customerTypes,
+    receiptSettings,
+    lastSale,
+    stockOpnameBlock,
+}) {
     const defaultCustomerType =
         customerTypes.find((type) => type.is_default) ?? customerTypes[0];
 
@@ -287,6 +292,23 @@ export default function PosIndex({ customerTypes, receiptSettings, lastSale }) {
             <Head title="Kasir" />
 
             <AdminLayout>
+                {stockOpnameBlock && (
+                    <div
+                        className={`mb-6 border-l-4 p-4 text-sm ${stockOpnameBlock.mode === 'all' ? 'border-red-500 bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-200' : 'border-yellow-400 bg-yellow-50 text-yellow-800 dark:bg-yellow-950/40 dark:text-yellow-200'}`}
+                        role="alert"
+                    >
+                        <p className="font-semibold">
+                            Stok opname {stockOpnameBlock.number} sedang
+                            berjalan.
+                        </p>
+                        <p className="mt-1">
+                            {stockOpnameBlock.mode === 'all'
+                                ? 'Semua penjualan dihentikan sementara sampai admin menyelesaikan atau membatalkan stok opname.'
+                                : 'Produk yang sedang dihitung belum bisa dijual sampai stok opname selesai. Produk lain tetap bisa dijual.'}
+                        </p>
+                    </div>
+                )}
+
                 <div className="flex flex-wrap items-center justify-between gap-4">
                     <Heading>KASIR</Heading>
 

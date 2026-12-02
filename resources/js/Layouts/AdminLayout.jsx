@@ -16,6 +16,7 @@ import {
 import {
     ChartPieIcon,
     CircleStackIcon,
+    ClipboardDocumentCheckIcon,
     ClipboardDocumentListIcon,
     Cog6ToothIcon,
     CubeIcon,
@@ -192,19 +193,21 @@ export default function AdminLayout({ children }) {
                                 <SidebarLabel>Grup Produk</SidebarLabel>
                             </SidebarItem>
 
-                            {isAdmin && (
-                                <SidebarItem
-                                    href={route('stock-events.index')}
-                                    current={pathname.startsWith(
-                                        '/stock-events',
-                                    )}
-                                >
-                                    <InboxArrowDownIcon />
-                                    <SidebarLabel>
-                                        Penerimaan Barang
-                                    </SidebarLabel>
-                                </SidebarItem>
-                            )}
+                            <SidebarItem
+                                href={route('stock-events.index')}
+                                current={pathname.startsWith('/stock-events')}
+                            >
+                                <InboxArrowDownIcon />
+                                <SidebarLabel>Penerimaan Barang</SidebarLabel>
+                            </SidebarItem>
+
+                            <SidebarItem
+                                href={route('stock-opnames.index')}
+                                current={pathname.startsWith('/stock-opnames')}
+                            >
+                                <ClipboardDocumentCheckIcon />
+                                <SidebarLabel>Stok Opname</SidebarLabel>
+                            </SidebarItem>
 
                             {isAdmin && (
                                 <SidebarItem
