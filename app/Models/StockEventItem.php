@@ -13,6 +13,7 @@ class StockEventItem extends Model
     protected $fillable = [
         'stock_event_id',
         'product_id',
+        'product_batch_id',
         'batch_number',
         'expire_date',
         'quantity',
@@ -26,6 +27,16 @@ class StockEventItem extends Model
     public function event(): BelongsTo
     {
         return $this->belongsTo(StockEvent::class, 'stock_event_id');
+    }
+
+    /**
+     * The batch the line went into (set when the receipt is completed).
+     *
+     * @return BelongsTo<ProductBatch, $this>
+     */
+    public function batch(): BelongsTo
+    {
+        return $this->belongsTo(ProductBatch::class, 'product_batch_id');
     }
 
     /**

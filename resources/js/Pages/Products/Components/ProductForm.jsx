@@ -55,7 +55,17 @@ export default function ProductForm({
         }));
     };
 
-    const field = (name, label, Control = Input, props = {}) => (
+    // A product with several batches keeps batch number, expiry and purchase
+    // price per batch (goods receipts); the form shows them read-only.
+    const multiBatch = (product?.batches_count ?? 0) > 1;
+    const batchLocked = multiBatch
+        ? {
+              disabled: true,
+              hint: 'Produk ini punya beberapa batch; nilainya diatur lewat Penerimaan Barang.',
+          }
+        : {};
+
+    const field = (name, label, Control = Input, { hint, ...props } = {}) => (
         <div className="min-w-0">
             <label
                 htmlFor={name}
@@ -72,6 +82,11 @@ export default function ProductForm({
                 aria-describedby={errors[name] ? `${name}-error` : undefined}
                 {...props}
             />
+            {hint && (
+                <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+                    {hint}
+                </p>
+            )}
             <InputError
                 id={`${name}-error`}
                 message={errors[name]}
@@ -161,9 +176,11 @@ export default function ProductForm({
                                 })}
                                 {field(
                                     'expire_date',
-                                    'Tanggal Kedaluwarsa',
+                                    multiBatch
+                                        ? 'Kedaluwarsa (batch terjual berikutnya)'
+                                        : 'Tanggal Kedaluwarsa',
                                     Input,
-                                    { type: 'date' },
+                                    { type: 'date', ...batchLocked },
                                 )}
                             </div>
                         </ProductSection>
@@ -172,19 +189,11 @@ export default function ProductForm({
                             <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
                                 {field(
                                     'purchase_price',
-                                    'Harga Beli',
+                                    multiBatch
+                                        ? 'Harga Beli Terakhir'
+                                        : 'Harga Beli',
                                     PriceInput,
-                                )}
-                                {field(
-                                    'general_sell_price',
-                                    <>
-                                        Harga Jual (Umum){' '}
-                                        <span className="font-bold text-red-500">
-                                            *
-                                        </span>
-                                    </>,
-                                    PriceInput,
-                                    { required: true },
+                                    batchLocked,
                                 )}
                             </div>
                             <SellPriceFields
@@ -193,6 +202,17 @@ export default function ProductForm({
                                 onChange={(rows) => setData('prices', rows)}
                                 errors={errors}
                                 generalPrice={data.general_sell_price}
+                                generalField={field(
+                                    'general_sell_price',
+                                    <>
+                                        Harga Jual Umum{' '}
+                                        <span className="font-bold text-red-500">
+                                            *
+                                        </span>
+                                    </>,
+                                    PriceInput,
+                                    { required: true },
+                                )}
                             />
                         </ProductSection>
 
@@ -263,7 +283,14 @@ export default function ProductForm({
 
                         <ProductSection title="Kode Produk">
                             <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
-                                {field('batch_number', 'Nomor Batch')}
+                                {field(
+                                    'batch_number',
+                                    multiBatch
+                                        ? 'No. Batch Terakhir'
+                                        : 'Nomor Batch',
+                                    Input,
+                                    batchLocked,
+                                )}
                                 {field('pbf_number', 'Nomor PBF')}
                                 {field('barcode_content', 'Barcode')}
                             </div>

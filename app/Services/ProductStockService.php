@@ -8,8 +8,8 @@ use Illuminate\Support\Collection;
 
 /**
  * Stock lives in product_batches; products.stock is the sum of a product's
- * batches and products.expire_date the nearest expiry among batches that
- * still have stock. Call these inside a DB transaction.
+ * batches and products.expire_date the expiry of the batch sold next (FEFO).
+ * Call these inside a DB transaction.
  */
 class ProductStockService
 {
@@ -25,10 +25,7 @@ class ProductStockService
     {
         $batches = ProductBatch::where('product_id', $product->id)
             ->where('stock', '>', 0)
-            ->orderByRaw('CASE WHEN expire_date < ? THEN 1 ELSE 0 END', [today()->toDateString()])
-            ->orderByRaw('expire_date IS NULL')
-            ->orderBy('expire_date')
-            ->orderBy('id')
+            ->fefo()
             ->lockForUpdate()
             ->get();
 
@@ -56,17 +53,23 @@ class ProductStockService
     }
 
     /**
-     * Recompute the product's stock and nearest expiry from its batches.
+     * Recompute the product's stock and expiry from its batches. The expiry is
+     * that of the batch sold next (FEFO), so an expired batch still in stock
+     * does not make the product look expired while fresher batches are sold
+     * first; it only shows once the expired batch is all that is left. With
+     * no stock at all, the last expiry is kept.
      */
     public function refresh(Product $product): void
     {
-        $batches = ProductBatch::where('product_id', $product->id);
+        $product->stock = (int) ProductBatch::where('product_id', $product->id)->sum('stock');
 
-        $product->stock = (int) (clone $batches)->sum('stock');
+        $next = ProductBatch::where('product_id', $product->id)
+            ->where('stock', '>', 0)
+            ->fefo()
+            ->first(['expire_date']);
 
-        $nearest = (clone $batches)->where('stock', '>', 0)->min('expire_date');
-        if ($nearest !== null) {
-            $product->expire_date = $nearest;
+        if ($next) {
+            $product->expire_date = $next->expire_date;
         }
 
         $product->save();

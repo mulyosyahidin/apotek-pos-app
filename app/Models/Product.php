@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -44,6 +45,26 @@ class Product extends Model
                 'purchase_price' => $product->purchase_price ?? 0,
             ]);
         });
+
+        // The main supplier is always one of the product's suppliers.
+        static::saved(function (Product $product) {
+            if ($product->supplier_id && ($product->wasRecentlyCreated || $product->wasChanged('supplier_id'))) {
+                $product->suppliers()->syncWithoutDetaching([$product->supplier_id]);
+            }
+        });
+    }
+
+    /**
+     * All suppliers the product comes from: the main one (supplier_id) and
+     * those of completed goods receipts, with the last receipt date.
+     *
+     * @return BelongsToMany<Supplier, $this>
+     */
+    public function suppliers(): BelongsToMany
+    {
+        return $this->belongsToMany(Supplier::class)
+            ->withPivot('last_received_at')
+            ->withTimestamps();
     }
 
     /**

@@ -9,6 +9,7 @@ use App\Enums\StockTransactionType;
 use App\Enums\UserRole;
 use App\Models\CustomerType;
 use App\Models\Product;
+use App\Models\Product_stock_history;
 use App\Models\Supplier;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
@@ -51,9 +52,10 @@ class ProductController extends Controller
                 'none' => $query->whereNull('expire_date'),
                 default => $query,
             })
+            // A product matches a supplier that is its main one or one it was received from.
             ->when($supplier, fn ($query) => $supplier === 'none'
-                ? $query->whereDoesntHave('supplier')
-                : $query->where('supplier_id', $supplier))
+                ? $query->whereDoesntHave('supplier')->whereDoesntHave('suppliers')
+                : $query->whereHas('suppliers', fn ($q) => $q->whereKey($supplier)))
             ->with('productGroup', 'supplier', 'prices')
             ->orderBy('id')
             ->paginate($perPage);
@@ -152,8 +154,8 @@ class ProductController extends Controller
             'type.string' => 'Tipe produk harus berupa teks',
             'type.in' => 'Tipe produk tidak valid',
 
-            'expire_date.date' => 'Tanggal kadaluarsa harus berupa tanggal yang valid',
-            'expire_date.after' => 'Tanggal kadaluarsa harus setelah hari ini',
+            'expire_date.date' => 'Tanggal kedaluwarsa harus berupa tanggal yang valid',
+            'expire_date.after' => 'Tanggal kedaluwarsa harus setelah hari ini',
 
             'status.required' => 'Status tidak boleh kosong',
             'status.string' => 'Status harus berupa teks',
@@ -177,9 +179,24 @@ class ProductController extends Controller
         ]);
 
         DB::transaction(function () use ($request, $customerTypes) {
+            // The initial stock goes into the product's first batch (Product::booted).
+            // It is allowed for pharmacies that start using the app with stock on
+            // hand; afterwards stock only changes through sales and stock events.
             $product = Product::create($request->except('prices'));
 
             $this->syncPrices($product, $request, $customerTypes);
+
+            if ((int) $product->stock > 0) {
+                Product_stock_history::create([
+                    'user_id' => $request->user()->id,
+                    'product_id' => $product->id,
+                    'transaction_type' => StockTransactionType::PRODUCT_CREATION->value,
+                    'stock_before' => 0,
+                    'stock_after' => $product->stock,
+                    'stock_change' => $product->stock,
+                    'description' => 'Stok awal produk baru oleh '.$request->user()->name,
+                ]);
+            }
         });
 
         return redirect()->back()->with('success', 'Berhasil menambah data produk');
@@ -190,7 +207,12 @@ class ProductController extends Controller
      */
     public function show(Product $product)
     {
-        $product->load('supplier', 'productGroup', 'prices');
+        $product->load([
+            'supplier',
+            'productGroup',
+            'prices',
+            'suppliers' => fn ($query) => $query->orderByPivot('last_received_at', 'desc')->orderBy('name'),
+        ]);
         $isAdmin = request()->user()->role === UserRole::ADMIN;
 
         // The purchase price is for admins only; keep it out of the page data.
@@ -212,8 +234,19 @@ class ProductController extends Controller
                 ->paginate(10, ['*'], 'stock_page')
             : null;
 
+        // Batches that still hold stock, in the order sales take them (FEFO).
+        $batches = $product->batches()
+            ->where('stock', '>', 0)
+            ->fefo()
+            ->get(['id', 'batch_number', 'expire_date', 'stock', 'purchase_price', 'created_at']);
+
+        if (! $isAdmin) {
+            $batches->each->makeHidden('purchase_price');
+        }
+
         return Inertia::render('Products/Show', [
             'product' => $product,
+            'batches' => $batches,
             'stockHistories' => $stockHistories ? [
                 'items' => $stockHistories->items(),
                 'meta' => [
@@ -240,6 +273,9 @@ class ProductController extends Controller
     public function edit(Product $product)
     {
         $product->load('supplier', 'productGroup', 'prices');
+        // With more than one batch, batch number, expiry and purchase price are
+        // managed per batch (stock events) and are read-only in the form.
+        $product->loadCount('batches');
 
         $suppliers = Supplier::all();
         $productTypes = ProductType::array();
@@ -265,7 +301,15 @@ class ProductController extends Controller
         $customerTypes = $this->priceCustomerTypes();
 
         $request->validate([
-            'batch_number' => 'required|string|max:20|unique:products,batch_number,'.$product->id,
+            // The stored batch number comes from the latest goods receipt, which may
+            // be longer than 20 characters or shared with another product; an
+            // unchanged value is accepted so the product can still be edited.
+            'batch_number' => [
+                'required',
+                'string',
+                'max:32',
+                Rule::when($request->input('batch_number') !== $product->batch_number, 'unique:products,batch_number,'.$product->id),
+            ],
             'pbf_number' => 'required|string|max:64|unique:products,pbf_number,'.$product->id,
             'barcode_content' => 'nullable|string|max:64|unique:products,barcode_content,'.$product->id,
             'name' => 'nullable|string|max:64',
@@ -287,7 +331,7 @@ class ProductController extends Controller
         ], [
             'batch_number.required' => 'Batch number tidak boleh kosong',
             'batch_number.string' => 'Batch number harus berupa teks',
-            'batch_number.max' => 'Batch number maksimal 20 karakter',
+            'batch_number.max' => 'Batch number maksimal 32 karakter',
             'batch_number.unique' => 'Batch number sudah digunakan',
 
             'pbf_number.required' => 'Nomor PBF tidak boleh kosong',
@@ -310,8 +354,8 @@ class ProductController extends Controller
             'type.string' => 'Tipe produk harus berupa teks',
             'type.in' => 'Tipe produk tidak valid',
 
-            'expire_date.date' => 'Tanggal kadaluarsa harus berupa tanggal yang valid',
-            'expire_date.after' => 'Tanggal kadaluarsa harus setelah hari ini',
+            'expire_date.date' => 'Tanggal kedaluwarsa harus berupa tanggal yang valid',
+            'expire_date.after' => 'Tanggal kedaluwarsa harus setelah hari ini',
 
             'status.required' => 'Status tidak boleh kosong',
             'status.string' => 'Status harus berupa teks',

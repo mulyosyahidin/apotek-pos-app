@@ -55,6 +55,8 @@ class StockEventService
                     throw ValidationException::withMessages(['event' => 'Stok produk '.$product->name.' akan melebihi '.self::MAX_PRODUCT_STOCK.' setelah penerimaan ini.']);
                 }
 
+                $newBatchLines = collect();
+
                 foreach ($lines as $line) {
                     $batch = ProductBatch::where('product_id', $product->id)
                         ->where('batch_number', $line->batch_number)
@@ -72,21 +74,29 @@ class StockEventService
                             'purchase_price' => $line->purchase_price,
                         ]);
                     } else {
-                        ProductBatch::create([
+                        $batch = ProductBatch::create([
                             'product_id' => $product->id,
                             'batch_number' => $line->batch_number,
                             'expire_date' => $line->expire_date,
                             'stock' => $line->quantity,
                             'purchase_price' => $line->purchase_price,
                         ]);
+                        $newBatchLines->push($line);
                     }
+
+                    // Remember the batch, e.g. for a later return to the supplier.
+                    $line->update(['product_batch_id' => $batch->id]);
                 }
 
-                // The last line is the latest receipt: its batch and purchase price
-                // are what the product shows; a sell price on any line is applied.
-                $last = $lines->last();
-                $product->batch_number = $last->batch_number;
-                $product->purchase_price = $last->purchase_price;
+                // The batch and purchase price the product shows, whatever the order
+                // of the lines: a newly received batch wins over a top-up of an old
+                // one, and among those the highest purchase price (so margins are
+                // never overstated); on a tie the later line.
+                $main = ($newBatchLines->isNotEmpty() ? $newBatchLines : $lines)->reduce(
+                    fn ($best, $line) => $best === null || (float) $line->purchase_price >= (float) $best->purchase_price ? $line : $best,
+                );
+                $product->batch_number = $main->batch_number;
+                $product->purchase_price = $main->purchase_price;
 
                 $sellPrice = $lines->last(fn ($line) => $line->sell_price !== null)?->sell_price;
                 if ($sellPrice !== null) {
@@ -94,6 +104,12 @@ class StockEventService
                 }
 
                 $this->stock->refresh($product);
+
+                if ($event->supplier_id) {
+                    $product->suppliers()->syncWithoutDetaching([
+                        $event->supplier_id => ['last_received_at' => $event->event_date],
+                    ]);
+                }
 
                 Product_stock_history::create([
                     'user_id' => $user->id,

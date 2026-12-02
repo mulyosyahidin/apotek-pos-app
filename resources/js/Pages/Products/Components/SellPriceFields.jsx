@@ -6,9 +6,10 @@ import { formatRupiah } from '@/utils.js';
 import { PlusIcon, TrashIcon } from '@heroicons/react/16/solid';
 
 /**
- * Special sell prices as a dynamic list: one row { customer_type_id, price }
- * per customer type that does not sell at the general price. Each type can
- * be picked once; a type without a row uses the general price.
+ * The sell prices: the general price (generalField, rendered first) and the
+ * special prices as a dynamic list, one row { customer_type_id, price } per
+ * customer type that does not sell at the general price. Each type can be
+ * picked once; a type without a row uses the general price.
  */
 export default function SellPriceFields({
     customerTypes,
@@ -16,6 +17,7 @@ export default function SellPriceFields({
     onChange,
     errors,
     generalPrice,
+    generalField,
 }) {
     const usedTypeIds = rows.map((row) => Number(row.customer_type_id));
     const unusedTypes = customerTypes.filter(
@@ -37,7 +39,7 @@ export default function SellPriceFields({
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                        Harga khusus per tipe pembeli
+                        Harga Penjualan
                     </p>
                     <p className="text-sm text-zinc-500 dark:text-zinc-400">
                         Tipe pembeli tanpa harga khusus memakai harga Umum (
@@ -55,6 +57,12 @@ export default function SellPriceFields({
                     Tambah harga
                 </Button>
             </div>
+
+            {generalField && (
+                <div className="mt-4 grid gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {generalField}
+                </div>
+            )}
 
             {rows.length > 0 && (
                 <div className="mt-4 space-y-3">

@@ -10,6 +10,7 @@ use App\Services\StockEventService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -115,7 +116,7 @@ class StockEventController extends Controller
 
     public function show(StockEvent $stockEvent): Response
     {
-        $stockEvent->load(['user:id,name', 'supplier:id,name', 'items.product:id,name,unit,purchase_price,general_sell_price,stock']);
+        $stockEvent->load(['user:id,name', 'supplier:id,name', 'items.product:id,name,unit,status,purchase_price,general_sell_price,stock']);
 
         // Admin only (routes/web.php): the receipt carries purchase prices.
         return Inertia::render('StockEvents/Show', [
@@ -147,7 +148,7 @@ class StockEventController extends Controller
             'note.max' => 'Catatan maksimal 255 karakter',
         ]);
 
-        $stockEvent->update($data);
+        DB::transaction(fn () => $this->lockDraft($stockEvent)->update($data));
 
         return redirect()->back()->with('success', 'Data penerimaan disimpan');
     }
@@ -158,7 +159,7 @@ class StockEventController extends Controller
 
         $data = $this->validatedItem($request, $stockEvent, withProduct: true);
 
-        $stockEvent->items()->create($data);
+        DB::transaction(fn () => $this->lockDraft($stockEvent)->items()->create($data));
 
         return redirect()->back()->with('success', 'Barang ditambahkan');
     }
@@ -173,7 +174,10 @@ class StockEventController extends Controller
 
         $data = $this->validatedItem($request, $stockEvent, withProduct: false, product: $item->product_id, ignore: $item);
 
-        $item->update($data);
+        DB::transaction(function () use ($stockEvent, $item, $data) {
+            $this->lockDraft($stockEvent);
+            $item->update($data);
+        });
 
         return redirect()->back()->with('success', 'Barang diperbarui');
     }
@@ -239,7 +243,10 @@ class StockEventController extends Controller
         $this->ensureDraft($stockEvent);
         abort_unless($item->stock_event_id === $stockEvent->id, 404);
 
-        $item->delete();
+        DB::transaction(function () use ($stockEvent, $item) {
+            $this->lockDraft($stockEvent);
+            $item->delete();
+        });
 
         return redirect()->back()->with('success', 'Barang dihapus dari daftar');
     }
@@ -256,6 +263,20 @@ class StockEventController extends Controller
         $service->cancel($stockEvent);
 
         return redirect()->route('stock-events.index')->with('success', 'Draft dibatalkan');
+    }
+
+    /**
+     * Lock the event row and check it is still a draft. Completing takes the
+     * same lock, so a change to the lines or header waits for a completion in
+     * progress and is then refused, instead of slipping into a completed event.
+     * Call inside a DB transaction.
+     */
+    private function lockDraft(StockEvent $stockEvent): StockEvent
+    {
+        $locked = StockEvent::whereKey($stockEvent->id)->lockForUpdate()->firstOrFail();
+        $this->ensureDraft($locked);
+
+        return $locked;
     }
 
     private function ensureDraft(StockEvent $stockEvent): void

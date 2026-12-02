@@ -98,6 +98,8 @@ export default function StockEventShow({
         e.preventDefault();
         header.patch(route('stock-events.update', event.id), {
             preserveScroll: true,
+            // The saved values become the new baseline for isDirty.
+            onSuccess: () => header.setDefaults(),
         });
     };
 
@@ -151,17 +153,41 @@ export default function StockEventShow({
     const runAction = () => {
         const name = confirm === 'complete' ? 'complete' : 'cancel';
 
-        router.post(
-            route(`stock-events.${name}`, event.id),
-            {},
-            {
-                preserveScroll: true,
-                onSuccess: () => setConfirm(null),
-                onError: (errors) => {
-                    setActionError(errors.event ?? 'Gagal memproses event.');
+        const post = () =>
+            router.post(
+                route(`stock-events.${name}`, event.id),
+                {},
+                {
+                    preserveScroll: true,
+                    onSuccess: () => setConfirm(null),
+                    onError: (errors) => {
+                        setActionError(
+                            errors.event ?? 'Gagal memproses event.',
+                        );
+                    },
                 },
-            },
-        );
+            );
+
+        // Unsaved changes to the receipt data are saved first, so completing
+        // never drops a supplier or invoice number typed in but not saved.
+        if (name === 'complete' && header.isDirty) {
+            header.patch(route('stock-events.update', event.id), {
+                preserveScroll: true,
+                onSuccess: () => {
+                    header.setDefaults();
+                    post();
+                },
+                onError: () => {
+                    setActionError(
+                        'Data penerimaan belum valid. Periksa isian di bagian Data Penerimaan.',
+                    );
+                },
+            });
+
+            return;
+        }
+
+        post();
     };
 
     const closeConfirm = () => {
@@ -378,6 +404,7 @@ export default function StockEventShow({
                                                 ) : (
                                                     <ProductSelect
                                                         ref={productSelectRef}
+                                                        includeInactive
                                                         onChange={(product) => {
                                                             setSelected(
                                                                 product || null,
@@ -396,6 +423,16 @@ export default function StockEventShow({
                                                     Stok saat ini:{' '}
                                                     {selected.stock}{' '}
                                                     {selected.unit}
+                                                </p>
+                                            )}
+                                            {selected?.status ===
+                                                'inactive' && (
+                                                <p className="mt-1 text-xs font-medium text-yellow-700 dark:text-yellow-300">
+                                                    Produk ini nonaktif. Stok
+                                                    tetap bertambah, tetapi
+                                                    produk baru bisa dijual
+                                                    setelah diaktifkan lewat
+                                                    Edit Produk.
                                                 </p>
                                             )}
                                         </div>
@@ -710,7 +747,7 @@ export default function StockEventShow({
                 <DialogBody>
                     <p className="text-sm text-zinc-600 dark:text-zinc-300">
                         {confirm === 'complete'
-                            ? `Stok ${event.items.length} barang akan bertambah sekarang dan penerimaan tidak bisa diubah lagi.`
+                            ? `Stok ${event.items.length} barang akan bertambah sekarang dan penerimaan tidak bisa diubah lagi.${header.isDirty ? ' Perubahan di Data Penerimaan yang belum disimpan akan disimpan dulu.' : ''}`
                             : 'Draft dibatalkan dan tidak mengubah stok. Draft yang dibatalkan tidak bisa dibuka lagi.'}
                     </p>
                     {actionError && (
