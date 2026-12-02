@@ -6,6 +6,7 @@ use App\Enums\ProductStatus;
 use App\Enums\StockEventStatus;
 use App\Enums\StockEventType;
 use App\Enums\StockTransactionType;
+use App\Enums\UserRole;
 use App\Models\Product;
 use App\Models\Product_stock_history;
 use App\Models\ProductBatch;
@@ -38,12 +39,12 @@ class StockOpnameService
      * @param  iterable<int>  $productIds
      * @return int The number of lines added
      */
-    public function addProducts(StockEvent $event, iterable $productIds): int
+    public function addProducts(StockEvent $event, iterable $productIds, ?User $actor = null): int
     {
         $productIds = collect($productIds)->map(fn ($id) => (int) $id)->unique()->values();
 
-        return DB::transaction(function () use ($event, $productIds) {
-            $event = $this->lockDraft($event);
+        return DB::transaction(function () use ($event, $productIds, $actor) {
+            $event = $this->lockOpen($event, $actor);
 
             $existing = $event->opnameItems()->whereNotNull('product_batch_id')->pluck('product_batch_id')->flip();
             $added = 0;
@@ -96,21 +97,21 @@ class StockOpnameService
     /**
      * Add the active products of a supplier (main supplier or received from it).
      */
-    public function addSupplier(StockEvent $event, Supplier $supplier): int
+    public function addSupplier(StockEvent $event, Supplier $supplier, ?User $actor = null): int
     {
         $ids = Product::where('status', ProductStatus::ACTIVE->value)
             ->whereHas('suppliers', fn ($query) => $query->whereKey($supplier->id))
             ->pluck('id');
 
-        return $this->addProducts($event, $ids);
+        return $this->addProducts($event, $ids, $actor);
     }
 
     /**
      * Add every active product (a full stock count).
      */
-    public function addAllActive(StockEvent $event): int
+    public function addAllActive(StockEvent $event, ?User $actor = null): int
     {
-        return $this->addProducts($event, Product::where('status', ProductStatus::ACTIVE->value)->pluck('id'));
+        return $this->addProducts($event, Product::where('status', ProductStatus::ACTIVE->value)->pluck('id'), $actor);
     }
 
     /**
@@ -128,7 +129,7 @@ class StockOpnameService
         ?string $note = null,
     ): StockOpnameItem {
         return DB::transaction(function () use ($event, $product, $batchNumber, $expireDate, $purchasePrice, $counted, $countedBy, $note) {
-            $event = $this->lockDraft($event);
+            $event = $this->lockOpen($event, $countedBy);
 
             $sameBatch = fn ($query) => $query->where('product_id', $product->id)
                 ->where('batch_number', $batchNumber)
@@ -172,7 +173,7 @@ class StockOpnameService
     public function count(StockOpnameItem $item, int $counted, User $countedBy, ?string $note = null): void
     {
         DB::transaction(function () use ($item, $counted, $countedBy, $note) {
-            $this->lockDraft($item->event);
+            $this->lockOpen($item->event, $countedBy);
 
             $item->update([
                 'system_stock' => $item->is_new_batch ? 0 : (int) ProductBatch::whereKey($item->product_batch_id)->value('stock'),
@@ -194,7 +195,7 @@ class StockOpnameService
     public function matchSystem(StockEvent $event, User $countedBy, ?array $itemIds = null): int
     {
         return DB::transaction(function () use ($event, $countedBy, $itemIds) {
-            $event = $this->lockDraft($event);
+            $event = $this->lockOpen($event, $countedBy);
 
             $items = $event->opnameItems()
                 ->where('is_new_batch', false)
@@ -221,10 +222,10 @@ class StockOpnameService
     /**
      * Remove a product (all its lines) from the opname.
      */
-    public function removeProduct(StockEvent $event, int $productId): void
+    public function removeProduct(StockEvent $event, int $productId, ?User $actor = null): void
     {
-        DB::transaction(function () use ($event, $productId) {
-            $this->lockDraft($event)->opnameItems()->where('product_id', $productId)->delete();
+        DB::transaction(function () use ($event, $productId, $actor) {
+            $this->lockOpen($event, $actor)->opnameItems()->where('product_id', $productId)->delete();
         });
     }
 
@@ -232,7 +233,7 @@ class StockOpnameService
      * Remove one line. Only new-batch lines: an existing batch is counted with
      * the rest of its product, or the whole product is removed.
      */
-    public function removeNewBatch(StockOpnameItem $item): void
+    public function removeNewBatch(StockOpnameItem $item, ?User $actor = null): void
     {
         if (! $item->is_new_batch) {
             throw ValidationException::withMessages([
@@ -240,8 +241,8 @@ class StockOpnameService
             ]);
         }
 
-        DB::transaction(function () use ($item) {
-            $this->lockDraft($item->event);
+        DB::transaction(function () use ($item, $actor) {
+            $this->lockOpen($item->event, $actor);
             $item->delete();
         });
     }
@@ -308,7 +309,7 @@ class StockOpnameService
     public function complete(StockEvent $event, User $user): void
     {
         DB::transaction(function () use ($event, $user) {
-            $event = $this->lockDraft($event);
+            $event = $this->lockOpen($event, $user);
 
             $items = $event->opnameItems()->orderBy('product_id')->orderBy('id')->get();
 
@@ -399,16 +400,78 @@ class StockOpnameService
                 'status' => StockEventStatus::COMPLETED->value,
                 'draft_type' => null,
                 'completed_at' => now(),
+                'review_note' => null,
             ]);
         });
     }
 
     /**
-     * Lock the opname row and check it is still a draft. Completing takes the
-     * same lock, so changes wait for a completion in progress and are then
-     * refused. Call inside a DB transaction.
+     * The counter is done: every line is counted, and the opname waits for an
+     * admin (status in_review). Counters can no longer change it.
+     *
+     * @throws ValidationException
      */
-    private function lockDraft(StockEvent $event): StockEvent
+    public function requestReview(StockEvent $event, User $user): void
+    {
+        DB::transaction(function () use ($event, $user) {
+            $event = $this->lockOpen($event, $user);
+
+            if (! $event->isDraft()) {
+                throw ValidationException::withMessages(['event' => 'Stok opname ini sudah menunggu review.']);
+            }
+
+            $lines = $event->opnameItems()->count();
+            $uncounted = $event->opnameItems()->whereNull('counted_stock')->count();
+
+            if ($lines === 0) {
+                throw ValidationException::withMessages(['event' => 'Tambahkan dan hitung minimal satu produk sebelum meminta review.']);
+            }
+
+            if ($uncounted > 0) {
+                throw ValidationException::withMessages(['event' => $uncounted.' batch belum dihitung. Hitung semua batch sebelum meminta review.']);
+            }
+
+            $event->update([
+                'status' => StockEventStatus::IN_REVIEW->value,
+                'review_requested_at' => now(),
+                'review_requested_by' => $user->id,
+                'review_note' => null,
+            ]);
+        });
+    }
+
+    /**
+     * Send an opname in review back to the counters (e.g. to recount a
+     * shelf), with an optional note for them.
+     *
+     * @throws ValidationException
+     */
+    public function returnToCounter(StockEvent $event, User $admin, ?string $note = null): void
+    {
+        DB::transaction(function () use ($event, $admin, $note) {
+            $event = $this->lockOpen($event, $admin);
+
+            if (! $event->isInReview()) {
+                throw ValidationException::withMessages(['event' => 'Stok opname ini tidak sedang menunggu review.']);
+            }
+
+            $event->update([
+                'status' => StockEventStatus::DRAFT->value,
+                'review_requested_at' => null,
+                'review_requested_by' => null,
+                'review_note' => $note,
+            ]);
+        });
+    }
+
+    /**
+     * Lock the opname row and check it can still be changed: a draft, or in
+     * review for an admin (a counter cannot change an opname in review).
+     * Completing takes the same lock, so changes wait for a completion in
+     * progress and are then refused. A null actor (internal use) is not
+     * restricted. Call inside a DB transaction.
+     */
+    private function lockOpen(StockEvent $event, ?User $actor = null): StockEvent
     {
         $locked = StockEvent::whereKey($event->id)->lockForUpdate()->firstOrFail();
 
@@ -416,8 +479,12 @@ class StockOpnameService
             throw ValidationException::withMessages(['event' => 'Event ini bukan stok opname.']);
         }
 
-        if (! $locked->isDraft()) {
+        if (! $locked->isOpen()) {
             throw ValidationException::withMessages(['event' => 'Stok opname ini sudah selesai atau dibatalkan, tidak bisa diubah.']);
+        }
+
+        if ($locked->isInReview() && $actor !== null && $actor->role !== UserRole::ADMIN) {
+            throw ValidationException::withMessages(['event' => 'Stok opname sedang menunggu review admin, hitungan tidak bisa diubah. Minta admin mengembalikannya bila perlu dihitung ulang.']);
         }
 
         return $locked;

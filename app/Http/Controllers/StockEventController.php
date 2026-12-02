@@ -67,7 +67,8 @@ class StockEventController extends Controller
                 'end_date' => $endDate,
             ],
             'types' => [StockEventType::RECEIPT->value => StockEventType::labels()[StockEventType::RECEIPT->value]],
-            'statuses' => StockEventStatus::labels(),
+            // "In review" is for stock opname only.
+            'statuses' => array_diff_key(StockEventStatus::labels(), [StockEventStatus::IN_REVIEW->value => true]),
             'drafts' => StockEvent::where('draft_type', StockEventType::RECEIPT->value)
                 ->pluck('id', 'type'),
             'success' => session('success'),

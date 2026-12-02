@@ -25,7 +25,17 @@ class StockEvent extends Model
         'event_date',
         'note',
         'completed_at',
+        'review_requested_at',
+        'review_requested_by',
+        'review_note',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'review_requested_at' => 'datetime',
+        ];
+    }
 
     /**
      * The next number for a type on a date: PREFIX-YYYYMMDD-NNN, the running
@@ -44,6 +54,30 @@ class StockEvent extends Model
     public function isDraft(): bool
     {
         return $this->status === StockEventStatus::DRAFT->value;
+    }
+
+    /**
+     * Stock opname counted and waiting for an admin's review.
+     */
+    public function isInReview(): bool
+    {
+        return $this->status === StockEventStatus::IN_REVIEW->value;
+    }
+
+    /**
+     * Not completed or cancelled yet: a draft, or a stock opname in review.
+     */
+    public function isOpen(): bool
+    {
+        return $this->isDraft() || $this->isInReview();
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function reviewRequester(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'review_requested_by');
     }
 
     /**

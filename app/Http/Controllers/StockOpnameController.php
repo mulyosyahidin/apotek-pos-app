@@ -12,9 +12,11 @@ use App\Models\Supplier;
 use App\Services\StockEventService;
 use App\Services\StockOpnameService;
 use App\Services\StockOpnameSettings;
+use App\Services\StockOpnameSheetRenderer;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -73,7 +75,8 @@ class StockOpnameController extends Controller
                 'end_date' => $endDate,
             ],
             'statuses' => StockEventStatus::labels(),
-            'draftId' => StockEvent::where('draft_type', StockEventType::STOCK_OPNAME->value)->value('id'),
+            // The open opname (draft or in review), if any: one at a time.
+            'openStatus' => StockEvent::where('draft_type', StockEventType::STOCK_OPNAME->value)->value('status'),
             'success' => session('success'),
         ]);
     }
@@ -108,7 +111,7 @@ class StockOpnameController extends Controller
     public function show(Request $request, StockEvent $stockEvent, StockOpnameService $service, StockOpnameSettings $settings): Response
     {
         $this->ensureOpname($stockEvent);
-        $stockEvent->load('user:id,name');
+        $stockEvent->load(['user:id,name', 'reviewRequester:id,name']);
         $isAdmin = $request->user()->role === UserRole::ADMIN;
 
         $items = $stockEvent->opnameItems()
@@ -121,11 +124,12 @@ class StockOpnameController extends Controller
                 $item->id,
             ])
             ->values()
-            ->map(fn (StockOpnameItem $item) => $this->itemData($item, $isAdmin, $stockEvent->isDraft()));
+            ->map(fn (StockOpnameItem $item) => $this->itemData($item, $isAdmin, $stockEvent->isOpen()));
 
         return Inertia::render('StockOpnames/Show', [
-            'event' => $stockEvent->only(['id', 'number', 'status', 'event_date', 'note', 'completed_at', 'created_at']) + [
+            'event' => $stockEvent->only(['id', 'number', 'status', 'event_date', 'note', 'completed_at', 'created_at', 'review_requested_at', 'review_note']) + [
                 'user' => $stockEvent->user?->only(['id', 'name']),
+                'review_requester' => $stockEvent->reviewRequester?->name,
             ],
             'items' => $items,
             'progress' => [
@@ -136,7 +140,7 @@ class StockOpnameController extends Controller
             'summary' => $isAdmin ? $service->summary($stockEvent) : null,
             'isAdmin' => $isAdmin,
             // Which sales the open draft holds back (Pengaturan > Stok Opname).
-            'salesBlock' => $stockEvent->isDraft() ? [
+            'salesBlock' => $stockEvent->isOpen() ? [
                 'mode' => $settings->salesBlock()->value,
                 'label' => $settings->salesBlock()->label(),
             ] : null,
@@ -162,9 +166,9 @@ class StockOpnameController extends Controller
             'note.max' => 'Catatan maksimal 255 karakter',
         ]);
 
-        DB::transaction(function () use ($stockEvent, $data) {
+        DB::transaction(function () use ($request, $stockEvent, $data) {
             $locked = StockEvent::whereKey($stockEvent->id)->lockForUpdate()->firstOrFail();
-            $this->ensureDraft($locked);
+            $this->ensureEditable($locked, $request->user()->role === UserRole::ADMIN);
             $locked->update($data);
         });
 
@@ -192,9 +196,9 @@ class StockOpnameController extends Controller
 
         // scope is validated to product, supplier or all.
         $added = match ($data['scope']) {
-            'product' => $service->addProducts($stockEvent, [$data['product_id']]),
-            'supplier' => $service->addSupplier($stockEvent, Supplier::findOrFail($data['supplier_id'])),
-            default => $service->addAllActive($stockEvent),
+            'product' => $service->addProducts($stockEvent, [$data['product_id']], $request->user()),
+            'supplier' => $service->addSupplier($stockEvent, Supplier::findOrFail($data['supplier_id']), $request->user()),
+            default => $service->addAllActive($stockEvent, $request->user()),
         };
 
         return redirect()->back()->with('success', $added > 0
@@ -202,10 +206,10 @@ class StockOpnameController extends Controller
             : 'Tidak ada batch baru: semua sudah ada di daftar');
     }
 
-    public function removeProduct(StockEvent $stockEvent, Product $product, StockOpnameService $service): RedirectResponse
+    public function removeProduct(Request $request, StockEvent $stockEvent, Product $product, StockOpnameService $service): RedirectResponse
     {
         $this->ensureOpname($stockEvent);
-        $service->removeProduct($stockEvent, $product->id);
+        $service->removeProduct($stockEvent, $product->id, $request->user());
 
         return redirect()->back()->with('success', 'Produk '.$product->name.' dihapus dari stok opname');
     }
@@ -282,12 +286,41 @@ class StockOpnameController extends Controller
         return redirect()->back();
     }
 
-    public function destroyItem(StockEvent $stockEvent, StockOpnameItem $item, StockOpnameService $service): RedirectResponse
+    public function destroyItem(Request $request, StockEvent $stockEvent, StockOpnameItem $item, StockOpnameService $service): RedirectResponse
     {
         $this->ensureLine($stockEvent, $item);
-        $service->removeNewBatch($item);
+        $service->removeNewBatch($item, $request->user());
 
         return redirect()->back()->with('success', 'Batch baru dihapus');
+    }
+
+    /**
+     * The counter is done: hand the opname to an admin for review.
+     */
+    public function requestReview(Request $request, StockEvent $stockEvent, StockOpnameService $service): RedirectResponse
+    {
+        $this->ensureOpname($stockEvent);
+        $service->requestReview($stockEvent, $request->user());
+
+        return redirect()->back()->with('success', 'Stok opname diajukan untuk direview admin');
+    }
+
+    /**
+     * Admin only: send the opname in review back to the counters.
+     */
+    public function returnToCounter(Request $request, StockEvent $stockEvent, StockOpnameService $service): RedirectResponse
+    {
+        $this->ensureOpname($stockEvent);
+
+        $data = $request->validate([
+            'review_note' => 'nullable|string|max:255',
+        ], [
+            'review_note.max' => 'Catatan maksimal 255 karakter',
+        ]);
+
+        $service->returnToCounter($stockEvent, $request->user(), $data['review_note'] ?? null);
+
+        return redirect()->back()->with('success', 'Stok opname dikembalikan untuk dihitung ulang');
     }
 
     /**
@@ -313,7 +346,7 @@ class StockOpnameController extends Controller
     }
 
     /**
-     * Admin only: cancel the draft; nothing in stock changes.
+     * Admin only: cancel the draft or the opname in review; nothing in stock changes.
      */
     public function cancel(StockEvent $stockEvent, StockEventService $service): RedirectResponse
     {
@@ -324,12 +357,41 @@ class StockOpnameController extends Controller
     }
 
     /**
+     * The printable count sheet (HTML, printed by the browser). ?belum=1
+     * lists only the batches not counted yet.
+     */
+    public function sheet(Request $request, StockEvent $stockEvent, StockOpnameSheetRenderer $renderer): HttpResponse
+    {
+        $this->ensureOpname($stockEvent);
+
+        return response($renderer->html($stockEvent, $request->user(), $request->boolean('belum')), 200, [
+            'Content-Type' => 'text/html; charset=UTF-8',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    /**
+     * The count sheet as an A4 PDF download.
+     */
+    public function sheetPdf(Request $request, StockEvent $stockEvent, StockOpnameSheetRenderer $renderer): HttpResponse
+    {
+        $this->ensureOpname($stockEvent);
+        $onlyUncounted = $request->boolean('belum');
+
+        return response($renderer->pdf($stockEvent, $request->user(), $onlyUncounted), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$renderer->filename($stockEvent, $onlyUncounted).'"',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    /**
      * The data of one line for the page. A cashier gets no system stock,
      * difference or price (blind count).
      *
      * @return array<string, mixed>
      */
-    private function itemData(StockOpnameItem $item, bool $isAdmin, bool $isDraft): array
+    private function itemData(StockOpnameItem $item, bool $isAdmin, bool $isOpen): array
     {
         $data = [
             'id' => $item->id,
@@ -355,9 +417,9 @@ class StockOpnameController extends Controller
 
         return $data + [
             'system_stock' => $item->system_stock,
-            // While a draft, the stock the batch has right now (what "Sama dengan
+            // While open, the stock the batch has right now (what "Sama dengan
             // sistem" would fill in); differs from system_stock after sales.
-            'current_stock' => $isDraft && ! $item->is_new_batch ? (int) ($item->batch->stock ?? 0) : null,
+            'current_stock' => $isOpen && ! $item->is_new_batch ? (int) ($item->batch->stock ?? 0) : null,
             'difference' => $difference,
             'purchase_price' => $price,
             'difference_value' => $difference === null ? null : $difference * $price,
@@ -375,10 +437,17 @@ class StockOpnameController extends Controller
         abort_unless($item->stock_event_id === $stockEvent->id, 404);
     }
 
-    private function ensureDraft(StockEvent $stockEvent): void
+    /**
+     * A draft can be changed by anyone counting; an opname in review only by an admin.
+     */
+    private function ensureEditable(StockEvent $stockEvent, bool $isAdmin): void
     {
-        if (! $stockEvent->isDraft()) {
+        if (! $stockEvent->isOpen()) {
             throw ValidationException::withMessages(['event' => 'Stok opname ini sudah selesai atau dibatalkan, tidak bisa diubah.']);
+        }
+
+        if ($stockEvent->isInReview() && ! $isAdmin) {
+            throw ValidationException::withMessages(['event' => 'Stok opname sedang menunggu review admin, tidak bisa diubah.']);
         }
     }
 

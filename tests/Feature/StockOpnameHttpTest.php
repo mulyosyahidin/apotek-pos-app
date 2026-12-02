@@ -207,7 +207,7 @@ test('daftar stok opname menampilkan progres hitung', function () {
     $this->actingAs($this->cashier)
         ->get(route('stock-opnames.index'))
         ->assertInertia(fn ($page) => $page
-            ->where('draftId', $draft->id)
+            ->where('openStatus', 'draft')
             ->where('items.0.lines_count', 2)
             ->where('items.0.counted_count', 1));
 });

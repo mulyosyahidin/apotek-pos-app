@@ -29,13 +29,21 @@ import {
 import PriceInput from '@/Pages/Products/Components/PriceInput';
 import SupplierSelect from '@/Pages/Products/Components/SupplierSelect';
 import ProductSelect from '@/Pages/Pos/Components/ProductSelect';
-import { formatDate, formatRupiah, isExpired } from '@/utils.js';
+import {
+    formatDate,
+    formatDateWithTime,
+    formatRupiah,
+    isExpired,
+} from '@/utils.js';
+import { ArrowDownTrayIcon, PrinterIcon } from '@heroicons/react/16/solid';
 
 const badgeClass =
     'inline-flex items-center rounded-md px-2 py-1 text-xs font-medium ring-1 ring-inset';
 
 const statusClass = {
     draft: 'bg-yellow-50 text-yellow-800 ring-yellow-600/20 dark:bg-yellow-500/10 dark:text-yellow-200 dark:ring-yellow-500/30',
+    in_review:
+        'bg-blue-50 text-blue-700 ring-blue-600/20 dark:bg-blue-500/10 dark:text-blue-300 dark:ring-blue-500/30',
     completed:
         'bg-green-50 text-green-700 ring-green-600/20 dark:bg-green-500/10 dark:text-green-300 dark:ring-green-500/30',
     cancelled:
@@ -308,9 +316,21 @@ export default function StockOpnameShow({
 }) {
     const { errors } = usePage().props;
     const isDraft = event.status === 'draft';
+    const isInReview = event.status === 'in_review';
+    const isOpen = isDraft || isInReview;
+    // In review the counters are done; only an admin may still change it.
+    const canEdit = isDraft || (isInReview && isAdmin);
+    const [returnNote, setReturnNote] = useState('');
     const [scope, setScope] = useState('product');
     const [search, setSearch] = useState('');
     const [filter, setFilter] = useState('all');
+    // Count sheet: every batch, or only those not counted yet.
+    const [sheetUncounted, setSheetUncounted] = useState(false);
+    const sheetParams = (name) =>
+        route(name, {
+            stockEvent: event.id,
+            ...(sheetUncounted ? { belum: 1 } : {}),
+        });
     const [confirm, setConfirm] = useState(null); // 'all' | 'complete' | 'cancel' | {product}
     const [actionError, setActionError] = useState(null);
     const [processing, setProcessing] = useState(false);
@@ -394,6 +414,24 @@ export default function StockOpnameShow({
             router.post(route('stock-opnames.complete', event.id), {}, options);
         } else if (confirm === 'cancel') {
             router.post(route('stock-opnames.cancel', event.id), {}, options);
+        } else if (confirm === 'review') {
+            router.post(
+                route('stock-opnames.request-review', event.id),
+                {},
+                options,
+            );
+        } else if (confirm === 'return') {
+            router.post(
+                route('stock-opnames.return', event.id),
+                { review_note: returnNote || null },
+                {
+                    ...options,
+                    onSuccess: () => {
+                        setConfirm(null);
+                        setReturnNote('');
+                    },
+                },
+            );
         } else if (confirm?.product) {
             router.delete(
                 route('stock-opnames.products.destroy', [
@@ -464,7 +502,9 @@ export default function StockOpnameShow({
     const percent = progress.lines
         ? Math.round((progress.counted / progress.lines) * 100)
         : 0;
-    const columns = 5 + (isAdmin ? 3 : 0) + (isDraft ? 1 : 0);
+    const columns = 5 + (isAdmin ? 3 : 0) + (canEdit ? 1 : 0);
+    const allCounted =
+        progress.lines > 0 && progress.counted === progress.lines;
     let rowIndex = -1;
 
     return (
@@ -483,6 +523,40 @@ export default function StockOpnameShow({
                             {statuses[event.status]}
                         </span>
                     </div>
+
+                    {isInReview && (
+                        <div
+                            className="mt-3 border-l-4 border-blue-500 bg-blue-50 p-3 text-sm text-blue-900 dark:bg-blue-950/40 dark:text-blue-200"
+                            role="status"
+                        >
+                            <p className="font-semibold">
+                                Menunggu review admin
+                            </p>
+                            <p className="mt-1">
+                                Diajukan oleh {event.review_requester ?? '-'}
+                                {event.review_requested_at &&
+                                    ` pada ${formatDateWithTime(event.review_requested_at)}`}
+                                .{' '}
+                                {isAdmin
+                                    ? 'Periksa selisihnya, lalu selesaikan atau kembalikan ke kasir untuk dihitung ulang.'
+                                    : 'Hitungan tidak bisa diubah lagi kecuali admin mengembalikannya.'}
+                            </p>
+                        </div>
+                    )}
+
+                    {isDraft && event.review_note && (
+                        <div
+                            className="mt-3 border-l-4 border-yellow-400 bg-yellow-50 p-3 text-sm text-yellow-900 dark:bg-yellow-950/40 dark:text-yellow-200"
+                            role="status"
+                        >
+                            <p className="font-semibold">
+                                Dikembalikan admin untuk dihitung ulang
+                            </p>
+                            <p className="mt-1 whitespace-pre-line">
+                                {event.review_note}
+                            </p>
+                        </div>
+                    )}
 
                     {!isAdmin && isDraft && (
                         <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
@@ -527,7 +601,7 @@ export default function StockOpnameShow({
 
                     <div className="mt-6 space-y-5">
                         <Section title="Data Stok Opname">
-                            {isDraft ? (
+                            {canEdit ? (
                                 <form onSubmit={saveHeader}>
                                     <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
                                         <Field
@@ -606,7 +680,7 @@ export default function StockOpnameShow({
                             )}
                         </Section>
 
-                        {isDraft && (
+                        {canEdit && (
                             <Section title="Tambah ke Daftar Hitung">
                                 <div className="flex flex-wrap gap-2">
                                     {[
@@ -635,6 +709,7 @@ export default function StockOpnameShow({
                                                 <ProductSelect
                                                     ref={productSelectRef}
                                                     includeInactive={isAdmin}
+                                                    hideStock={!isAdmin}
                                                     onChange={(product) =>
                                                         add.setData(
                                                             'product_id',
@@ -727,7 +802,7 @@ export default function StockOpnameShow({
                             </Section>
                         )}
 
-                        {isDraft && (
+                        {canEdit && (
                             <Section title="Batch Baru (ditemukan di rak, belum ada di sistem)">
                                 <form onSubmit={submitNewBatch}>
                                     <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -742,6 +817,7 @@ export default function StockOpnameShow({
                                                 <ProductSelect
                                                     ref={newBatchProductRef}
                                                     includeInactive={isAdmin}
+                                                    hideStock={!isAdmin}
                                                     onChange={(product) =>
                                                         newBatch.setData(
                                                             'product_id',
@@ -884,7 +960,7 @@ export default function StockOpnameShow({
                             <Section
                                 title="Tinjauan Admin"
                                 actions={
-                                    isDraft && summary.uncounted > 0 ? (
+                                    canEdit && summary.uncounted > 0 ? (
                                         <Button
                                             outline
                                             className="cursor-pointer"
@@ -910,13 +986,21 @@ export default function StockOpnameShow({
                                     <Stat
                                         label="Lebih"
                                         tone="over"
-                                        value={`+${summary.over_quantity}`}
+                                        value={
+                                            summary.over_quantity
+                                                ? `+${summary.over_quantity}`
+                                                : '0'
+                                        }
                                         sub={`${summary.over} batch · ${formatRupiah(summary.over_value)}`}
                                     />
                                     <Stat
                                         label="Kurang"
                                         tone="short"
-                                        value={`-${summary.short_quantity}`}
+                                        value={
+                                            summary.short_quantity
+                                                ? `-${summary.short_quantity}`
+                                                : '0'
+                                        }
                                         sub={`${summary.short} batch · ${formatRupiah(summary.short_value)}`}
                                     />
                                 </div>
@@ -932,6 +1016,57 @@ export default function StockOpnameShow({
 
                         <Section
                             title={`Daftar Hitung (${progress.counted}/${progress.lines} batch)`}
+                            actions={
+                                progress.lines > 0 ? (
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <label className="flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400">
+                                            <input
+                                                type="checkbox"
+                                                className="rounded border-zinc-300"
+                                                checked={sheetUncounted}
+                                                onChange={(e) =>
+                                                    setSheetUncounted(
+                                                        e.target.checked,
+                                                    )
+                                                }
+                                            />
+                                            Hanya yang belum dihitung
+                                        </label>
+                                        <Button
+                                            outline
+                                            className="cursor-pointer"
+                                            // A plain page in a new tab that opens the print dialog.
+                                            onClick={() =>
+                                                window.open(
+                                                    sheetParams(
+                                                        'stock-opnames.sheet',
+                                                    ),
+                                                    '_blank',
+                                                    'noopener',
+                                                )
+                                            }
+                                        >
+                                            <PrinterIcon />
+                                            Cetak lembar hitung
+                                        </Button>
+                                        <Button
+                                            plain
+                                            className="cursor-pointer"
+                                            // An attachment: the browser downloads it and stays here.
+                                            onClick={() =>
+                                                window.location.assign(
+                                                    sheetParams(
+                                                        'stock-opnames.sheet.pdf',
+                                                    ),
+                                                )
+                                            }
+                                        >
+                                            <ArrowDownTrayIcon />
+                                            PDF
+                                        </Button>
+                                    </div>
+                                ) : null
+                            }
                         >
                             <div
                                 className="h-2 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-white/10"
@@ -955,7 +1090,9 @@ export default function StockOpnameShow({
                                     value={search}
                                     onChange={(e) => setSearch(e.target.value)}
                                 />
+                                {/* A fixed width, so the search field takes the rest of the row. */}
                                 <Select
+                                    className="sm:w-56 sm:flex-none"
                                     aria-label="Saring daftar hitung"
                                     value={filter}
                                     onChange={(e) => setFilter(e.target.value)}
@@ -1019,7 +1156,7 @@ export default function StockOpnameShow({
                                                 </>
                                             )}
                                             <TableHeader>Status</TableHeader>
-                                            {isDraft && (
+                                            {canEdit && (
                                                 <TableHeader className="w-px">
                                                     <span className="sr-only">
                                                         Aksi
@@ -1034,7 +1171,7 @@ export default function StockOpnameShow({
                                                 key={group.product.id}
                                                 group={group}
                                                 columns={columns}
-                                                isDraft={isDraft}
+                                                isDraft={canEdit}
                                                 onRemoveProduct={(product) =>
                                                     setConfirm({ product })
                                                 }
@@ -1049,7 +1186,7 @@ export default function StockOpnameShow({
                                                             item={item}
                                                             index={rowIndex}
                                                             isAdmin={isAdmin}
-                                                            isDraft={isDraft}
+                                                            isDraft={canEdit}
                                                             onRemove={
                                                                 removeNewBatch
                                                             }
@@ -1063,7 +1200,25 @@ export default function StockOpnameShow({
                             )}
                         </Section>
 
-                        {isDraft && isAdmin && (
+                        {isDraft && !isAdmin && (
+                            <div className="flex flex-wrap items-center justify-end gap-3">
+                                {!allCounted && progress.lines > 0 && (
+                                    <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                                        {progress.lines - progress.counted}{' '}
+                                        batch belum dihitung.
+                                    </p>
+                                )}
+                                <Button
+                                    className="cursor-pointer"
+                                    disabled={!allCounted}
+                                    onClick={() => setConfirm('review')}
+                                >
+                                    Selesai menghitung, minta review
+                                </Button>
+                            </div>
+                        )}
+
+                        {isOpen && isAdmin && (
                             <div className="flex flex-wrap justify-end gap-3">
                                 <Button
                                     outline
@@ -1072,6 +1227,15 @@ export default function StockOpnameShow({
                                 >
                                     Batalkan Stok Opname
                                 </Button>
+                                {isInReview && (
+                                    <Button
+                                        outline
+                                        className="cursor-pointer"
+                                        onClick={() => setConfirm('return')}
+                                    >
+                                        Kembalikan ke kasir
+                                    </Button>
+                                )}
                                 <Button
                                     className="cursor-pointer"
                                     disabled={progress.lines === 0}
@@ -1099,7 +1263,11 @@ export default function StockOpnameShow({
                           ? 'Selesaikan stok opname?'
                           : confirm === 'cancel'
                             ? 'Batalkan stok opname?'
-                            : `Hapus ${confirm?.product?.name} dari stok opname?`}
+                            : confirm === 'review'
+                              ? 'Minta review admin?'
+                              : confirm === 'return'
+                                ? 'Kembalikan ke kasir?'
+                                : `Hapus ${confirm?.product?.name} dari stok opname?`}
                 </DialogTitle>
                 <DialogBody>
                     <p className="text-sm text-zinc-600 dark:text-zinc-300">
@@ -1107,12 +1275,30 @@ export default function StockOpnameShow({
                             'Semua produk aktif beserta batch berstoknya masuk ke daftar hitung. Ini bisa ratusan baris.'}
                         {confirm === 'complete' &&
                             summary &&
-                            `Stok ${summary.lines} batch disesuaikan sekarang: ${summary.over} batch lebih (+${summary.over_quantity}, ${formatRupiah(summary.over_value)}) dan ${summary.short} batch kurang (-${summary.short_quantity}, ${formatRupiah(summary.short_value)}). Stok opname tidak bisa diubah lagi.`}
+                            (summary.over === 0 && summary.short === 0
+                                ? `Semua ${summary.lines} batch cocok dengan stok sistem, jadi stok tidak berubah. Stok opname tidak bisa diubah lagi.`
+                                : `Stok disesuaikan sekarang: ${summary.over} batch lebih (+${summary.over_quantity}, ${formatRupiah(summary.over_value)}) dan ${summary.short} batch kurang (-${summary.short_quantity}, ${formatRupiah(summary.short_value)}). Stok opname tidak bisa diubah lagi.`)}
                         {confirm === 'cancel' &&
                             'Stok opname dibatalkan dan stok tidak berubah. Hitungan yang sudah diisi tidak dipakai.'}
                         {confirm?.product &&
                             'Semua batch produk ini dihapus dari daftar hitung, termasuk hitungan yang sudah diisi.'}
+                        {confirm === 'review' &&
+                            'Semua batch sudah dihitung. Setelah diajukan, hitungan tidak bisa diubah lagi kecuali admin mengembalikannya untuk dihitung ulang.'}
+                        {confirm === 'return' &&
+                            'Status kembali menjadi Draft dan kasir bisa mengubah hitungan lagi. Tulis apa yang perlu dihitung ulang.'}
                     </p>
+                    {confirm === 'return' && (
+                        <Textarea
+                            className="mt-3"
+                            rows={3}
+                            maxLength={255}
+                            resizable={false}
+                            placeholder="Contoh: hitung ulang rak B, selisih Amoxan terlalu besar"
+                            aria-label="Catatan untuk kasir"
+                            value={returnNote}
+                            onChange={(e) => setReturnNote(e.target.value)}
+                        />
+                    )}
                     {confirm === 'complete' && summary?.uncounted > 0 && (
                         <p className="mt-3 text-sm font-medium text-yellow-700 dark:text-yellow-300">
                             Masih ada {summary.uncounted} batch belum dihitung.

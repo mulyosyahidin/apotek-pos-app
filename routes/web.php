@@ -80,6 +80,9 @@ Route::group(['middleware' => ['auth']], function () {
                 Route::post('/{stockEvent}/new-batches', 'addNewBatch')->name('new-batches.store');
                 Route::patch('/{stockEvent}/items/{item}', 'count')->name('items.count');
                 Route::delete('/{stockEvent}/items/{item}', 'destroyItem')->name('items.destroy');
+                Route::post('/{stockEvent}/request-review', 'requestReview')->name('request-review');
+                Route::get('/{stockEvent}/sheet', 'sheet')->name('sheet');
+                Route::get('/{stockEvent}/sheet.pdf', 'sheetPdf')->name('sheet.pdf');
             });
     });
 
@@ -91,6 +94,7 @@ Route::group(['middleware' => ['auth']], function () {
             ->whereNumber('stockEvent')
             ->group(function () {
                 Route::post('/{stockEvent}/match-system', 'matchSystem')->name('match-system');
+                Route::post('/{stockEvent}/return', 'returnToCounter')->name('return');
                 Route::post('/{stockEvent}/complete', 'complete')->name('complete');
                 Route::post('/{stockEvent}/cancel', 'cancel')->name('cancel');
             });
