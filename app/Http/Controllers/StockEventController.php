@@ -24,6 +24,9 @@ use Inertia\Response;
  *
  * A cashier only sees and opens their own receipts; an admin sees all. Each
  * user has at most one open receipt (draft or waiting for approval).
+ *
+ * Other event types (stock opname) have their own controller, so every
+ * action here refuses an event of another type.
  */
 class StockEventController extends Controller
 {
@@ -38,7 +41,8 @@ class StockEventController extends Controller
         $startDate = $this->dateParam(request('start_date'));
         $endDate = $this->dateParam(request('end_date'));
 
-        $events = StockEvent::with(['user:id,name', 'supplier:id,name'])
+        $events = StockEvent::where('type', StockEventType::RECEIPT->value)
+            ->with(['user:id,name', 'supplier:id,name'])
             // A cashier only sees their own receipts.
             ->when(! $isAdmin, fn ($query) => $query->where('user_id', $user->id))
             ->withCount('items')
@@ -76,9 +80,9 @@ class StockEventController extends Controller
                 'start_date' => $startDate,
                 'end_date' => $endDate,
             ],
-            'types' => StockEventType::labels(),
-            'statuses' => StockEventStatus::labels(),
-            // The open receipt of each type (a draft or waiting for approval): one at a time.
+            'types' => [StockEventType::RECEIPT->value => StockEventType::labels()[StockEventType::RECEIPT->value]],
+            // "In review" is for stock opname only.
+            'statuses' => array_diff_key(StockEventStatus::labels(), [StockEventStatus::IN_REVIEW->value => true]),
             // This user's open receipt (a draft or waiting for approval), if any.
             'drafts' => StockEvent::where('draft_type', StockEvent::draftKey(StockEventType::RECEIPT, $user->id))
                 ->pluck('status', 'type'),
@@ -107,7 +111,7 @@ class StockEventController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $type = $request->validate([
-            'type' => 'required|in:'.implode(',', StockEventType::values()),
+            'type' => 'required|in:'.StockEventType::RECEIPT->value,
         ])['type'];
 
         // One open receipt per user: start one, or open this user's.
@@ -340,6 +344,8 @@ class StockEventController extends Controller
      */
     public function complete(Request $request, StockEvent $stockEvent, StockEventService $service): RedirectResponse
     {
+        $this->ensureReceipt($stockEvent);
+
         $data = $request->validate([
             'purchase_prices' => 'nullable|array',
             'purchase_prices.*' => 'required|numeric|min:0|max:9999999999999',
@@ -360,6 +366,7 @@ class StockEventController extends Controller
 
     public function cancel(StockEvent $stockEvent, StockEventService $service): RedirectResponse
     {
+        $this->ensureReceipt($stockEvent);
         $service->cancel($stockEvent);
 
         return redirect()->route('stock-events.index')->with('success', 'Penerimaan dibatalkan');
@@ -380,20 +387,27 @@ class StockEventController extends Controller
     }
 
     /**
-     * A draft can be changed by anyone entering it; a receipt waiting for
-     * approval only by an admin.
-     */
-    /**
      * A cashier may only open their own receipts: another user's is "not
      * found", so its existence is not revealed. An admin may open any.
      */
     private function ensureVisible(StockEvent $stockEvent, Request $request): void
     {
+        $this->ensureReceipt($stockEvent);
+
         $user = $request->user();
 
         abort_unless($user->role === UserRole::ADMIN || $stockEvent->user_id === $user->id, 404);
     }
 
+    private function ensureReceipt(StockEvent $stockEvent): void
+    {
+        abort_unless($stockEvent->type === StockEventType::RECEIPT->value, 404);
+    }
+
+    /**
+     * A draft can be changed by anyone entering it; a receipt waiting for
+     * approval only by an admin.
+     */
     private function ensureEditable(StockEvent $stockEvent, Request $request): void
     {
         if (! $stockEvent->isOpen()) {

@@ -12,6 +12,8 @@ enum StockEventStatus: string
     // Goods receipt only: entered by a cashier, waiting for an admin to fill in
     // the purchase prices and approve it.
     case WAITING_APPROVAL = 'waiting_approval';
+    // Stock opname only: counted and waiting for an admin to review it.
+    case IN_REVIEW = 'in_review';
     case COMPLETED = 'completed';
     case CANCELLED = 'cancelled';
 
@@ -20,6 +22,7 @@ enum StockEventStatus: string
         return [
             self::DRAFT->value => 'Draft',
             self::WAITING_APPROVAL->value => 'Menunggu Persetujuan',
+            self::IN_REVIEW->value => 'Menunggu Review',
             self::COMPLETED->value => 'Selesai',
             self::CANCELLED->value => 'Dibatalkan',
         ];

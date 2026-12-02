@@ -7,6 +7,7 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\CustomerType;
 use App\Models\Product;
+use App\Services\StockOpnameSalesGuard;
 use Illuminate\Http\Request;
 
 class ProductController extends Controller
@@ -57,7 +58,7 @@ class ProductController extends Controller
      * The cashier page calls this before adding a product to the cart, passing the
      * total quantity of that product in the cart (existing + new).
      */
-    public function availability(Request $request, Product $product)
+    public function availability(Request $request, Product $product, StockOpnameSalesGuard $opnameGuard)
     {
         $request->validate([
             'quantity' => 'required|integer|min:1',
@@ -75,6 +76,15 @@ class ProductController extends Controller
                 'reason' => 'inactive',
                 'stock' => $product->stock,
                 'message' => 'Produk '.$product->name.' sedang nonaktif dan tidak bisa dijual.',
+            ]);
+        }
+
+        if ($blocked = $opnameGuard->blockedMessage([$product->id])) {
+            return response()->json([
+                'available' => false,
+                'reason' => 'stock_opname',
+                'stock' => $product->stock,
+                'message' => $blocked,
             ]);
         }
 

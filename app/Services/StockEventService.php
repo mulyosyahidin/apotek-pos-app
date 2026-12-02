@@ -190,7 +190,8 @@ class StockEventService
     }
 
     /**
-     * Cancel a draft. Nothing was changed in stock, so nothing is undone.
+     * Cancel a draft (or a stock opname in review). Nothing was changed in
+     * stock, so nothing is undone.
      *
      * @throws ValidationException
      */
@@ -199,7 +200,8 @@ class StockEventService
         DB::transaction(function () use ($event) {
             $event = StockEvent::whereKey($event->id)->lockForUpdate()->firstOrFail();
 
-            // A receipt waiting for approval can be cancelled too.
+            // A receipt waiting for approval or a stock opname in review can be
+            // cancelled too.
             if (! $event->isOpen()) {
                 throw ValidationException::withMessages(['event' => 'Event ini sudah selesai atau dibatalkan.']);
             }

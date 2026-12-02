@@ -61,6 +61,8 @@ class StockEvent extends Model
         // Every type must say how its drafts are scoped (a new type fails here).
         return match ($type) {
             StockEventType::RECEIPT => $type->value.':'.$userId,
+            // One stock opname at a time for the whole store (sales are held for it).
+            StockEventType::STOCK_OPNAME => $type->value,
         };
     }
 
@@ -78,11 +80,20 @@ class StockEvent extends Model
     }
 
     /**
-     * Not completed or cancelled yet.
+     * Stock opname counted and waiting for an admin's review.
+     */
+    public function isInReview(): bool
+    {
+        return $this->status === StockEventStatus::IN_REVIEW->value;
+    }
+
+    /**
+     * Not completed or cancelled yet: a draft, a goods receipt waiting for
+     * approval, or a stock opname in review.
      */
     public function isOpen(): bool
     {
-        return $this->isDraft() || $this->isWaitingApproval();
+        return $this->isDraft() || $this->isWaitingApproval() || $this->isInReview();
     }
 
     /**
@@ -117,5 +128,15 @@ class StockEvent extends Model
     public function items(): HasMany
     {
         return $this->hasMany(StockEventItem::class);
+    }
+
+    /**
+     * The counted batches of a stock opname.
+     *
+     * @return HasMany<StockOpnameItem, $this>
+     */
+    public function opnameItems(): HasMany
+    {
+        return $this->hasMany(StockOpnameItem::class);
     }
 }
