@@ -43,9 +43,9 @@ const statusClass = {
         'bg-zinc-50 text-zinc-600 ring-zinc-500/20 dark:bg-white/5 dark:text-zinc-300 dark:ring-white/10',
 };
 
-function Field({ label, htmlFor, error, children }) {
+function Field({ label, htmlFor, error, className = '', children }) {
     return (
-        <div className="min-w-0">
+        <div className={`min-w-0 ${className}`}>
             <label
                 htmlFor={htmlFor}
                 className="mb-2 block text-sm font-medium text-zinc-900 dark:text-zinc-100"
@@ -748,79 +748,88 @@ export default function StockEventShow({
                                                         jual tidak berubah.
                                                     </p>
                                                 </Field>
-                                                {customerTypes.map((type) => (
-                                                    <Field
-                                                        key={type.id}
-                                                        label={`Harga Jual ${type.name} Baru (opsional)`}
-                                                        htmlFor={`type_sell_price_${type.id}`}
-                                                        error={
-                                                            item.errors[
-                                                                `type_sell_prices.${type.id}`
-                                                            ] ??
-                                                            item.errors
-                                                                .type_sell_prices
-                                                        }
-                                                    >
-                                                        <PriceInput
-                                                            id={`type_sell_price_${type.id}`}
-                                                            type="number"
-                                                            min="0"
-                                                            step="any"
-                                                            value={typeSellPrice(
-                                                                type.id,
-                                                            )}
-                                                            onChange={(e) =>
-                                                                setTypeSellPrice(
-                                                                    type.id,
-                                                                    e.target
-                                                                        .value,
-                                                                )
+                                                {customerTypes.map(
+                                                    (type, index) => (
+                                                        <Field
+                                                            key={type.id}
+                                                            // The other types' prices start on a row of their own.
+                                                            className={
+                                                                index === 0
+                                                                    ? 'sm:col-start-1'
+                                                                    : ''
                                                             }
-                                                        />
-                                                        {selected && (
-                                                            <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
-                                                                Harga jual{' '}
-                                                                {type.name}{' '}
-                                                                sekarang:{' '}
-                                                                {formatRupiah(
-                                                                    currentTypeSellPrice(
-                                                                        type.id,
-                                                                    ),
+                                                            label={`Harga Jual ${type.name} Baru (opsional)`}
+                                                            htmlFor={`type_sell_price_${type.id}`}
+                                                            error={
+                                                                item.errors[
+                                                                    `type_sell_prices.${type.id}`
+                                                                ] ??
+                                                                item.errors
+                                                                    .type_sell_prices
+                                                            }
+                                                        >
+                                                            <PriceInput
+                                                                id={`type_sell_price_${type.id}`}
+                                                                type="number"
+                                                                min="0"
+                                                                step="any"
+                                                                value={typeSellPrice(
+                                                                    type.id,
                                                                 )}
+                                                                onChange={(e) =>
+                                                                    setTypeSellPrice(
+                                                                        type.id,
+                                                                        e.target
+                                                                            .value,
+                                                                    )
+                                                                }
+                                                            />
+                                                            {selected && (
+                                                                <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+                                                                    Harga jual{' '}
+                                                                    {type.name}{' '}
+                                                                    sekarang:{' '}
+                                                                    {formatRupiah(
+                                                                        currentTypeSellPrice(
+                                                                            type.id,
+                                                                        ),
+                                                                    )}
+                                                                </p>
+                                                            )}
+                                                            <MarginHint
+                                                                sell={
+                                                                    typeSellPrice(
+                                                                        type.id,
+                                                                    ) !== ''
+                                                                        ? Number(
+                                                                              typeSellPrice(
+                                                                                  type.id,
+                                                                              ),
+                                                                          )
+                                                                        : selected
+                                                                          ? Number(
+                                                                                currentTypeSellPrice(
+                                                                                    type.id,
+                                                                                ),
+                                                                            )
+                                                                          : null
+                                                                }
+                                                                buy={buy}
+                                                                current={
+                                                                    typeSellPrice(
+                                                                        type.id,
+                                                                    ) === ''
+                                                                }
+                                                            />
+                                                            <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                                                                Kosongkan agar
+                                                                harga{' '}
+                                                                {type.name}{' '}
+                                                                tidak berubah.
                                                             </p>
-                                                        )}
-                                                        <MarginHint
-                                                            sell={
-                                                                typeSellPrice(
-                                                                    type.id,
-                                                                ) !== ''
-                                                                    ? Number(
-                                                                          typeSellPrice(
-                                                                              type.id,
-                                                                          ),
-                                                                      )
-                                                                    : selected
-                                                                      ? Number(
-                                                                            currentTypeSellPrice(
-                                                                                type.id,
-                                                                            ),
-                                                                        )
-                                                                      : null
-                                                            }
-                                                            buy={buy}
-                                                            current={
-                                                                typeSellPrice(
-                                                                    type.id,
-                                                                ) === ''
-                                                            }
-                                                        />
-                                                        <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                                                            Kosongkan agar harga{' '}
-                                                            {type.name} tidak
-                                                            berubah.
-                                                        </p>
-                                                    </Field>
-                                                ))}
+                                                        </Field>
+                                                    ),
+                                                )}
                                             </>
                                         )}
                                     </div>
