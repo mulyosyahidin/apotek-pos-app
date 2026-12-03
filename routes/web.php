@@ -131,7 +131,9 @@ Route::group(['middleware' => ['auth']], function () {
         Route::get('/reports/daily', [\App\Http\Controllers\ReportController::class, 'daily'])->name('reports.daily');
         Route::get('/reports/products', [\App\Http\Controllers\ReportController::class, 'products'])->name('reports.products');
         Route::get('/reports/transactions', [\App\Http\Controllers\ReportController::class, 'transactions'])->name('reports.transactions');
-        Route::get('/reports/export', [\App\Http\Controllers\ReportController::class, 'export'])->name('reports.export');
+        Route::get('/reports/exports', [\App\Http\Controllers\ReportExportController::class, 'index'])->name('reports.exports.index');
+        Route::post('/reports/exports', [\App\Http\Controllers\ReportExportController::class, 'store'])->name('reports.exports.store');
+        Route::get('/reports/exports/{export}/download', [\App\Http\Controllers\ReportExportController::class, 'download'])->name('reports.exports.download');
         Route::patch('/reports/{transaction}/public-link', [\App\Http\Controllers\ReportController::class, 'updatePublicLink'])->name('reports.public-link');
         Route::get('/reports/{transaction}/receipt', [\App\Http\Controllers\ReportController::class, 'receipt'])->name('reports.receipt');
         Route::get('/reports/{transaction}', [\App\Http\Controllers\ReportController::class, 'show'])->name('reports.show');

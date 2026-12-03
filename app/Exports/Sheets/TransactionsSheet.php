@@ -3,15 +3,14 @@
 namespace App\Exports\Sheets;
 
 use App\Exports\ReportInfo;
+use App\Exports\TransactionChunks;
 use App\Models\Transaction;
 use Illuminate\Database\Eloquent\Builder;
-use Maatwebsite\Excel\Concerns\FromQuery;
-use Maatwebsite\Excel\Concerns\WithMapping;
 
 /**
  * "Transaksi": one row per sale, oldest first.
  */
-class TransactionsSheet extends ReportSheet implements FromQuery, WithMapping
+class TransactionsSheet extends ReportSheet
 {
     /**
      * @param  Builder<Transaction>  $transactions
@@ -30,7 +29,7 @@ class TransactionsSheet extends ReportSheet implements FromQuery, WithMapping
         return 'Transaksi';
     }
 
-    protected function columns(): array
+    public function columns(): array
     {
         return [
             ['No. Nota', 22],
@@ -47,25 +46,25 @@ class TransactionsSheet extends ReportSheet implements FromQuery, WithMapping
         ];
     }
 
-    /**
-     * @return Builder<Transaction>
-     */
-    public function query(): Builder
+    public function rows(): iterable
     {
-        return (clone $this->transactions)
-            ->with('cashier:id,name')
-            ->orderBy('date')
-            ->orderBy('id');
+        foreach (TransactionChunks::of($this->transactions) as $chunk) {
+            $chunk->load('cashier:id,name');
+
+            foreach ($chunk as $transaction) {
+                yield $this->row($transaction);
+            }
+        }
     }
 
     /**
-     * @param  Transaction  $transaction
+     * @return list<mixed>
      */
-    public function map($transaction): array
+    private function row(Transaction $transaction): array
     {
         return [
             $transaction->invoice_number,
-            self::excelDate($transaction->date),
+            self::date($transaction->date),
             $transaction->customer_name,
             // The type's name at the time of the sale, not its current name.
             $transaction->customer_type_name,
@@ -85,7 +84,7 @@ class TransactionsSheet extends ReportSheet implements FromQuery, WithMapping
         ];
     }
 
-    protected function totals(): array
+    public function totals(): array
     {
         return [
             'Total',

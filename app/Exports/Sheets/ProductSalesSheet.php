@@ -5,12 +5,11 @@ namespace App\Exports\Sheets;
 use App\Exports\ReportInfo;
 use App\Services\SalesReport;
 use Illuminate\Database\Query\Builder;
-use Maatwebsite\Excel\Concerns\FromArray;
 
 /**
  * "Penjualan Produk": sales per product and unit (SalesReport::productSales()).
  */
-class ProductSalesSheet extends ReportSheet implements FromArray
+class ProductSalesSheet extends ReportSheet
 {
     public function __construct(
         ReportInfo $info,
@@ -25,7 +24,7 @@ class ProductSalesSheet extends ReportSheet implements FromArray
         return 'Penjualan Produk';
     }
 
-    protected function columns(): array
+    public function columns(): array
     {
         return [
             ['No', 6],
@@ -43,7 +42,7 @@ class ProductSalesSheet extends ReportSheet implements FromArray
         ];
     }
 
-    public function array(): array
+    public function rows(): array
     {
         return (clone $this->productSales)->get()->values()->map(function (object $row, int $index) {
             $product = $this->report->productRow($row);
@@ -65,7 +64,7 @@ class ProductSalesSheet extends ReportSheet implements FromArray
         })->all();
     }
 
-    protected function totals(): array
+    public function totals(): array
     {
         $totals = $this->report->productSalesTotals($this->productSales);
 

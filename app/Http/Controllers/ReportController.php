@@ -2,13 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Exports\ReportInfo;
-use App\Exports\SalesReportExport;
-use App\Exports\Sheets\DailyRecapSheet;
-use App\Exports\Sheets\ProductSalesSheet;
-use App\Exports\Sheets\SummarySheet;
-use App\Exports\Sheets\TransactionItemsSheet;
-use App\Exports\Sheets\TransactionsSheet;
 use App\Http\Controllers\Concerns\FiltersTransactionsByPeriod;
 use App\Models\CustomerType;
 use App\Models\Product_group;
@@ -23,8 +16,6 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
-use Maatwebsite\Excel\Facades\Excel;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportController extends Controller
@@ -43,14 +34,6 @@ class ReportController extends Controller
 
     // Days per page of the daily recap: a month fits on one page.
     private const DAILY_PER_PAGE = 31;
-
-    // Exports per report tab; a missing tab exports the transactions, as before.
-    private const EXPORT_TABS = [
-        'overview' => 'ringkasan',
-        'daily' => 'rekap-harian',
-        'products' => 'penjualan-produk',
-        'transactions' => 'transaksi',
-    ];
 
     public function __construct(private readonly SalesReport $report) {}
 
@@ -222,7 +205,7 @@ class ReportController extends Controller
     {
         $period = $this->reportPeriod($request);
         ['time' => $time, 'start_date' => $startDate, 'end_date' => $endDate] = $period;
-        $filters = $this->productFilters($request);
+        $filters = $this->report->productFilters($request->query());
 
         $query = $this->report->productSales(
             $this->productTransactionsQuery($time, $startDate, $endDate, $filters),
@@ -279,138 +262,6 @@ class ReportController extends Controller
                 'total_items' => $reports->total(),
             ],
         ]);
-    }
-
-    /**
-     * Excel workbook of the report tab the admin is on, with its filters.
-     */
-    public function export(Request $request): BinaryFileResponse
-    {
-        // PhpSpreadsheet keeps every cell in memory, about 8 KB per row: 2026's
-        // 22.5k sales plus 37k sale lines took 467 MB. The sale lines sheet is
-        // capped (TransactionItemsSheet::MAX_ROWS); the sales sheet is not.
-        ini_set('memory_limit', '768M');
-
-        // The same default period as the pages ("Hari Ini"), not all time.
-        $period = $this->reportPeriod($request);
-        ['time' => $time, 'start_date' => $startDate, 'end_date' => $endDate] = $period;
-        $tab = array_key_exists((string) $request->query('tab'), self::EXPORT_TABS) ? (string) $request->query('tab') : 'transactions';
-
-        $periodDetails = [
-            ['Periode', $this->timeAsText($time, $startDate, $endDate)],
-        ];
-        $created = ['Dibuat', now()->format('d/m/Y H:i').' oleh '.$request->user()->name];
-        $info = fn (array $details = []) => new ReportInfo([...$periodDetails, ...$details, $created]);
-        $transactions = $this->filteredTransactionsQuery($time, $startDate, $endDate);
-
-        $sheets = match ($tab) {
-            'overview' => $this->overviewSheets($transactions, $time, $startDate, $endDate, $info),
-            'daily' => [new DailyRecapSheet($info(), $this->report->dailyRecap($transactions, $this->dateRange($time, $startDate, $endDate)))],
-            'products' => [$this->productSalesSheet($request, $time, $startDate, $endDate, $info)],
-            default => $this->transactionSheets($transactions, $request->query('search'), $info),
-        };
-
-        $filename = 'laporan-penjualan-'.self::EXPORT_TABS[$tab].'-'.now()->format('Y-m-d-His').'.xlsx';
-
-        return Excel::download(new SalesReportExport($sheets), $filename);
-    }
-
-    /**
-     * @param  Builder<Transaction>  $transactions
-     * @param  callable(array<int, array{0: string, 1: string}>=): ReportInfo  $info
-     * @return list<object>
-     */
-    private function overviewSheets(Builder $transactions, ?string $time, ?string $startDate, ?string $endDate, callable $info): array
-    {
-        $comparisonRange = $this->comparisonRange($time, $startDate, $endDate);
-        $comparison = $comparisonRange ? Transaction::query()->whereBetween('date', $comparisonRange) : null;
-
-        return [
-            new SummarySheet(
-                $info($comparisonRange ? [['Pembanding', $this->rangeText($comparisonRange)]] : []),
-                $this->report->summary($transactions),
-                $comparison ? $this->report->summary($comparison) : null,
-                $this->report->salesByCustomerType($transactions),
-                $comparison ? $this->report->salesByCustomerType($comparison) : [],
-                $this->report->salesByPaymentMethod($transactions),
-                $comparison ? $this->report->salesByPaymentMethod($comparison) : [],
-            ),
-            new DailyRecapSheet($info(), $this->report->dailyRecap($transactions, $this->dateRange($time, $startDate, $endDate))),
-            new ProductSalesSheet(
-                $info([['Jenis', SalesReport::PRODUCT_TYPES['all']]]),
-                $this->report,
-                $this->report->productSales($transactions, ['type' => 'all']),
-            ),
-            ...$this->transactionSheets($transactions, null, $info),
-        ];
-    }
-
-    /**
-     * @param  callable(array<int, array{0: string, 1: string}>=): ReportInfo  $info
-     */
-    private function productSalesSheet(Request $request, ?string $time, ?string $startDate, ?string $endDate, callable $info): ProductSalesSheet
-    {
-        $filters = $this->productFilters($request);
-        $details = [['Jenis', SalesReport::PRODUCT_TYPES[$filters['type']]]];
-
-        if ($filters['group']) {
-            $details[] = ['Grup Produk', (string) Product_group::withTrashed()->find($filters['group'])?->name];
-        }
-
-        if ($filters['customer_type']) {
-            $details[] = ['Tipe Pembeli', (string) CustomerType::find($filters['customer_type'])?->name];
-        }
-
-        if ($filters['search']) {
-            $details[] = ['Nama Produk', $filters['search']];
-        }
-
-        $details[] = ['Urutan', SalesReport::PRODUCT_SORTS[$filters['sort']]];
-
-        return new ProductSalesSheet(
-            $info($details),
-            $this->report,
-            $this->report->productSales(
-                $this->productTransactionsQuery($time, $startDate, $endDate, $filters),
-                $filters,
-                $filters['sort'],
-            ),
-        );
-    }
-
-    /**
-     * @param  Builder<Transaction>  $transactions
-     * @param  callable(array<int, array{0: string, 1: string}>=): ReportInfo  $info
-     * @return list<object>
-     */
-    private function transactionSheets(Builder $transactions, ?string $searchQuery, callable $info): array
-    {
-        $transactions = $this->applySearch($transactions, $searchQuery);
-        $details = filled($searchQuery) ? [['Pencarian', $searchQuery]] : [];
-
-        return [
-            new TransactionsSheet($info($details), $transactions, $this->report->summary($transactions)),
-            TransactionItemsSheet::forTransactions($info($details), $transactions),
-        ];
-    }
-
-    /**
-     * The filters of the sales per product page, invalid values dropped.
-     *
-     * @return array{type: string, group: int|null, customer_type: int|null, search: string|null, sort: string}
-     */
-    private function productFilters(Request $request): array
-    {
-        $id = fn (string $key) => filter_var($request->query($key), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: null;
-        $search = trim((string) $request->query('search'));
-
-        return [
-            'type' => array_key_exists((string) $request->query('type'), SalesReport::PRODUCT_TYPES) ? (string) $request->query('type') : 'obat',
-            'group' => $id('group'),
-            'customer_type' => $id('customer_type'),
-            'search' => $search !== '' ? $search : null,
-            'sort' => array_key_exists((string) $request->query('sort'), SalesReport::PRODUCT_SORTS) ? (string) $request->query('sort') : 'sales',
-        ];
     }
 
     /**

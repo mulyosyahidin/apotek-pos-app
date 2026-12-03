@@ -4,14 +4,13 @@ namespace App\Exports\Sheets;
 
 use App\Exports\ReportInfo;
 use Illuminate\Support\Carbon;
-use Maatwebsite\Excel\Concerns\FromArray;
 
 /**
  * "Rekap Harian": one row per day of the period, oldest first, with the
  * sales per customer type and per payment method, and the totals of the
  * period.
  */
-class DailyRecapSheet extends ReportSheet implements FromArray
+class DailyRecapSheet extends ReportSheet
 {
     /**
      * @param  array{
@@ -31,7 +30,7 @@ class DailyRecapSheet extends ReportSheet implements FromArray
         return 'Rekap Harian';
     }
 
-    protected function columns(): array
+    public function columns(): array
     {
         return [
             ['Tanggal', 12, 'date'],
@@ -45,13 +44,13 @@ class DailyRecapSheet extends ReportSheet implements FromArray
         ];
     }
 
-    public function array(): array
+    public function rows(): array
     {
         return array_map(function (array $row) {
             $date = Carbon::parse($row['date']);
 
             return [
-                self::excelDate($date),
+                self::date($date),
                 $date->locale('id')->isoFormat('dddd'),
                 $row['transactions'],
                 $row['units'],
@@ -63,7 +62,7 @@ class DailyRecapSheet extends ReportSheet implements FromArray
         }, array_reverse($this->recap['rows']));
     }
 
-    protected function totals(): array
+    public function totals(): array
     {
         $totals = $this->recap['totals'];
 

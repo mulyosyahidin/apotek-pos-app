@@ -3,80 +3,29 @@
 namespace App\Exports\Sheets;
 
 use App\Exports\ReportInfo;
+use App\Exports\TransactionChunks;
 use App\Models\Transaction;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
-use Maatwebsite\Excel\Concerns\FromQuery;
-use Maatwebsite\Excel\Concerns\WithMapping;
 
 /**
  * "Rincian Item": one row per sale line, oldest first.
  */
-class TransactionItemsSheet extends ReportSheet implements FromQuery, WithMapping
+class TransactionItemsSheet extends ReportSheet
 {
-    /**
-     * Above this many lines the sheet only says to export a shorter period:
-     * the whole workbook is built in memory (about a year of sales fits).
-     */
-    public const MAX_ROWS = 40000;
+    /** Lines written, added up while the rows are written (for the total). */
+    private int $count = 0;
 
+    private float $subtotal = 0.0;
+
+    /**
+     * @param  Builder<Transaction>  $transactions
+     */
     public function __construct(
         ReportInfo $info,
-        private readonly QueryBuilder $items,
-        private readonly int $count,
+        private readonly Builder $transactions,
     ) {
         parent::__construct($info);
-    }
-
-    /**
-     * The sheet for the lines of these transactions, or a note when there
-     * are more than MAX_ROWS of them.
-     *
-     * @param  Builder<Transaction>  $transactions
-     */
-    public static function forTransactions(ReportInfo $info, Builder $transactions): ReportSheet
-    {
-        $items = self::itemsQuery($transactions);
-        $count = (clone $items)->count();
-
-        if ($count > self::MAX_ROWS) {
-            return new NoticeSheet('Rincian Item', $info, 'Rincian item tidak disertakan: periode ini memiliki '
-                .number_format($count, 0, ',', '.').' baris, melebihi batas '
-                .number_format(self::MAX_ROWS, 0, ',', '.').' baris. Unduh ulang dengan periode yang lebih pendek.');
-        }
-
-        return new self($info, $items, $count);
-    }
-
-    /**
-     * @param  Builder<Transaction>  $transactions
-     */
-    private static function itemsQuery(Builder $transactions): QueryBuilder
-    {
-        // Soft-deleted products and groups keep their names in the history.
-        return DB::table('transaction_items')
-            ->join('transactions', 'transactions.id', '=', 'transaction_items.transaction_id')
-            ->leftJoin('products', 'products.id', '=', 'transaction_items.product_id')
-            ->leftJoin('product_groups', 'product_groups.id', '=', 'products.product_group_id')
-            ->leftJoin('users', 'users.id', '=', 'transactions.user_id')
-            ->whereIn('transaction_items.transaction_id', (clone $transactions)->select('transactions.id')->toBase())
-            ->select([
-                'transaction_items.id',
-                'transaction_items.transaction_id',
-                'transactions.date',
-                'products.name as product_name',
-                'products.type as product_type',
-                'product_groups.name as group_name',
-                'transaction_items.unit',
-                'transaction_items.quantity',
-                'transaction_items.price',
-                'transactions.customer_type_name',
-                'users.name as cashier_name',
-            ])
-            ->orderBy('transactions.date')
-            ->orderBy('transaction_items.transaction_id')
-            ->orderBy('transaction_items.id');
     }
 
     public function title(): string
@@ -84,7 +33,7 @@ class TransactionItemsSheet extends ReportSheet implements FromQuery, WithMappin
         return 'Rincian Item';
     }
 
-    protected function columns(): array
+    public function columns(): array
     {
         return [
             ['No. Nota', 22],
@@ -101,35 +50,75 @@ class TransactionItemsSheet extends ReportSheet implements FromQuery, WithMappin
         ];
     }
 
-    public function query(): QueryBuilder
+    /**
+     * The lines of a chunk of sales at a time, in the order of the sales.
+     */
+    public function rows(): iterable
     {
-        return $this->items;
+        $this->count = 0;
+        $this->subtotal = 0.0;
+
+        $transactions = (clone $this->transactions)->select([
+            'transactions.id',
+            'transactions.date',
+            'transactions.customer_type_name',
+            'transactions.user_id',
+        ]);
+
+        foreach (TransactionChunks::of($transactions) as $chunk) {
+            $chunk->load('cashier:id,name');
+
+            // Soft-deleted products and groups keep their names in the history.
+            $items = DB::table('transaction_items')
+                ->leftJoin('products', 'products.id', '=', 'transaction_items.product_id')
+                ->leftJoin('product_groups', 'product_groups.id', '=', 'products.product_group_id')
+                ->whereIn('transaction_items.transaction_id', $chunk->modelKeys())
+                ->orderBy('transaction_items.id')
+                ->get([
+                    'transaction_items.transaction_id',
+                    'products.name as product_name',
+                    'products.type as product_type',
+                    'product_groups.name as group_name',
+                    'transaction_items.unit',
+                    'transaction_items.quantity',
+                    'transaction_items.price',
+                ])
+                ->groupBy('transaction_id');
+
+            foreach ($chunk as $transaction) {
+                foreach ($items->get($transaction->id, []) as $item) {
+                    yield $this->row($transaction, $item);
+                }
+            }
+        }
     }
 
     /**
-     * @param  object  $item
+     * @return list<mixed>
      */
-    public function map($item): array
+    private function row(Transaction $transaction, object $item): array
     {
+        $subtotal = (float) $item->price * (int) $item->quantity;
+        $this->count++;
+        $this->subtotal += $subtotal;
+
         return [
-            Transaction::invoiceNumberFor((int) $item->transaction_id, $item->date),
-            self::excelDate($item->date),
+            $transaction->invoice_number,
+            self::date($transaction->date),
             $item->product_name ?? 'Produk tanpa nama',
             self::productType($item->product_type),
             $item->group_name,
             $item->unit,
             (int) $item->quantity,
             (float) $item->price,
-            (float) $item->price * (int) $item->quantity,
-            $item->customer_type_name,
-            $item->cashier_name,
+            $subtotal,
+            $transaction->customer_type_name,
+            $transaction->cashier?->name,
         ];
     }
 
-    protected function totals(): array
+    public function totals(): array
     {
-        $subtotal = (clone $this->items)->reorder()->sum(DB::raw('transaction_items.price * transaction_items.quantity'));
-
-        return ['Total', null, $this->count.' baris', null, null, null, null, null, (float) $subtotal];
+        return ['Total', null, $this->count.' baris', null, null, null, null, null, $this->subtotal];
     }
 }

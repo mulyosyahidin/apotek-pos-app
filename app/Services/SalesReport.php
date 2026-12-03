@@ -49,6 +49,28 @@ class SalesReport
     ];
 
     /**
+     * The filters of the sales per product from a query string (page or
+     * export), invalid values dropped.
+     *
+     * @param  array<string, mixed>  $query
+     * @return array{type: string, group: int|null, customer_type: int|null, search: string|null, sort: string}
+     */
+    public function productFilters(array $query): array
+    {
+        $id = fn (string $key) => filter_var($query[$key] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: null;
+        $text = fn (string $key) => is_scalar($query[$key] ?? null) ? trim((string) $query[$key]) : '';
+        $search = $text('search');
+
+        return [
+            'type' => array_key_exists($text('type'), self::PRODUCT_TYPES) ? $text('type') : 'obat',
+            'group' => $id('group'),
+            'customer_type' => $id('customer_type'),
+            'search' => $search !== '' ? $search : null,
+            'sort' => array_key_exists($text('sort'), self::PRODUCT_SORTS) ? $text('sort') : 'sales',
+        ];
+    }
+
+    /**
      * @param  Builder<\App\Models\Transaction>  $transactions
      * @return array{sales: float, transactions: int, units: int, average: float}
      */
