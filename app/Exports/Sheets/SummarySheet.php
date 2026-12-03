@@ -3,14 +3,13 @@
 namespace App\Exports\Sheets;
 
 use App\Exports\ReportInfo;
-use Maatwebsite\Excel\Concerns\FromArray;
 
 /**
  * "Ringkasan": the overview figures of the period next to those of the
  * period it is compared with, and the sales per customer type and per
  * payment method.
  */
-class SummarySheet extends ReportSheet implements FromArray
+class SummarySheet extends ReportSheet
 {
     /**
      * @param  array{sales: float, transactions: int, units: int, average: float}  $summary
@@ -37,7 +36,7 @@ class SummarySheet extends ReportSheet implements FromArray
         return 'Ringkasan';
     }
 
-    protected function columns(): array
+    public function columns(): array
     {
         return [
             ['Keterangan', 34],
@@ -47,7 +46,7 @@ class SummarySheet extends ReportSheet implements FromArray
         ];
     }
 
-    public function array(): array
+    public function rows(): array
     {
         $rows = [];
 

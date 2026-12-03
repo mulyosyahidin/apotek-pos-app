@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { ArrowDownTrayIcon, FunnelIcon } from '@heroicons/react/24/outline';
 import { Button } from '@/Components/Catalyst/button';
@@ -10,8 +10,9 @@ import {
 } from '@/Components/Catalyst/dialog';
 import { Heading, Subheading } from '@/Components/Catalyst/heading';
 import AdminLayout from '@/Layouts/AdminLayout';
+import ExportDialog from './ExportDialog';
 
-// Each tab exports its own sheets (see ReportController::export).
+// Each tab exports its own sheets (see SalesReportExporter::export).
 const tabs = [
     { label: 'Overview', routeName: 'reports.index', exportTab: 'overview' },
     { label: 'Rekap Harian', routeName: 'reports.daily', exportTab: 'daily' },
@@ -32,15 +33,16 @@ export default function ReportLayout({
     routeName,
     // Query kept when the period changes (search, per page, ...).
     transactionFilters,
-    // The filters of the current tab sent with the Excel download.
+    // The filters of the current tab sent with the Excel export.
     exportFilters,
     // The cashier's own list: no export and no report tabs.
     cashier = false,
     children,
 }) {
-    const exportTab = tabs.find(
-        (tab) => tab.routeName === routeName,
-    )?.exportTab;
+    const currentTab = tabs.find((tab) => tab.routeName === routeName);
+    const { timeAsText } = usePage().props;
+
+    const [isExportDialogOpen, setIsExportDialogOpen] = useState(false);
 
     const [isFilterDialogOpen, setIsFilterDialogOpen] = useState(false);
     const [selectedTime, setSelectedTime] = useState(period.time);
@@ -88,18 +90,15 @@ export default function ReportLayout({
                     </Heading>
                     <div className="flex items-center gap-3">
                         {!cashier && (
-                            <a
-                                href={route('reports.export', {
-                                    ...period,
-                                    ...exportFilters,
-                                    tab: exportTab,
-                                })}
-                                title="Download Excel"
-                                aria-label="Download Excel"
+                            <button
+                                type="button"
+                                onClick={() => setIsExportDialogOpen(true)}
+                                title="Export Excel"
+                                aria-label="Export Excel"
                                 className="inline-flex"
                             >
                                 <ArrowDownTrayIcon className="h-6 w-6 text-gray-500 dark:text-zinc-400" />
-                            </a>
+                            </button>
                         )}
                         <button
                             type="button"
@@ -141,6 +140,20 @@ export default function ReportLayout({
                 )}
                 {children}
             </AdminLayout>
+
+            {!cashier && (
+                <ExportDialog
+                    open={isExportDialogOpen}
+                    onClose={() => setIsExportDialogOpen(false)}
+                    tabLabel={currentTab?.label ?? 'Transaksi'}
+                    periodText={timeAsText}
+                    params={{
+                        ...period,
+                        ...exportFilters,
+                        tab: currentTab?.exportTab,
+                    }}
+                />
+            )}
 
             <Dialog
                 open={isFilterDialogOpen}
