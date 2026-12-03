@@ -27,6 +27,8 @@ class Transaction extends Model
         'paid_amount',
         'change_amount',
         'payment_type',
+        'payment_method_id',
+        'payment_method_name',
         'customer_type_id',
         'customer_type_name',
     ];
@@ -132,6 +134,38 @@ class Transaction extends Model
     public function customerType(): BelongsTo
     {
         return $this->belongsTo(CustomerType::class);
+    }
+
+    /**
+     * Get the payment method the sale was paid with. Show payment_method_name
+     * on receipts and reports: it is the name at the time of the sale.
+     *
+     * @return BelongsTo<PaymentMethod, $this>
+     */
+    public function paymentMethod(): BelongsTo
+    {
+        return $this->belongsTo(PaymentMethod::class);
+    }
+
+    /**
+     * The payment method's name as printed next to the amount paid.
+     */
+    public function paymentLabel(): string
+    {
+        return $this->payment_method_name ?: 'Tunai';
+    }
+
+    /**
+     * Whether receipts show the "Kembali" line: always when there is change,
+     * and for a method that gives change (cash) also when it is zero. A
+     * QRIS or transfer payment is always the exact total, so it has none.
+     */
+    public function showsChange(): bool
+    {
+        // A sale without a method shows it, as receipts did before.
+        return (float) $this->change_amount > 0
+            || $this->payment_method_id === null
+            || $this->paymentMethod->gives_change;
     }
 
     /**

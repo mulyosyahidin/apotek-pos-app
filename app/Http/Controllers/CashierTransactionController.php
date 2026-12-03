@@ -58,6 +58,7 @@ class CashierTransactionController extends Controller
         $transaction->loadMissing([
             'items.product' => fn ($query) => $query->withTrashed(),
             'cashier',
+            'paymentMethod',
         ]);
 
         return Inertia::render('CashierTransactions/Show', [

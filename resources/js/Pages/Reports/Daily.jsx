@@ -1,4 +1,5 @@
 import { Link } from '@inertiajs/react';
+import { useState } from 'react';
 import { ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 import {
     Table,
@@ -29,14 +30,24 @@ function dayLabel(date) {
 
 const numberCell = 'text-right tabular-nums';
 
+// The extra columns: sales per customer type or per payment method.
+const breakdowns = [
+    { key: 'types', label: 'Tipe Pembeli' },
+    { key: 'methods', label: 'Metode Bayar' },
+];
+
 export default function ReportDaily({
     period,
     timeAsText,
     types,
+    methods,
     rows,
     totals,
     meta,
 }) {
+    const [breakdown, setBreakdown] = useState('types');
+    const groups = breakdown === 'methods' ? methods : types;
+
     return (
         <ReportLayout period={period} routeName="reports.daily">
             <p className="mt-6 text-sm text-zinc-600 dark:text-zinc-400">
@@ -44,6 +55,33 @@ export default function ReportDaily({
                 {number.format(totals.transactions)} transaksi · Omzet{' '}
                 {formatRupiah(totals.sales)}
             </p>
+
+            {rows.length > 0 && (
+                <div
+                    role="group"
+                    aria-label="Rincian omzet per"
+                    className="mt-4 flex flex-wrap items-center gap-2 text-sm"
+                >
+                    <span className="text-zinc-500 dark:text-zinc-400">
+                        Rincian omzet per:
+                    </span>
+                    {breakdowns.map((item) => (
+                        <button
+                            key={item.key}
+                            type="button"
+                            aria-pressed={breakdown === item.key}
+                            onClick={() => setBreakdown(item.key)}
+                            className={`cursor-pointer rounded-md px-2.5 py-1 font-medium ring-1 ring-inset ${
+                                breakdown === item.key
+                                    ? 'bg-zinc-900 text-white ring-zinc-900 dark:bg-white dark:text-zinc-900 dark:ring-white'
+                                    : 'text-zinc-700 ring-zinc-300 hover:bg-zinc-50 dark:text-zinc-300 dark:ring-white/15 dark:hover:bg-white/5'
+                            }`}
+                        >
+                            {item.label}
+                        </button>
+                    ))}
+                </div>
+            )}
 
             {rows.length > 0 ? (
                 <>
@@ -63,12 +101,12 @@ export default function ReportDaily({
                                 <TableHeader className="text-right">
                                     Rata-rata
                                 </TableHeader>
-                                {types.map((type) => (
+                                {groups.map((group) => (
                                     <TableHeader
-                                        key={type.id}
+                                        key={group.id}
                                         className="text-right"
                                     >
-                                        {type.name}
+                                        {group.name}
                                     </TableHeader>
                                 ))}
                             </TableRow>
@@ -123,13 +161,14 @@ export default function ReportDaily({
                                                 Math.round(row.average),
                                             )}
                                         </TableCell>
-                                        {types.map((type) => (
+                                        {groups.map((group) => (
                                             <TableCell
-                                                key={type.id}
+                                                key={group.id}
                                                 className={numberCell}
                                             >
                                                 {formatRupiah(
-                                                    row.types[type.id] ?? 0,
+                                                    row[breakdown][group.id] ??
+                                                        0,
                                                 )}
                                             </TableCell>
                                         ))}
@@ -157,13 +196,13 @@ export default function ReportDaily({
                                 <TableCell className={numberCell}>
                                     {formatRupiah(Math.round(totals.average))}
                                 </TableCell>
-                                {types.map((type) => (
+                                {groups.map((group) => (
                                     <TableCell
-                                        key={type.id}
+                                        key={group.id}
                                         className={numberCell}
                                     >
                                         {formatRupiah(
-                                            totals.types[type.id] ?? 0,
+                                            totals[breakdown][group.id] ?? 0,
                                         )}
                                     </TableCell>
                                 ))}

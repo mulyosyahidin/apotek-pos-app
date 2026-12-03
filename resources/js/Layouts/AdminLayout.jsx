@@ -20,6 +20,7 @@ import {
     ClipboardDocumentCheckIcon,
     ClipboardDocumentListIcon,
     Cog6ToothIcon,
+    CreditCardIcon,
     CubeIcon,
     HomeIcon,
     IdentificationIcon,
@@ -293,6 +294,17 @@ export default function AdminLayout({ children }) {
                                 >
                                     <IdentificationIcon />
                                     <SidebarLabel>Tipe Pembeli</SidebarLabel>
+                                </SidebarItem>
+                                <SidebarItem
+                                    href={route('payment-methods.index')}
+                                    current={pathname.startsWith(
+                                        '/payment-methods',
+                                    )}
+                                >
+                                    <CreditCardIcon />
+                                    <SidebarLabel>
+                                        Metode Pembayaran
+                                    </SidebarLabel>
                                 </SidebarItem>
                             </SidebarSection>
                         )}

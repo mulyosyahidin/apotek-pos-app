@@ -78,8 +78,10 @@
     <table>
         <tr class="grand"><td>TOTAL</td><td class="right">{{ $number($transaction->total_price) }}</td></tr>
         @if ($transaction->paid_amount !== null)
-            <tr><td>Tunai</td><td class="right">{{ $number($transaction->paid_amount) }}</td></tr>
-            <tr><td>Kembali</td><td class="right">{{ $number($transaction->change_amount) }}</td></tr>
+            <tr><td>{{ $transaction->paymentLabel() }}</td><td class="right">{{ $number($transaction->paid_amount) }}</td></tr>
+            @if ($transaction->showsChange())
+                <tr><td>Kembali</td><td class="right">{{ $number($transaction->change_amount) }}</td></tr>
+            @endif
         @endif
     </table>
 

@@ -99,6 +99,7 @@ class ReceiptRenderer
         $transaction->loadMissing([
             'items.product' => fn ($query) => $query->withTrashed(),
             'cashier',
+            'paymentMethod',
         ]);
 
         // Safety net: every sale should already have a code (migration, sale).
@@ -120,7 +121,7 @@ class ReceiptRenderer
      */
     public function publicHtml(Transaction $transaction, bool $forPdf = false): string
     {
-        $transaction->loadMissing(['items.product' => fn ($query) => $query->withTrashed()]);
+        $transaction->loadMissing(['items.product' => fn ($query) => $query->withTrashed(), 'paymentMethod']);
 
         return view('receipts.public', [
             'transaction' => $transaction,

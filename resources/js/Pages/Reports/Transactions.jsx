@@ -136,6 +136,7 @@ export default function ReportTransactions({
                                 <TableHeader>Total</TableHeader>
                                 <TableHeader>Tanggal</TableHeader>
                                 <TableHeader>Kasir</TableHeader>
+                                <TableHeader>Metode Bayar</TableHeader>
                                 <TableHeader>Status Bayar</TableHeader>
                                 <TableHeader></TableHeader>
                             </TableRow>
@@ -165,6 +166,9 @@ export default function ReportTransactions({
                                         </TableCell>
                                         <TableCell className="text-zinc-500 dark:text-zinc-400">
                                             {item.cashier.name}
+                                        </TableCell>
+                                        <TableCell className="text-zinc-500 dark:text-zinc-400">
+                                            {item.payment_method_name || '—'}
                                         </TableCell>
                                         <TableCell className="text-zinc-500 dark:text-zinc-400">
                                             {transactionPaymentType(

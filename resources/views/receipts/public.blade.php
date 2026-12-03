@@ -166,8 +166,10 @@
         <tr><td>Jumlah barang</td><td class="num">{{ $transaction->total_items }}</td></tr>
         <tr class="total"><td>Total</td><td class="num">{{ $rupiah($transaction->total_price) }}</td></tr>
         @if ($transaction->paid_amount !== null)
-            <tr><td>Tunai</td><td class="num">{{ $rupiah($transaction->paid_amount) }}</td></tr>
-            <tr><td>Kembali</td><td class="num">{{ $rupiah($transaction->change_amount) }}</td></tr>
+            <tr><td>{{ $transaction->paymentLabel() }}</td><td class="num">{{ $rupiah($transaction->paid_amount) }}</td></tr>
+            @if ($transaction->showsChange())
+                <tr><td>Kembali</td><td class="num">{{ $rupiah($transaction->change_amount) }}</td></tr>
+            @endif
         @endif
     </table>
 

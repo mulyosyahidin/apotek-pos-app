@@ -160,6 +160,7 @@ Route::group(['middleware' => ['auth']], function () {
         Route::resource('cashiers', \App\Http\Controllers\CashierUserController::class)->except('destroy');
         Route::resource('suppliers', \App\Http\Controllers\SupplierController::class);
         Route::resource('customer-types', \App\Http\Controllers\CustomerTypeController::class)->except('show');
+        Route::resource('payment-methods', \App\Http\Controllers\PaymentMethodController::class)->except('show');
     });
 });
 

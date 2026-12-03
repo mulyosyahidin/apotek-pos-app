@@ -94,11 +94,48 @@ function SummaryCards({ summary, comparison }) {
     );
 }
 
+// What each payment method brought in: what should be in the cash drawer,
+// on the QRIS account, and so on.
+function PaymentMethodSales({ methods, totalSales }) {
+    if (methods.length === 0) {
+        return null;
+    }
+
+    return (
+        <section aria-label="Penjualan per metode pembayaran" className="mt-6">
+            <h2 className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                Per Metode Pembayaran
+            </h2>
+            <dl className="mt-2 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                {methods.map((method) => (
+                    <div
+                        key={method.id}
+                        className="min-w-0 rounded-xl border border-zinc-200 p-4 dark:border-zinc-700"
+                    >
+                        <dt className="truncate text-sm text-zinc-500 dark:text-zinc-400">
+                            {method.name}
+                        </dt>
+                        <dd className="mt-1 break-words text-lg font-semibold tabular-nums text-zinc-950 dark:text-white">
+                            {formatRupiah(method.sales)}
+                        </dd>
+                        <dd className="mt-1 text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
+                            {number.format(method.transactions)} transaksi
+                            {totalSales > 0 &&
+                                ` · ${percent.format(method.sales / totalSales)}`}
+                        </dd>
+                    </div>
+                ))}
+            </dl>
+        </section>
+    );
+}
+
 export default function ReportsIndex({
     period,
     timeAsText,
     summary,
     comparison,
+    paymentMethods,
     salesTrend,
     topProducts,
     topProductsBySales,
@@ -134,6 +171,7 @@ export default function ReportsIndex({
     timeAsText = current?.timeAsText ?? timeAsText;
     summary = current?.summary ?? summary;
     comparison = current ? current.comparison : comparison;
+    paymentMethods = current?.paymentMethods ?? paymentMethods;
     salesTrend = current?.salesTrend ?? salesTrend;
     topProducts = current?.topProducts ?? topProducts;
     topProductsBySales = current?.topProductsBySales ?? topProductsBySales;
@@ -146,6 +184,11 @@ export default function ReportsIndex({
             </p>
 
             <SummaryCards summary={summary} comparison={comparison} />
+
+            <PaymentMethodSales
+                methods={paymentMethods}
+                totalSales={summary.sales}
+            />
 
             <div className="mt-8">
                 <SalesCharts

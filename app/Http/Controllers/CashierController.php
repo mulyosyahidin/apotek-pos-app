@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\ProductStatus;
 use App\Enums\StockTransactionType;
 use App\Models\CustomerType;
+use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\Product_stock_history;
 use App\Models\Transaction;
@@ -28,6 +29,12 @@ class CashierController extends Controller
                 Rule::exists('customer_types', 'id')->where('is_active', true),
             ],
             'payment_type' => 'required|string|in:paid-off',
+            // Optional: a sale sent without it is recorded with the default method.
+            'payment_method_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('payment_methods', 'id')->where('is_active', true),
+            ],
             // Optional: a sale sent without it is recorded as exact payment.
             'paid_amount' => 'nullable|numeric|min:0',
             'items' => 'required|array',
@@ -47,6 +54,9 @@ class CashierController extends Controller
             'payment_type.required' => 'Tipe pembayaran tidak boleh kosong',
             'payment_type.string' => 'Tipe pembayaran harus berupa teks',
             'payment_type.in' => 'Tipe pembayaran harus "paid-off"',
+
+            'payment_method_id.integer' => 'Metode pembayaran tidak valid',
+            'payment_method_id.exists' => 'Metode pembayaran tidak ditemukan atau sudah nonaktif',
 
             'paid_amount.numeric' => 'Uang bayar harus berupa angka',
             'paid_amount.min' => 'Uang bayar tidak boleh negatif',
@@ -70,13 +80,16 @@ class CashierController extends Controller
 
         $user = $request->user();
         $customerType = CustomerType::findOrFail($request->integer('customer_type_id'));
+        $paymentMethod = $request->filled('payment_method_id')
+            ? PaymentMethod::findOrFail($request->integer('payment_method_id'))
+            : PaymentMethod::default();
 
         // One DB transaction with row locks: either the whole sale is saved or nothing is,
         // and two cashiers cannot sell the same stock at the same time.
         $stock = app(ProductStockService::class);
         $opnameGuard = app(StockOpnameSalesGuard::class);
 
-        $failure = DB::transaction(function () use ($request, $quantities, $user, $customerType, $stock, $opnameGuard) {
+        $failure = DB::transaction(function () use ($request, $quantities, $user, $customerType, $paymentMethod, $stock, $opnameGuard) {
             $products = Product::whereIn('id', $quantities->keys())
                 ->with(['prices' => fn ($query) => $query->where('customer_type_id', $customerType->id)])
                 ->orderBy('id')
@@ -116,8 +129,11 @@ class CashierController extends Controller
             }
 
             // The sale is recorded as paid off, so the cash must cover the
-            // total computed here (not the one the page showed).
-            $paidAmount = $request->filled('paid_amount') ? (float) $request->input('paid_amount') : $totalPrice;
+            // total computed here (not the one the page showed). A method
+            // without change (QRIS, transfer, card) is always the exact total.
+            $paidAmount = $paymentMethod->gives_change && $request->filled('paid_amount')
+                ? (float) $request->input('paid_amount')
+                : $totalPrice;
 
             if ($paidAmount < $totalPrice) {
                 return 'Uang bayar kurang dari total belanja (Rp '.number_format($totalPrice, 0, ',', '.').').';
@@ -133,6 +149,9 @@ class CashierController extends Controller
                 'paid_amount' => $paidAmount,
                 'change_amount' => $paidAmount - $totalPrice,
                 'payment_type' => $request->payment_type,
+                // The name is copied so renaming the method later does not change this sale.
+                'payment_method_id' => $paymentMethod->id,
+                'payment_method_name' => $paymentMethod->name,
                 // The name is copied so renaming the type later does not change this sale.
                 'customer_type_id' => $customerType->id,
                 'customer_type_name' => $customerType->name,
