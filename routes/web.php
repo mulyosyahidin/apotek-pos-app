@@ -98,6 +98,25 @@ Route::group(['middleware' => ['auth']], function () {
         Route::patch('/stock-events/{stockEvent}/items/{item}', [\App\Http\Controllers\StockEventController::class, 'updateItem'])->whereNumber(['stockEvent', 'item'])->name('stock-events.items.update');
         Route::delete('/stock-events/{stockEvent}/items/{item}', [\App\Http\Controllers\StockEventController::class, 'destroyItem'])->whereNumber(['stockEvent', 'item'])->name('stock-events.items.destroy');
         Route::post('/stock-events/{stockEvent}/submit', [\App\Http\Controllers\StockEventController::class, 'submit'])->whereNumber('stockEvent')->name('stock-events.submit');
+
+        // Stock out (Barang Keluar): cashiers and admins enter it per batch; a
+        // cashier submits it for an admin's approval (admin group below).
+        Route::controller(\App\Http\Controllers\StockOutController::class)
+            ->prefix('stock-outs')
+            ->name('stock-outs.')
+            ->whereNumber(['stockEvent', 'item', 'product'])
+            ->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::post('/', 'store')->name('store');
+                Route::get('/{stockEvent}', 'show')->name('show');
+                Route::patch('/{stockEvent}', 'update')->name('update');
+                Route::get('/{stockEvent}/products/{product}/batches', 'batches')->name('batches');
+                Route::post('/{stockEvent}/items', 'storeItem')->name('items.store');
+                Route::patch('/{stockEvent}/items/{item}', 'updateItem')->name('items.update');
+                Route::delete('/{stockEvent}/items/{item}', 'destroyItem')->name('items.destroy');
+                Route::post('/{stockEvent}/submit', 'submit')->name('submit');
+                Route::post('/{stockEvent}/cancel', 'cancel')->name('cancel');
+            });
     });
 
     Route::middleware('role:admin')->group(function () {
@@ -107,6 +126,16 @@ Route::group(['middleware' => ['auth']], function () {
         // completes or cancels a receipt (stock only changes on completion).
         Route::post('/stock-events/{stockEvent}/complete', [\App\Http\Controllers\StockEventController::class, 'complete'])->whereNumber('stockEvent')->name('stock-events.complete');
         Route::post('/stock-events/{stockEvent}/cancel', [\App\Http\Controllers\StockEventController::class, 'cancel'])->whereNumber('stockEvent')->name('stock-events.cancel');
+
+        // Stock out approval: only an admin takes the stock out of the batches.
+        Route::controller(\App\Http\Controllers\StockOutController::class)
+            ->prefix('stock-outs')
+            ->name('stock-outs.')
+            ->whereNumber('stockEvent')
+            ->group(function () {
+                Route::post('/{stockEvent}/return', 'returnToSubmitter')->name('return');
+                Route::post('/{stockEvent}/complete', 'complete')->name('complete');
+            });
 
         // Stock opname review: only an admin sees the system stock and applies the counts.
         Route::controller(\App\Http\Controllers\StockOpnameController::class)

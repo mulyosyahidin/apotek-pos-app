@@ -14,6 +14,7 @@ import {
     UserCircleIcon,
 } from '@heroicons/react/16/solid';
 import {
+    ArchiveBoxXMarkIcon,
     ChartPieIcon,
     CircleStackIcon,
     ClockIcon,
@@ -252,6 +253,14 @@ export default function AdminLayout({ children }) {
                             >
                                 <InboxArrowDownIcon />
                                 <SidebarLabel>Penerimaan Barang</SidebarLabel>
+                            </SidebarItem>
+
+                            <SidebarItem
+                                href={route('stock-outs.index')}
+                                current={pathname.startsWith('/stock-outs')}
+                            >
+                                <ArchiveBoxXMarkIcon />
+                                <SidebarLabel>Barang Keluar</SidebarLabel>
                             </SidebarItem>
 
                             <SidebarItem
