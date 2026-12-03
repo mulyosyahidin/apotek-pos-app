@@ -134,6 +134,7 @@ export default function CashierTransactions({
                                 <TableHeader>Tipe Pembeli</TableHeader>
                                 <TableHeader>Total</TableHeader>
                                 <TableHeader>Tanggal</TableHeader>
+                                <TableHeader>Metode Bayar</TableHeader>
                                 <TableHeader>Status Bayar</TableHeader>
                                 <TableHeader></TableHeader>
                             </TableRow>
@@ -160,6 +161,9 @@ export default function CashierTransactions({
                                         </TableCell>
                                         <TableCell className="text-zinc-500 dark:text-zinc-400">
                                             {formatDateWithTime(item.date)}
+                                        </TableCell>
+                                        <TableCell className="text-zinc-500 dark:text-zinc-400">
+                                            {item.payment_method_name || '—'}
                                         </TableCell>
                                         <TableCell className="text-zinc-500 dark:text-zinc-400">
                                             {transactionPaymentType(

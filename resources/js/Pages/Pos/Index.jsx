@@ -21,18 +21,22 @@ import SweetAlert2 from 'react-sweetalert2';
 
 export default function PosIndex({
     customerTypes,
+    paymentMethods,
     receiptSettings,
     lastSale,
     stockOpnameBlock,
 }) {
     const defaultCustomerType =
         customerTypes.find((type) => type.is_default) ?? customerTypes[0];
+    const defaultPaymentMethod =
+        paymentMethods.find((method) => method.is_default) ?? paymentMethods[0];
 
     const { data, setData, post, processing, errors, reset, transform } =
         useForm({
             name: '',
             phone_number: '',
             payment_type: 'paid-off',
+            payment_method_id: defaultPaymentMethod?.id ?? '',
             customer_type_id: defaultCustomerType?.id ?? '',
             items: [],
         });
@@ -95,8 +99,14 @@ export default function PosIndex({
         Number(item.sell_prices[data.customer_type_id] ?? item.general_price);
     const subtotalOf = (item) => item.quantity * priceOf(item);
     const total = items.reduce((sum, item) => sum + subtotalOf(item), 0);
+    const paymentMethod = paymentMethods.find(
+        (method) => method.id === Number(data.payment_method_id),
+    );
+    // QRIS, transfer and cards are always paid exactly: only cash has change.
+    const givesChange = paymentMethod?.gives_change ?? true;
+    const paidAmount = givesChange ? Number(pay || 0) : total;
     // Negative when the payment is short, so the cashier sees how much is missing.
-    const cashback = Number(pay || 0) - total;
+    const cashback = paidAmount - total;
     // The sale is always recorded as paid off, so the payment must cover the total.
     const isPayShort = items.length > 0 && cashback < 0;
     const expiredItems = items.filter((item) => isExpired(item.expire_date));
@@ -240,10 +250,15 @@ export default function PosIndex({
     const submit = (e) => {
         e.preventDefault();
 
-        // The cash handed over, stored for the receipt (Tunai / Kembali).
+        // The money handed over, stored for the receipt (method / Kembali).
+        // Without change the payment is the total; the server enforces it too.
         transform((values) => ({
             ...values,
-            paid_amount: pay === '' ? null : Number(pay),
+            paid_amount: givesChange
+                ? pay === ''
+                    ? null
+                    : Number(pay)
+                : total,
         }));
 
         post(route('cashier.store'), {
@@ -448,10 +463,10 @@ export default function PosIndex({
                         <div className="space-y-5">
                             <div>
                                 <label
-                                    htmlFor="payment-type"
+                                    htmlFor="payment-method"
                                     className="block text-sm font-medium leading-6 text-gray-900 dark:text-white"
                                 >
-                                    Pembayaran
+                                    Metode Pembayaran
                                 </label>
                                 <div className="relative mt-2 rounded-md shadow-sm">
                                     <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
@@ -460,12 +475,25 @@ export default function PosIndex({
                                             className="h-5 w-5 text-gray-400 dark:text-zinc-500"
                                         />
                                     </div>
-                                    <input
-                                        id="payment-type"
-                                        type="text"
-                                        value="Lunas"
-                                        className="block w-full rounded-md border-0 bg-white py-1.5 pl-10 text-gray-900 ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 dark:bg-white/[2.5%] dark:text-white dark:ring-white/10 dark:placeholder:text-zinc-500 sm:text-sm sm:leading-6"
-                                        disabled={true}
+                                    <select
+                                        id="payment-method"
+                                        name="payment_method_id"
+                                        value={data.payment_method_id}
+                                        onChange={handleChange}
+                                        className="block w-full rounded-md border-0 bg-white py-1.5 pl-10 text-gray-900 ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 dark:bg-white/5 dark:text-white dark:ring-white/10 dark:*:bg-zinc-800 dark:*:text-white sm:text-sm sm:leading-6"
+                                    >
+                                        {paymentMethods.map((method) => (
+                                            <option
+                                                key={method.id}
+                                                value={method.id}
+                                            >
+                                                {method.name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <InputError
+                                        message={errors.payment_method_id}
+                                        className="mt-2"
                                     />
                                 </div>
                             </div>
@@ -702,19 +730,21 @@ export default function PosIndex({
                                     type="text"
                                     inputMode="numeric"
                                     value={
-                                        pay === ''
-                                            ? ''
-                                            : `Rp ${pay.toLocaleString('id-ID')}`
+                                        !givesChange
+                                            ? `Rp ${total.toLocaleString('id-ID')}`
+                                            : pay === ''
+                                              ? ''
+                                              : `Rp ${pay.toLocaleString('id-ID')}`
                                     }
                                     onChange={handlePayChange}
-                                    disabled={total === 0}
+                                    disabled={total === 0 || !givesChange}
                                     className="block w-full rounded-md border-0 bg-white px-3 py-2.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 dark:bg-white/5 dark:text-white dark:ring-white/10 dark:placeholder:text-zinc-500 sm:text-sm sm:leading-6"
                                 />
                             </div>
                             <Button
                                 outline
                                 className="shrink-0 cursor-pointer"
-                                disabled={total === 0}
+                                disabled={total === 0 || !givesChange}
                                 onClick={() => setPay(total)}
                             >
                                 Uang pas

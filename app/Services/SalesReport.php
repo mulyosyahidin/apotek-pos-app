@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\CustomerType;
+use App\Models\PaymentMethod;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
@@ -27,6 +28,18 @@ class SalesReport
         'none' => 'Tanpa jenis',
         'all' => 'Semua jenis',
     ];
+
+    /**
+     * The ways sales are broken down: the id and the name copied at the sale
+     * (transactions columns) and the master data model of each.
+     */
+    private const GROUPS = [
+        'types' => ['id' => 'customer_type_id', 'name' => 'customer_type_name', 'model' => CustomerType::class],
+        'methods' => ['id' => 'payment_method_id', 'name' => 'payment_method_name', 'model' => PaymentMethod::class],
+    ];
+
+    /** Name of the group of sales saved without a payment method. */
+    private const MISSING_NAME = 'Tidak tercatat';
 
     /** How the sales per product can be ordered. */
     public const PRODUCT_SORTS = [
@@ -64,16 +77,38 @@ class SalesReport
      */
     public function salesByCustomerType(Builder $transactions): array
     {
+        return $this->salesBy($transactions, 'types');
+    }
+
+    /**
+     * Sales per payment method, in the order admins set for the methods:
+     * what should be in the cash drawer, on the QRIS account, and so on.
+     *
+     * @param  Builder<\App\Models\Transaction>  $transactions
+     * @return list<array{id: int, name: string, sales: float, transactions: int}>
+     */
+    public function salesByPaymentMethod(Builder $transactions): array
+    {
+        return $this->salesBy($transactions, 'methods');
+    }
+
+    /**
+     * @param  Builder<\App\Models\Transaction>  $transactions
+     * @param  key-of<self::GROUPS>  $group
+     * @return list<array{id: int, name: string, sales: float, transactions: int}>
+     */
+    private function salesBy(Builder $transactions, string $group): array
+    {
         $rows = (clone $transactions)->toBase()
-            ->selectRaw('customer_type_id, MAX(customer_type_name) as type_name, COUNT(*) as transactions, SUM(total_price) as sales')
-            ->groupBy('customer_type_id')
+            ->selectRaw($this->groupColumns($group).', COUNT(*) as transactions, SUM(total_price) as sales')
+            ->groupByRaw($this->groupId($group))
             ->get();
 
-        return $this->customerTypes($rows)
-            ->map(function (array $type) use ($rows) {
-                $row = $rows->firstWhere('customer_type_id', $type['id']);
+        return $this->groups($rows, $group)
+            ->map(function (array $item) use ($rows) {
+                $row = $rows->firstWhere('group_id', $item['id']);
 
-                return $type + [
+                return $item + [
                     'sales' => (float) $row->sales,
                     'transactions' => (int) $row->transactions,
                 ];
@@ -91,8 +126,9 @@ class SalesReport
      * @param  array{0: Carbon, 1: Carbon}|null  $range
      * @return array{
      *     types: list<array{id: int, name: string}>,
-     *     rows: list<array{date: string, transactions: int, units: int, sales: float, average: float, types: array<int, float>}>,
-     *     totals: array{transactions: int, units: int, sales: float, average: float, types: array<int, float>}
+     *     methods: list<array{id: int, name: string}>,
+     *     rows: list<array{date: string, transactions: int, units: int, sales: float, average: float, types: array<int, float>, methods: array<int, float>}>,
+     *     totals: array{transactions: int, units: int, sales: float, average: float, types: array<int, float>, methods: array<int, float>}
      * }
      */
     public function dailyRecap(Builder $transactions, ?array $range): array
@@ -104,13 +140,19 @@ class SalesReport
             ->get()
             ->keyBy('day');
 
-        $byType = (clone $transactions)->toBase()
-            ->selectRaw('SUBSTR(date, 1, 10) as day, customer_type_id, MAX(customer_type_name) as type_name, SUM(total_price) as sales')
-            ->groupBy('day', 'customer_type_id')
-            ->get();
+        // Sales per day of each customer type and each payment method.
+        $groups = [];
+        $groupSales = [];
 
-        $types = $this->customerTypes($byType)->values();
-        $typeSales = $byType->groupBy('day');
+        foreach (array_keys(self::GROUPS) as $group) {
+            $byGroup = (clone $transactions)->toBase()
+                ->selectRaw('SUBSTR(date, 1, 10) as day, '.$this->groupColumns($group).', SUM(total_price) as sales')
+                ->groupByRaw('SUBSTR(date, 1, 10), '.$this->groupId($group))
+                ->get();
+
+            $groups[$group] = $this->groups($byGroup, $group)->values();
+            $groupSales[$group] = $byGroup->groupBy('day');
+        }
 
         $today = Carbon::today();
         $start = $range ? $range[0]->copy()->startOfDay() : ($days->isNotEmpty() ? Carbon::parse($days->keys()->min()) : null);
@@ -126,18 +168,23 @@ class SalesReport
         }
 
         $rows = [];
-        $totals = ['transactions' => 0, 'units' => 0, 'sales' => 0.0, 'average' => 0.0, 'types' => []];
+        $totals = ['transactions' => 0, 'units' => 0, 'sales' => 0.0, 'average' => 0.0, 'types' => [], 'methods' => []];
 
         for ($day = $end->copy(); $start && $day->gte($start); $day->subDay()) {
             $date = $day->toDateString();
             $row = $days->get($date);
             $count = (int) ($row->transactions ?? 0);
             $sales = (float) ($row->sales ?? 0);
-            $perType = [];
+            $perGroup = [];
 
-            foreach ($types as $type) {
-                $perType[$type['id']] = (float) ($typeSales->get($date)?->firstWhere('customer_type_id', $type['id'])->sales ?? 0);
-                $totals['types'][$type['id']] = ($totals['types'][$type['id']] ?? 0.0) + $perType[$type['id']];
+            foreach ($groups as $group => $items) {
+                $perGroup[$group] = [];
+
+                foreach ($items as $item) {
+                    $value = (float) ($groupSales[$group]->get($date)?->firstWhere('group_id', $item['id'])->sales ?? 0);
+                    $perGroup[$group][$item['id']] = $value;
+                    $totals[$group][$item['id']] = ($totals[$group][$item['id']] ?? 0.0) + $value;
+                }
             }
 
             $rows[] = [
@@ -146,7 +193,8 @@ class SalesReport
                 'units' => (int) ($row->units ?? 0),
                 'sales' => $sales,
                 'average' => $count > 0 ? $sales / $count : 0.0,
-                'types' => $perType,
+                'types' => $perGroup['types'],
+                'methods' => $perGroup['methods'],
             ];
 
             $totals['transactions'] += $count;
@@ -157,7 +205,8 @@ class SalesReport
         $totals['average'] = $totals['transactions'] > 0 ? $totals['sales'] / $totals['transactions'] : 0.0;
 
         return [
-            'types' => $types->map(fn (array $type) => ['id' => $type['id'], 'name' => $type['name']])->all(),
+            'types' => $groups['types']->all(),
+            'methods' => $groups['methods']->all(),
             'rows' => $rows,
             'totals' => $totals,
         ];
@@ -255,24 +304,47 @@ class SalesReport
     }
 
     /**
-     * The customer types found in grouped rows (customer_type_id and the
-     * type_name copied at the sale), named by their current name, in the
-     * order admins set; a type that no longer exists keeps its old name.
+     * The id of a group, 0 for sales saved without one.
+     *
+     * @param  key-of<self::GROUPS>  $group
+     */
+    private function groupId(string $group): string
+    {
+        return 'COALESCE('.self::GROUPS[$group]['id'].', 0)';
+    }
+
+    /**
+     * The select columns group_id and group_name (the name copied at the sale).
+     *
+     * @param  key-of<self::GROUPS>  $group
+     */
+    private function groupColumns(string $group): string
+    {
+        return $this->groupId($group).' as group_id, MAX('.self::GROUPS[$group]['name'].') as group_name';
+    }
+
+    /**
+     * The customer types or payment methods found in grouped rows, named by
+     * their current name, in the order admins set; one that no longer exists
+     * keeps its old name, and sales without one come last.
      *
      * @param  Collection<int, \stdClass>  $rows
+     * @param  key-of<self::GROUPS>  $group
      * @return Collection<int, array{id: int, name: string}>
      */
-    private function customerTypes(Collection $rows): Collection
+    private function groups(Collection $rows, string $group): Collection
     {
-        $ids = $rows->pluck('customer_type_id')->unique()->map(fn ($id) => (int) $id);
-        $current = CustomerType::whereIn('id', $ids)->ordered()->get(['id', 'name']);
-        $missing = $ids->diff($current->pluck('id'))->sort();
+        $rows = $rows->each(fn (\stdClass $row) => $row->group_id = (int) $row->group_id);
+        $ids = $rows->pluck('group_id')->unique();
+        $model = self::GROUPS[$group]['model'];
+        $current = $model::query()->whereIn('id', $ids)->ordered()->get(['id', 'name']);
+        $missing = $ids->diff($current->pluck('id'))->sortBy(fn (int $id) => $id === 0 ? PHP_INT_MAX : $id);
 
         return $current
-            ->map(fn (CustomerType $type) => ['id' => $type->id, 'name' => $type->name])
+            ->map(fn (CustomerType|PaymentMethod $item) => ['id' => (int) $item->id, 'name' => (string) $item->name])
             ->concat($missing->map(fn (int $id) => [
                 'id' => $id,
-                'name' => (string) $rows->firstWhere('customer_type_id', $id)->type_name,
+                'name' => $id === 0 ? self::MISSING_NAME : (string) $rows->firstWhere('group_id', $id)->group_name,
             ]))
             ->values();
     }

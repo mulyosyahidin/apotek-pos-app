@@ -20,6 +20,7 @@ import {
     ClipboardDocumentCheckIcon,
     ClipboardDocumentListIcon,
     Cog6ToothIcon,
+    CreditCardIcon,
     CubeIcon,
     HomeIcon,
     IdentificationIcon,
@@ -74,6 +75,41 @@ function prefersDarkMode() {
     return storedTheme
         ? storedTheme === 'dark'
         : window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
+
+// Every page renders its own AdminLayout, so the sidebar is mounted again on
+// each visit and its scroll position has to be kept outside the component.
+let sidebarScrollTop = 0;
+
+function rememberSidebarScroll(event) {
+    sidebarScrollTop = event.currentTarget.scrollTop;
+}
+
+// Used as a ref, so it also runs when the mobile sidebar is opened. Restores
+// the last position, then scrolls further only if the current menu item is
+// still out of view (e.g. after opening a page by its URL).
+function revealCurrentItem(body) {
+    if (!body) {
+        return;
+    }
+
+    body.scrollTop = sidebarScrollTop;
+
+    const item = body.querySelector('[data-current]');
+
+    if (!item) {
+        return;
+    }
+
+    const bodyRect = body.getBoundingClientRect();
+    const itemRect = item.getBoundingClientRect();
+
+    if (itemRect.top < bodyRect.top || itemRect.bottom > bodyRect.bottom) {
+        body.scrollTop +=
+            itemRect.top -
+            bodyRect.top -
+            (bodyRect.height - itemRect.height) / 2;
+    }
 }
 
 export default function AdminLayout({ children }) {
@@ -138,7 +174,10 @@ export default function AdminLayout({ children }) {
                         </Dropdown>
                     </SidebarHeader>
 
-                    <SidebarBody>
+                    <SidebarBody
+                        ref={revealCurrentItem}
+                        onScroll={rememberSidebarScroll}
+                    >
                         {/* Grouped by task, most used first. Sections whose
                             items are all admin-only are hidden for cashiers. */}
                         <SidebarSection>
@@ -255,6 +294,17 @@ export default function AdminLayout({ children }) {
                                 >
                                     <IdentificationIcon />
                                     <SidebarLabel>Tipe Pembeli</SidebarLabel>
+                                </SidebarItem>
+                                <SidebarItem
+                                    href={route('payment-methods.index')}
+                                    current={pathname.startsWith(
+                                        '/payment-methods',
+                                    )}
+                                >
+                                    <CreditCardIcon />
+                                    <SidebarLabel>
+                                        Metode Pembayaran
+                                    </SidebarLabel>
                                 </SidebarItem>
                             </SidebarSection>
                         )}

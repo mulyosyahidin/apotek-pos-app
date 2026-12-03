@@ -242,22 +242,28 @@ export default function TransactionShow({
                             <>
                                 <div className="min-w-0 rounded-xl border border-zinc-950/10 p-4 dark:border-white/10 sm:p-5">
                                     <dt className="text-sm text-zinc-500 dark:text-zinc-400">
-                                        Tunai
+                                        {transaction.payment_method_name ||
+                                            'Tunai'}
                                     </dt>
                                     <dd className="mt-1 break-words text-2xl font-semibold tabular-nums text-zinc-950 dark:text-white">
                                         {formatRupiah(transaction.paid_amount)}
                                     </dd>
                                 </div>
-                                <div className="min-w-0 rounded-xl border border-zinc-950/10 p-4 dark:border-white/10 sm:p-5">
-                                    <dt className="text-sm text-zinc-500 dark:text-zinc-400">
-                                        Kembali
-                                    </dt>
-                                    <dd className="mt-1 break-words text-2xl font-semibold tabular-nums text-zinc-950 dark:text-white">
-                                        {formatRupiah(
-                                            transaction.change_amount,
-                                        )}
-                                    </dd>
-                                </div>
+                                {/* QRIS, transfer and cards are paid exactly: no change. */}
+                                {(Number(transaction.change_amount) > 0 ||
+                                    (transaction.payment_method?.gives_change ??
+                                        true)) && (
+                                    <div className="min-w-0 rounded-xl border border-zinc-950/10 p-4 dark:border-white/10 sm:p-5">
+                                        <dt className="text-sm text-zinc-500 dark:text-zinc-400">
+                                            Kembali
+                                        </dt>
+                                        <dd className="mt-1 break-words text-2xl font-semibold tabular-nums text-zinc-950 dark:text-white">
+                                            {formatRupiah(
+                                                transaction.change_amount,
+                                            )}
+                                        </dd>
+                                    </div>
+                                )}
                             </>
                         )}
                     </dl>
@@ -274,6 +280,10 @@ export default function TransactionShow({
                             <DetailValue label="Tipe Pembeli">
                                 {/* The name at the time of the sale. */}
                                 {transaction.customer_type_name || '—'}
+                            </DetailValue>
+                            <DetailValue label="Metode Pembayaran">
+                                {/* The name at the time of the sale. */}
+                                {transaction.payment_method_name || '—'}
                             </DetailValue>
                             <DetailValue label="Kasir">
                                 {transaction.cashier?.name || '—'}

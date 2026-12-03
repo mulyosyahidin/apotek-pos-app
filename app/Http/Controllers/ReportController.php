@@ -143,6 +143,8 @@ class ReportController extends Controller
                 'text' => $this->rangeText($comparisonRange),
                 'summary' => $this->report->summary(Transaction::query()->whereBetween('date', $comparisonRange)),
             ] : null,
+            // To check the cash drawer and the QRIS / bank balances.
+            'paymentMethods' => $this->report->salesByPaymentMethod($baseQuery),
             'salesTrend' => $this->salesTrend(clone $baseQuery, $time, $startDate, $endDate),
             // Both rankings, so the overview can switch between them without a request.
             'topProducts' => $this->topProducts($baseQuery, 'quantity'),
@@ -201,6 +203,7 @@ class ReportController extends Controller
             'period' => $period,
             'timeAsText' => $this->timeAsText($time, $startDate, $endDate),
             'types' => $recap['types'],
+            'methods' => $recap['methods'],
             'rows' => array_slice($recap['rows'], ($page - 1) * self::DAILY_PER_PAGE, self::DAILY_PER_PAGE),
             'totals' => $recap['totals'],
             'meta' => [
@@ -329,6 +332,8 @@ class ReportController extends Controller
                 $comparison ? $this->report->summary($comparison) : null,
                 $this->report->salesByCustomerType($transactions),
                 $comparison ? $this->report->salesByCustomerType($comparison) : [],
+                $this->report->salesByPaymentMethod($transactions),
+                $comparison ? $this->report->salesByPaymentMethod($comparison) : [],
             ),
             new DailyRecapSheet($info(), $this->report->dailyRecap($transactions, $this->dateRange($time, $startDate, $endDate))),
             new ProductSalesSheet(
@@ -475,6 +480,7 @@ class ReportController extends Controller
         $transaction->loadMissing([
             'items.product' => fn ($query) => $query->withTrashed(),
             'cashier',
+            'paymentMethod',
         ]);
     }
 

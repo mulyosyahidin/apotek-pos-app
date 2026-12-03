@@ -39,7 +39,8 @@ class TransactionsSheet extends ReportSheet implements FromQuery, WithMapping
             ['Tipe Pembeli', 14],
             ['Jumlah Item', 12, 'number'],
             ['Total', 15, 'money'],
-            ['Tunai', 15, 'money'],
+            ['Metode Bayar', 15],
+            ['Dibayar', 15, 'money'],
             ['Kembali', 13, 'money'],
             ['Kasir', 18],
             ['Status Bayar', 13],
@@ -70,6 +71,8 @@ class TransactionsSheet extends ReportSheet implements FromQuery, WithMapping
             $transaction->customer_type_name,
             (int) $transaction->total_items,
             (float) $transaction->total_price,
+            // The method's name at the time of the sale.
+            $transaction->payment_method_name,
             // Not recorded for sales made before the receipt feature.
             $transaction->paid_amount !== null ? (float) $transaction->paid_amount : null,
             $transaction->change_amount !== null ? (float) $transaction->change_amount : null,

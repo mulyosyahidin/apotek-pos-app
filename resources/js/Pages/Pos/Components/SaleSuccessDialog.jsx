@@ -55,14 +55,14 @@ export default function SaleSuccessDialog({
                     {sale.paid !== null && (
                         <div className="flex justify-between py-2">
                             <dt className="text-zinc-500 dark:text-zinc-400">
-                                Tunai
+                                {sale.payment_label}
                             </dt>
                             <dd className="font-medium text-zinc-950 dark:text-white">
                                 {formatRupiah(sale.paid)}
                             </dd>
                         </div>
                     )}
-                    {sale.change !== null && (
+                    {sale.change !== null && sale.shows_change && (
                         <div className="flex items-baseline justify-between py-3">
                             <dt className="text-base font-semibold text-zinc-950 dark:text-white">
                                 Kembali

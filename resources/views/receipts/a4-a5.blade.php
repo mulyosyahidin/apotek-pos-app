@@ -135,8 +135,10 @@
             <td class="amount right">{{ $rupiah($transaction->total_price) }}</td>
         </tr>
         @if ($transaction->paid_amount !== null)
-            <tr><td>Tunai</td><td class="right">{{ $rupiah($transaction->paid_amount) }}</td></tr>
-            <tr><td>Kembali</td><td class="right">{{ $rupiah($transaction->change_amount) }}</td></tr>
+            <tr><td>{{ $transaction->paymentLabel() }}</td><td class="right">{{ $rupiah($transaction->paid_amount) }}</td></tr>
+            @if ($transaction->showsChange())
+                <tr><td>Kembali</td><td class="right">{{ $rupiah($transaction->change_amount) }}</td></tr>
+            @endif
         @endif
     </table>
 

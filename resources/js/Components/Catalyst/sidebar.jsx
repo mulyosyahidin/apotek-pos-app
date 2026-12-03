@@ -26,17 +26,21 @@ export function SidebarHeader({ className, ...props }) {
     );
 }
 
-export function SidebarBody({ className, ...props }) {
+export const SidebarBody = forwardRef(function SidebarBody(
+    { className, ...props },
+    ref,
+) {
     return (
         <div
             {...props}
+            ref={ref}
             className={clsx(
                 className,
                 'flex flex-1 flex-col overflow-y-auto p-4 [&>[data-slot=section]+[data-slot=section]]:mt-8',
             )}
         />
     );
-}
+});
 
 export function SidebarFooter({ className, ...props }) {
     return (

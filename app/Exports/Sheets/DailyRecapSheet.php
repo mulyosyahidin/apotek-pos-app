@@ -8,15 +8,17 @@ use Maatwebsite\Excel\Concerns\FromArray;
 
 /**
  * "Rekap Harian": one row per day of the period, oldest first, with the
- * sales per customer type and the totals of the period.
+ * sales per customer type and per payment method, and the totals of the
+ * period.
  */
 class DailyRecapSheet extends ReportSheet implements FromArray
 {
     /**
      * @param  array{
      *     types: list<array{id: int, name: string}>,
-     *     rows: list<array{date: string, transactions: int, units: int, sales: float, average: float, types: array<int, float>}>,
-     *     totals: array{transactions: int, units: int, sales: float, average: float, types: array<int, float>}
+     *     methods: list<array{id: int, name: string}>,
+     *     rows: list<array{date: string, transactions: int, units: int, sales: float, average: float, types: array<int, float>, methods: array<int, float>}>,
+     *     totals: array{transactions: int, units: int, sales: float, average: float, types: array<int, float>, methods: array<int, float>}
      * }  $recap  See SalesReport::dailyRecap().
      */
     public function __construct(ReportInfo $info, private readonly array $recap)
@@ -39,6 +41,7 @@ class DailyRecapSheet extends ReportSheet implements FromArray
             ['Omzet', 16, 'money'],
             ['Rata-rata', 14, 'money'],
             ...array_map(fn (array $type) => ['Omzet '.$type['name'], 16, 'money'], $this->recap['types']),
+            ...array_map(fn (array $method) => ['Bayar '.$method['name'], 16, 'money'], $this->recap['methods']),
         ];
     }
 
@@ -54,7 +57,8 @@ class DailyRecapSheet extends ReportSheet implements FromArray
                 $row['units'],
                 $row['sales'],
                 $row['average'],
-                ...$this->perType($row['types']),
+                ...$this->perGroup('types', $row['types']),
+                ...$this->perGroup('methods', $row['methods']),
             ];
         }, array_reverse($this->recap['rows']));
     }
@@ -70,16 +74,18 @@ class DailyRecapSheet extends ReportSheet implements FromArray
             $totals['units'],
             $totals['sales'],
             $totals['average'],
-            ...$this->perType($totals['types']),
+            ...$this->perGroup('types', $totals['types']),
+            ...$this->perGroup('methods', $totals['methods']),
         ];
     }
 
     /**
+     * @param  'types'|'methods'  $group
      * @param  array<int, float>  $sales
      * @return list<float>
      */
-    private function perType(array $sales): array
+    private function perGroup(string $group, array $sales): array
     {
-        return array_map(fn (array $type) => (float) ($sales[$type['id']] ?? 0), $this->recap['types']);
+        return array_map(fn (array $item) => (float) ($sales[$item['id']] ?? 0), $this->recap[$group]);
     }
 }
