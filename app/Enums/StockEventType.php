@@ -10,15 +10,18 @@ enum StockEventType: string
 
     case RECEIPT = 'receipt';
     case STOCK_OPNAME = 'stock-opname';
+    case STOCK_OUT = 'stock-out';
 
     /**
-     * Prefix of the event number, e.g. PB-20261202-001 or SO-20261203-001.
+     * Prefix of the event number, e.g. PB-20261202-001, SO-20261203-001 or
+     * BK-20261210-001.
      */
     public function prefix(): string
     {
         return match ($this) {
             self::RECEIPT => 'PB',
             self::STOCK_OPNAME => 'SO',
+            self::STOCK_OUT => 'BK',
         };
     }
 
@@ -27,6 +30,7 @@ enum StockEventType: string
         return [
             self::RECEIPT->value => 'Penerimaan Barang',
             self::STOCK_OPNAME->value => 'Stok Opname',
+            self::STOCK_OUT->value => 'Barang Keluar',
         ];
     }
 }

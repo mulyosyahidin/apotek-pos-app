@@ -20,6 +20,7 @@ class StockEventItem extends Model
         'batch_number',
         'expire_date',
         'quantity',
+        'note',
         'purchase_price',
         'sell_price',
         'type_sell_prices',
@@ -45,7 +46,8 @@ class StockEventItem extends Model
     }
 
     /**
-     * The batch the line went into (set when the receipt is completed).
+     * The batch the line went into (set when a receipt is completed), or the
+     * batch a stock out takes from.
      *
      * @return BelongsTo<ProductBatch, $this>
      */
