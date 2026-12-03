@@ -47,6 +47,9 @@ class ProductController extends Controller
             ...$product->only(['id', 'name', 'unit', 'status', 'general_sell_price', 'stock', 'expire_date']),
             // The purchase price is for admins only (the goods receipt form shows the last one).
             ...($isAdmin ? ['purchase_price' => $product->purchase_price] : []),
+            // { customer_type_id: price } of the types with a price of their own
+            // (the goods receipt form tells which types follow the general price).
+            ...($isAdmin ? ['own_sell_prices' => (object) $product->prices->pluck('price', 'customer_type_id')->all()] : []),
             'sell_prices' => $customerTypes->mapWithKeys(
                 fn (CustomerType $customerType) => [$customerType->id => $product->sellPriceFor($customerType)]
             ),

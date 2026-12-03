@@ -199,6 +199,9 @@ class StockEventController extends Controller
             'current_type_sell_prices' => (object) ($product
                 ? $customerTypes->mapWithKeys(fn (CustomerType $type) => [$type->id => $product->sellPriceFor($type)])->all()
                 : []),
+            // { customer_type_id: price } of the types with a price of their
+            // own; a type left out follows the general price, a new one too.
+            'own_type_sell_prices' => (object) ($product?->prices->pluck('price', 'customer_type_id')->all() ?? []),
         ];
     }
 
@@ -277,9 +280,10 @@ class StockEventController extends Controller
             'expire_date' => 'nullable|date|after:today',
             'quantity' => 'required|integer|min:1|max:65535',
             'purchase_price' => $isAdmin ? 'required|numeric|min:0|max:9999999999999' : 'prohibited',
-            'sell_price' => $isAdmin ? 'nullable|numeric|min:0|max:9999999999999' : 'prohibited',
+            // A sell price of 0 would give the product away, so it is refused.
+            'sell_price' => $isAdmin ? 'nullable|numeric|gt:0|max:9999999999999' : 'prohibited',
             'type_sell_prices' => $isAdmin ? 'nullable|array' : 'prohibited',
-            'type_sell_prices.*' => 'nullable|numeric|min:0|max:9999999999999',
+            'type_sell_prices.*' => 'nullable|numeric|gt:0|max:9999999999999',
         ], [
             'purchase_price.prohibited' => 'Harga beli diisi oleh admin saat menyetujui penerimaan',
             'sell_price.prohibited' => 'Harga jual diatur oleh admin',
@@ -297,11 +301,11 @@ class StockEventController extends Controller
             'purchase_price.numeric' => 'Harga beli harus berupa angka',
             'purchase_price.min' => 'Harga beli minimal 0',
             'sell_price.numeric' => 'Harga jual harus berupa angka',
-            'sell_price.min' => 'Harga jual minimal 0',
+            'sell_price.gt' => 'Harga jual harus lebih dari 0',
             'type_sell_prices.prohibited' => 'Harga jual diatur oleh admin',
             'type_sell_prices.array' => 'Format harga jual tidak valid',
             'type_sell_prices.*.numeric' => 'Harga jual harus berupa angka',
-            'type_sell_prices.*.min' => 'Harga jual minimal 0',
+            'type_sell_prices.*.gt' => 'Harga jual harus lebih dari 0',
         ]);
 
         $data['expire_date'] = $data['expire_date'] ?? null;
@@ -411,13 +415,13 @@ class StockEventController extends Controller
             'purchase_prices' => 'nullable|array',
             'purchase_prices.*' => 'required|numeric|min:0|max:9999999999999',
             'sell_prices' => 'nullable|array',
-            'sell_prices.*' => 'nullable|numeric|min:0|max:9999999999999',
+            'sell_prices.*' => 'nullable|numeric|gt:0|max:9999999999999',
         ], [
             'purchase_prices.*.required' => 'Harga beli tidak boleh kosong',
             'purchase_prices.*.numeric' => 'Harga beli harus berupa angka',
             'purchase_prices.*.min' => 'Harga beli minimal 0',
             'sell_prices.*.numeric' => 'Harga jual harus berupa angka',
-            'sell_prices.*.min' => 'Harga jual minimal 0',
+            'sell_prices.*.gt' => 'Harga jual harus lebih dari 0',
         ]);
 
         $service->completeReceipt($stockEvent, $request->user(), $data['purchase_prices'] ?? [], $data['sell_prices'] ?? []);

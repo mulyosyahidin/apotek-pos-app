@@ -58,9 +58,9 @@ function Field({ label, htmlFor, error, className = '', children }) {
     );
 }
 
-// Margin of a sell price on the purchase price; current says the sell price
-// is the product's current one (no new price typed in).
-function MarginHint({ sell, buy, current }) {
+// Margin of a sell price on the purchase price; note says where the sell
+// price comes from when no new one is typed in.
+function MarginHint({ sell, buy, note = '' }) {
     if (sell === null || Number.isNaN(sell) || !(buy > 0)) {
         return null;
     }
@@ -70,7 +70,7 @@ function MarginHint({ sell, buy, current }) {
     return (
         <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
             Margin {formatRupiah(margin)} ({((margin / buy) * 100).toFixed(1)}
-            %){current ? ' dari harga jual sekarang' : ''}
+            %){note}
         </p>
     );
 }
@@ -223,6 +223,7 @@ export default function StockEventShow({
                       purchase_price: row.last_purchase_price,
                       general_sell_price: row.current_sell_price,
                       sell_prices: row.current_type_sell_prices,
+                      own_sell_prices: row.own_type_sell_prices,
                   }
                 : null,
         );
@@ -331,6 +332,17 @@ export default function StockEventShow({
         item.data.type_sell_prices?.[typeId] ?? '';
     const currentTypeSellPrice = (typeId) =>
         selected?.sell_prices?.[typeId] ?? selected?.general_sell_price;
+    // A type without a price of its own follows the general price, also the
+    // new one typed in here once the receipt is completed.
+    const followsGeneral = (typeId) =>
+        selected !== null &&
+        (selected.own_sell_prices?.[typeId] === undefined ||
+            selected.own_sell_prices?.[typeId] === null);
+    // The type's price after completing when its own field is left empty.
+    const typePriceIfEmpty = (typeId) =>
+        followsGeneral(typeId) && item.data.sell_price !== ''
+            ? item.data.sell_price
+            : currentTypeSellPrice(typeId);
     const setTypeSellPrice = (typeId, value) =>
         item.setData((data) => ({
             ...data,
@@ -753,10 +765,12 @@ export default function StockEventShow({
                                                                   : null
                                                         }
                                                         buy={buy}
-                                                        current={
+                                                        note={
                                                             item.data
                                                                 .sell_price ===
                                                             ''
+                                                                ? ' dari harga jual sekarang'
+                                                                : ''
                                                         }
                                                     />
                                                     <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
@@ -803,8 +817,35 @@ export default function StockEventShow({
                                                                         type.id,
                                                                     ),
                                                                 )}
+                                                                {followsGeneral(
+                                                                    type.id,
+                                                                ) &&
+                                                                    ' (ikut harga Umum)'}
                                                             </p>
                                                         )}
+                                                        {typeSellPrice(
+                                                            type.id,
+                                                        ) === '' &&
+                                                            followsGeneral(
+                                                                type.id,
+                                                            ) &&
+                                                            item.data
+                                                                .sell_price !==
+                                                                '' && (
+                                                                <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">
+                                                                    Jika
+                                                                    dikosongkan,
+                                                                    harga{' '}
+                                                                    {type.name}{' '}
+                                                                    ikut harga
+                                                                    jual baru:{' '}
+                                                                    {formatRupiah(
+                                                                        item
+                                                                            .data
+                                                                            .sell_price,
+                                                                    )}
+                                                                </p>
+                                                            )}
                                                         <MarginHint
                                                             sell={
                                                                 typeSellPrice(
@@ -817,23 +858,36 @@ export default function StockEventShow({
                                                                       )
                                                                     : selected
                                                                       ? Number(
-                                                                            currentTypeSellPrice(
+                                                                            typePriceIfEmpty(
                                                                                 type.id,
                                                                             ),
                                                                         )
                                                                       : null
                                                             }
                                                             buy={buy}
-                                                            current={
+                                                            note={
                                                                 typeSellPrice(
                                                                     type.id,
-                                                                ) === ''
+                                                                ) !== ''
+                                                                    ? ''
+                                                                    : followsGeneral(
+                                                                            type.id,
+                                                                        ) &&
+                                                                        item
+                                                                            .data
+                                                                            .sell_price !==
+                                                                            ''
+                                                                      ? ' dari harga jual baru'
+                                                                      : ' dari harga jual sekarang'
                                                             }
                                                         />
                                                         <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                                                            Kosongkan agar harga{' '}
-                                                            {type.name} tidak
-                                                            berubah.
+                                                            {selected &&
+                                                            followsGeneral(
+                                                                type.id,
+                                                            )
+                                                                ? `Kosongkan agar harga ${type.name} tetap ikut harga Umum.`
+                                                                : `Kosongkan agar harga ${type.name} tidak berubah.`}
                                                         </p>
                                                     </Field>
                                                 ))}
@@ -977,6 +1031,11 @@ export default function StockEventShow({
                                                                 step="any"
                                                                 aria-label={`Harga jual baru ${row.product?.name}`}
                                                                 placeholder="Tidak berubah"
+                                                                invalid={Boolean(
+                                                                    priceErrors[
+                                                                        `${row.id}.sell`
+                                                                    ],
+                                                                )}
                                                                 value={priceValue(
                                                                     row.id,
                                                                     'sell',
@@ -997,6 +1056,14 @@ export default function StockEventShow({
                                                                         0,
                                                                 )}
                                                             </p>
+                                                            <InputError
+                                                                message={
+                                                                    priceErrors[
+                                                                        `${row.id}.sell`
+                                                                    ]
+                                                                }
+                                                                className="mt-1"
+                                                            />
                                                             {typeSellPriceLabels(
                                                                 row,
                                                             ).map((label) => (
