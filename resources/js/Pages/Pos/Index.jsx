@@ -543,6 +543,7 @@ export default function PosIndex({
                             <ProductSelect
                                 ref={productSelectRef}
                                 customerType={customerType}
+                                customerTypes={customerTypes}
                                 onChange={(product) => {
                                     setTempProduct(product);
                                     setTempMaxStock(product.stock);
