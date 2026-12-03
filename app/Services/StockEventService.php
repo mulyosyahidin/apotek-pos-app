@@ -100,9 +100,11 @@ class StockEventService
                 throw ValidationException::withMessages(['event' => 'Harga beli '.$unpriced.' barang belum diisi.']);
             }
 
-            // A line's price for a type deleted since then is skipped; the
-            // default type's price is the general sell price (the line's sell_price).
-            $priceTypeIds = CustomerType::where('is_default', false)->pluck('id')->all();
+            // Only the active non-default types: a line's price for a type
+            // deactivated or deleted since then is skipped, as the receipt no
+            // longer shows it. The default type's price is the general sell
+            // price (the line's sell_price).
+            $priceTypeIds = CustomerType::active()->where('is_default', false)->pluck('id')->all();
 
             foreach ($items->groupBy('product_id') as $productId => $lines) {
                 $product = Product::withTrashed()->whereKey($productId)->lockForUpdate()->firstOrFail();

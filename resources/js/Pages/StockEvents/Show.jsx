@@ -201,7 +201,17 @@ export default function StockEventShow({
             quantity: row.quantity,
             purchase_price: row.purchase_price ?? row.last_purchase_price ?? '',
             sell_price: row.sell_price ?? '',
-            type_sell_prices: { ...(row.type_sell_prices ?? {}) },
+            // Only the active types the form shows: a price for a type
+            // deactivated since then is dropped instead of refused on save.
+            type_sell_prices: Object.fromEntries(
+                customerTypes
+                    .filter(
+                        (type) =>
+                            row.type_sell_prices?.[type.id] !== undefined &&
+                            row.type_sell_prices?.[type.id] !== null,
+                    )
+                    .map((type) => [type.id, row.type_sell_prices[type.id]]),
+            ),
         });
         setEditing(row);
         // The line's product has no prices of its own; the admin's line
