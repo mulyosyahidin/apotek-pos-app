@@ -5,12 +5,14 @@ namespace App\Http\Controllers;
 use App\Enums\StockEventStatus;
 use App\Enums\StockEventType;
 use App\Enums\UserRole;
+use App\Models\CustomerType;
 use App\Models\StockEvent;
 use App\Models\StockEventItem;
 use App\Services\StockEventService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -141,8 +143,10 @@ class StockEventController extends Controller
     {
         $this->ensureVisible($stockEvent, $request);
 
-        $stockEvent->load(['user:id,name', 'supplier:id,name', 'reviewRequester:id,name', 'items.product:id,name,unit,status,purchase_price,general_sell_price,stock']);
+        $stockEvent->load(['user:id,name', 'supplier:id,name', 'reviewRequester:id,name', 'items.product:id,name,unit,status,purchase_price,general_sell_price,stock', 'items.product.prices']);
         $isAdmin = $request->user()->role === UserRole::ADMIN;
+        // The types an admin can give a new sell price besides the general one.
+        $customerTypes = $isAdmin ? $this->priceCustomerTypes() : collect();
 
         $event = $stockEvent->only([
             'id', 'number', 'type', 'status', 'supplier_id', 'reference_number', 'event_date', 'note',
@@ -151,12 +155,13 @@ class StockEventController extends Controller
             'user' => $stockEvent->user?->only(['id', 'name']),
             'supplier' => $stockEvent->supplier?->only(['id', 'name']),
             'review_requester' => $stockEvent->reviewRequester?->name,
-            'items' => $stockEvent->items->map(fn (StockEventItem $item) => $this->itemData($item, $isAdmin))->values(),
+            'items' => $stockEvent->items->map(fn (StockEventItem $item) => $this->itemData($item, $isAdmin, $customerTypes))->values(),
         ];
 
         return Inertia::render('StockEvents/Show', [
             'event' => $event,
             'isAdmin' => $isAdmin,
+            'customerTypes' => $customerTypes->map->only(['id', 'name'])->values(),
             'typeLabel' => StockEventType::labels()[$stockEvent->type] ?? $stockEvent->type,
             'statuses' => StockEventStatus::labels(),
             'success' => session('success'),
@@ -167,9 +172,10 @@ class StockEventController extends Controller
      * One line for the page. Prices are for admins only: a cashier gets
      * neither the line's prices nor the product's.
      *
+     * @param  Collection<int, CustomerType>  $customerTypes
      * @return array<string, mixed>
      */
-    private function itemData(StockEventItem $item, bool $isAdmin): array
+    private function itemData(StockEventItem $item, bool $isAdmin, Collection $customerTypes): array
     {
         $product = $item->product;
 
@@ -184,9 +190,18 @@ class StockEventController extends Controller
         return $data + [
             'purchase_price' => $item->purchase_price,
             'sell_price' => $item->sell_price,
+            'type_sell_prices' => (object) ($item->type_sell_prices ?? []),
             // Prefills the price an approving admin enters.
             'last_purchase_price' => $product?->purchase_price,
             'current_sell_price' => $product?->general_sell_price,
+            // { customer_type_id: price } the cashier charges now, with the
+            // fallback to the general price applied.
+            'current_type_sell_prices' => (object) ($product
+                ? $customerTypes->mapWithKeys(fn (CustomerType $type) => [$type->id => $product->sellPriceFor($type)])->all()
+                : []),
+            // { customer_type_id: price } of the types with a price of their
+            // own; a type left out follows the general price, a new one too.
+            'own_type_sell_prices' => (object) ($product?->prices->pluck('price', 'customer_type_id')->all() ?? []),
         ];
     }
 
@@ -265,7 +280,10 @@ class StockEventController extends Controller
             'expire_date' => 'nullable|date|after:today',
             'quantity' => 'required|integer|min:1|max:65535',
             'purchase_price' => $isAdmin ? 'required|numeric|min:0|max:9999999999999' : 'prohibited',
-            'sell_price' => $isAdmin ? 'nullable|numeric|min:0|max:9999999999999' : 'prohibited',
+            // A sell price of 0 would give the product away, so it is refused.
+            'sell_price' => $isAdmin ? 'nullable|numeric|gt:0|max:9999999999999' : 'prohibited',
+            'type_sell_prices' => $isAdmin ? 'nullable|array' : 'prohibited',
+            'type_sell_prices.*' => 'nullable|numeric|gt:0|max:9999999999999',
         ], [
             'purchase_price.prohibited' => 'Harga beli diisi oleh admin saat menyetujui penerimaan',
             'sell_price.prohibited' => 'Harga jual diatur oleh admin',
@@ -283,13 +301,18 @@ class StockEventController extends Controller
             'purchase_price.numeric' => 'Harga beli harus berupa angka',
             'purchase_price.min' => 'Harga beli minimal 0',
             'sell_price.numeric' => 'Harga jual harus berupa angka',
-            'sell_price.min' => 'Harga jual minimal 0',
+            'sell_price.gt' => 'Harga jual harus lebih dari 0',
+            'type_sell_prices.prohibited' => 'Harga jual diatur oleh admin',
+            'type_sell_prices.array' => 'Format harga jual tidak valid',
+            'type_sell_prices.*.numeric' => 'Harga jual harus berupa angka',
+            'type_sell_prices.*.gt' => 'Harga jual harus lebih dari 0',
         ]);
 
         $data['expire_date'] = $data['expire_date'] ?? null;
 
         if ($isAdmin) {
             $data['sell_price'] = $data['sell_price'] ?? null;
+            $data['type_sell_prices'] = $this->typeSellPrices($data['type_sell_prices'] ?? []);
         }
         $productId = $data['product_id'] ?? $product;
 
@@ -311,6 +334,48 @@ class StockEventController extends Controller
         }
 
         return $data;
+    }
+
+    /**
+     * The filled-in prices of a line's new sell prices per customer type, or
+     * null when none is filled in. Only active non-default types are allowed:
+     * the default type's price is the line's sell_price.
+     *
+     * @param  array<int|string, mixed>  $prices
+     * @return array<int, mixed>|null
+     *
+     * @throws ValidationException
+     */
+    private function typeSellPrices(array $prices): ?array
+    {
+        $prices = array_filter($prices, fn ($price) => $price !== null && $price !== '');
+        $allowed = $this->priceCustomerTypes()->pluck('id')->all();
+
+        foreach (array_keys($prices) as $typeId) {
+            if (! in_array((int) $typeId, $allowed, true)) {
+                throw ValidationException::withMessages([
+                    'type_sell_prices' => 'Tipe pembeli tidak dikenal atau sudah nonaktif. Muat ulang halaman lalu isi harga lagi.',
+                ]);
+            }
+        }
+
+        $prices = collect($prices)->mapWithKeys(fn ($price, $typeId) => [(int) $typeId => $price])->all();
+
+        return $prices === [] ? null : $prices;
+    }
+
+    /**
+     * The active customer types other than the default one ("Umum"), whose
+     * price is the product's general sell price.
+     *
+     * @return Collection<int, CustomerType>
+     */
+    private function priceCustomerTypes(): Collection
+    {
+        return CustomerType::active()
+            ->ordered()
+            ->where('is_default', false)
+            ->get(['id', 'name']);
     }
 
     public function destroyItem(Request $request, StockEvent $stockEvent, StockEventItem $item): RedirectResponse
@@ -350,13 +415,13 @@ class StockEventController extends Controller
             'purchase_prices' => 'nullable|array',
             'purchase_prices.*' => 'required|numeric|min:0|max:9999999999999',
             'sell_prices' => 'nullable|array',
-            'sell_prices.*' => 'nullable|numeric|min:0|max:9999999999999',
+            'sell_prices.*' => 'nullable|numeric|gt:0|max:9999999999999',
         ], [
             'purchase_prices.*.required' => 'Harga beli tidak boleh kosong',
             'purchase_prices.*.numeric' => 'Harga beli harus berupa angka',
             'purchase_prices.*.min' => 'Harga beli minimal 0',
             'sell_prices.*.numeric' => 'Harga jual harus berupa angka',
-            'sell_prices.*.min' => 'Harga jual minimal 0',
+            'sell_prices.*.gt' => 'Harga jual harus lebih dari 0',
         ]);
 
         $service->completeReceipt($stockEvent, $request->user(), $data['purchase_prices'] ?? [], $data['sell_prices'] ?? []);

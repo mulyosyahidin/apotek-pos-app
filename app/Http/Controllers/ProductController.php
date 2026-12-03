@@ -120,7 +120,7 @@ class ProductController extends Controller
             'expire_date' => 'nullable|date|after:today',
             'status' => 'required|string|in:'.implode(',', \App\Enums\ProductStatus::values()),
             'purchase_price' => 'required|numeric|min:0',
-            'general_sell_price' => 'required|numeric|min:0',
+            'general_sell_price' => 'required|numeric|gt:0',
             ...$this->priceRules($customerTypes),
             'supplier_id' => 'required|exists:suppliers,id,deleted_at,NULL',
             'product_group_id' => 'required|exists:product_groups,id,deleted_at,NULL',
@@ -167,7 +167,7 @@ class ProductController extends Controller
 
             'general_sell_price.required' => 'Harga jual umum tidak boleh kosong',
             'general_sell_price.numeric' => 'Harga jual umum harus berupa angka',
-            'general_sell_price.min' => 'Harga jual umum minimal 0',
+            'general_sell_price.gt' => 'Harga jual umum harus lebih dari 0',
 
             ...$this->priceMessages(),
 
@@ -324,7 +324,7 @@ class ProductController extends Controller
             ],
             'status' => 'required|string|in:'.implode(',', \App\Enums\ProductStatus::values()),
             'purchase_price' => 'required|numeric|min:0',
-            'general_sell_price' => 'required|numeric|min:0',
+            'general_sell_price' => 'required|numeric|gt:0',
             ...$this->priceRules($customerTypes),
             'supplier_id' => 'nullable|exists:suppliers,id',
             'product_group_id' => 'nullable|exists:product_groups,id',
@@ -367,7 +367,7 @@ class ProductController extends Controller
 
             'general_sell_price.required' => 'Harga jual umum tidak boleh kosong',
             'general_sell_price.numeric' => 'Harga jual umum harus berupa angka',
-            'general_sell_price.min' => 'Harga jual umum minimal 0',
+            'general_sell_price.gt' => 'Harga jual umum harus lebih dari 0',
 
             ...$this->priceMessages(),
 
@@ -447,7 +447,8 @@ class ProductController extends Controller
         return [
             'prices' => 'nullable|array',
             'prices.*.customer_type_id' => ['required', 'integer', 'distinct', Rule::in($customerTypes->pluck('id')->all())],
-            'prices.*.price' => 'required|numeric|min:0',
+            // A sell price of 0 would give the product away, so it is refused.
+            'prices.*.price' => 'required|numeric|gt:0',
         ];
     }
 
@@ -464,7 +465,7 @@ class ProductController extends Controller
             'prices.*.customer_type_id.in' => 'Tipe pembeli tidak dikenal atau sudah nonaktif. Muat ulang halaman lalu isi harga lagi.',
             'prices.*.price.required' => 'Harga tidak boleh kosong',
             'prices.*.price.numeric' => 'Harga harus berupa angka',
-            'prices.*.price.min' => 'Harga minimal 0',
+            'prices.*.price.gt' => 'Harga harus lebih dari 0',
         ];
     }
 

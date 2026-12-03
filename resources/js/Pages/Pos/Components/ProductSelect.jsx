@@ -10,12 +10,15 @@ import { formatDate, formatRupiah, isExpired } from '@/utils.js';
 
 // includeInactive: also list inactive products (goods receipt form, admin only).
 // hideStock: leave the stock out of the list (blind count in a stock opname).
+// customerTypes: every active customer type; each product then lists the
+// price of every type, the default one ("Umum") first (cashier page).
 const ProductSelect = forwardRef(
     (
         {
             onChange,
             onClick,
             customerType,
+            customerTypes = [],
             includeInactive = false,
             hideStock = false,
         },
@@ -75,6 +78,15 @@ const ProductSelect = forwardRef(
             return () => clearTimeout(delayDebounce);
         }, [query, includeInactive]);
 
+        // Without the list, only the selected type's price (or the general one).
+        const priceTypes =
+            customerTypes.length > 0
+                ? [
+                      ...customerTypes.filter((type) => type.is_default),
+                      ...customerTypes.filter((type) => !type.is_default),
+                  ]
+                : [customerType ?? { id: null, name: 'Umum' }];
+
         const handleSelect = (item) => {
             isManualSelect.current = true;
 
@@ -115,12 +127,25 @@ const ProductSelect = forwardRef(
                                             (nonaktif)
                                         </span>
                                     )}{' '}
-                                    | Satuan: {item.unit} | Harga{' '}
-                                    {customerType?.name ?? 'Umum'}:{' '}
-                                    {formatRupiah(
-                                        item.sell_prices[customerType?.id] ??
-                                            item.general_sell_price,
-                                    )}{' '}
+                                    | Satuan: {item.unit}{' '}
+                                    {priceTypes.map((type) => (
+                                        <span
+                                            key={type.id ?? 'general'}
+                                            // The price the cashier charges now stands out.
+                                            className={
+                                                customerTypes.length > 1 &&
+                                                type.id === customerType?.id
+                                                    ? 'font-semibold'
+                                                    : undefined
+                                            }
+                                        >
+                                            | Harga {type.name}:{' '}
+                                            {formatRupiah(
+                                                item.sell_prices[type.id] ??
+                                                    item.general_sell_price,
+                                            )}{' '}
+                                        </span>
+                                    ))}
                                     {!hideStock && `| Stok: ${item.stock} `}|
                                     Expire:{' '}
                                     {item.expire_date ? (
