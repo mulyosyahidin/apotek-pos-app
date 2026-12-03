@@ -2,7 +2,7 @@
 # Base images are pinned by digest: the server keeps these layers cached, so a
 # normal deploy only downloads the application layer. Dependabot proposes digest
 # updates (security patches) as pull requests to development.
-FROM php:8.3-fpm-bookworm@sha256:ad13a726ec26a35fef5a1a0e0002ebf37dae4f2a9c51f9744ebc046581e1f7c3 AS builder
+FROM php:8.6-fpm-bookworm@sha256:ca011d23187931fef48cac15c66a298cf16ee0bc3b83830ccaa5f0daa699dab3 AS builder
 
 ENV PNPM_VERSION=10.33.2
 ENV NODE_VERSION=22.23.3
@@ -69,7 +69,7 @@ RUN composer dump-autoload --optimize \
     && chmod -R 775 /var/www/html/storage /var/www/html/bootstrap/cache
 
 # Stage 2: Production environment
-FROM php:8.3-fpm-bookworm@sha256:ad13a726ec26a35fef5a1a0e0002ebf37dae4f2a9c51f9744ebc046581e1f7c3 AS production
+FROM php:8.6-fpm-bookworm@sha256:ca011d23187931fef48cac15c66a298cf16ee0bc3b83830ccaa5f0daa699dab3 AS production
 
 ENV DEBIAN_FRONTEND=noninteractive
 
