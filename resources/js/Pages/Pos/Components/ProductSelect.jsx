@@ -10,8 +10,8 @@ import { formatDate, formatRupiah, isExpired } from '@/utils.js';
 
 // includeInactive: also list inactive products (goods receipt form, admin only).
 // hideStock: leave the stock out of the list (blind count in a stock opname).
-// customerTypes: every active customer type; the prices for the types other
-// than the selected one are listed under each product (cashier page).
+// customerTypes: every active customer type; each product then lists the
+// price of every type, the default one ("Umum") first (cashier page).
 const ProductSelect = forwardRef(
     (
         {
@@ -78,9 +78,14 @@ const ProductSelect = forwardRef(
             return () => clearTimeout(delayDebounce);
         }, [query, includeInactive]);
 
-        const otherCustomerTypes = customerTypes.filter(
-            (type) => type.id !== customerType?.id,
-        );
+        // Without the list, only the selected type's price (or the general one).
+        const priceTypes =
+            customerTypes.length > 0
+                ? [
+                      ...customerTypes.filter((type) => type.is_default),
+                      ...customerTypes.filter((type) => !type.is_default),
+                  ]
+                : [customerType ?? { id: null, name: 'Umum' }];
 
         const handleSelect = (item) => {
             isManualSelect.current = true;
@@ -108,7 +113,7 @@ const ProductSelect = forwardRef(
                 )}
 
                 {showDropdown && (
-                    <ul className="absolute z-50 mt-1 max-h-60 w-full overflow-auto rounded-md border border-gray-300 bg-white shadow-lg dark:border-white/10 dark:bg-zinc-800 dark:text-white">
+                    <ul className="absolute z-50 mt-1 max-h-40 w-full overflow-auto rounded-md border border-gray-300 bg-white shadow-lg dark:border-white/10 dark:bg-zinc-800 dark:text-white">
                         {options.length > 0 ? (
                             options.map((item) => (
                                 <li
@@ -122,12 +127,25 @@ const ProductSelect = forwardRef(
                                             (nonaktif)
                                         </span>
                                     )}{' '}
-                                    | Satuan: {item.unit} | Harga{' '}
-                                    {customerType?.name ?? 'Umum'}:{' '}
-                                    {formatRupiah(
-                                        item.sell_prices[customerType?.id] ??
-                                            item.general_sell_price,
-                                    )}{' '}
+                                    | Satuan: {item.unit}{' '}
+                                    {priceTypes.map((type) => (
+                                        <span
+                                            key={type.id ?? 'general'}
+                                            // The price the cashier charges now stands out.
+                                            className={
+                                                customerTypes.length > 1 &&
+                                                type.id === customerType?.id
+                                                    ? 'font-semibold'
+                                                    : undefined
+                                            }
+                                        >
+                                            | Harga {type.name}:{' '}
+                                            {formatRupiah(
+                                                item.sell_prices[type.id] ??
+                                                    item.general_sell_price,
+                                            )}{' '}
+                                        </span>
+                                    ))}
                                     {!hideStock && `| Stok: ${item.stock} `}|
                                     Expire:{' '}
                                     {item.expire_date ? (
@@ -144,22 +162,6 @@ const ProductSelect = forwardRef(
                                         </span>
                                     ) : (
                                         '-'
-                                    )}
-                                    {otherCustomerTypes.length > 0 && (
-                                        <div className="mt-0.5 text-sm text-gray-500 dark:text-zinc-400">
-                                            Harga lain:{' '}
-                                            {otherCustomerTypes
-                                                .map(
-                                                    (type) =>
-                                                        `${type.name}: ${formatRupiah(
-                                                            item.sell_prices[
-                                                                type.id
-                                                            ] ??
-                                                                item.general_sell_price,
-                                                        )}`,
-                                                )
-                                                .join(' | ')}
-                                        </div>
                                     )}
                                 </li>
                             ))
