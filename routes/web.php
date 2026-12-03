@@ -116,6 +116,8 @@ Route::group(['middleware' => ['auth']], function () {
                 Route::delete('/{stockEvent}/items/{item}', 'destroyItem')->name('items.destroy');
                 Route::post('/{stockEvent}/submit', 'submit')->name('submit');
                 Route::post('/{stockEvent}/cancel', 'cancel')->name('cancel');
+                Route::get('/{stockEvent}/disposal-report', 'disposalReport')->name('disposal-report');
+                Route::get('/{stockEvent}/disposal-report.pdf', 'disposalReportPdf')->name('disposal-report.pdf');
             });
     });
 

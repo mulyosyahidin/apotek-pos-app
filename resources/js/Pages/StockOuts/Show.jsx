@@ -28,6 +28,7 @@ import {
     TrashIcon,
     XMarkIcon,
 } from '@heroicons/react/24/outline/index.js';
+import { ArrowDownTrayIcon, PrinterIcon } from '@heroicons/react/16/solid';
 import ProductSelect from '@/Pages/Pos/Components/ProductSelect';
 import {
     formatDate,
@@ -142,6 +143,12 @@ export default function StockOutShow({
     });
     const isDisposal = header.data.reason === DISPOSAL;
     const savedIsDisposal = event.reason === DISPOSAL;
+    // A saved destruction with lines has a destruction report (a draft
+    // until completed).
+    const hasReport =
+        savedIsDisposal &&
+        event.status !== 'cancelled' &&
+        event.items.length > 0;
 
     const item = useForm({ product_batch_id: '', quantity: '', note: '' });
 
@@ -333,7 +340,54 @@ export default function StockOutShow({
                         >
                             {statuses[event.status]}
                         </span>
+                        {hasReport && (
+                            <div className="ml-auto flex flex-wrap items-center gap-2">
+                                <Button
+                                    outline
+                                    className="cursor-pointer"
+                                    // A plain page in a new tab that opens the print dialog.
+                                    onClick={() =>
+                                        window.open(
+                                            route(
+                                                'stock-outs.disposal-report',
+                                                event.id,
+                                            ),
+                                            '_blank',
+                                            'noopener',
+                                        )
+                                    }
+                                >
+                                    <PrinterIcon />
+                                    Cetak Berita Acara
+                                </Button>
+                                <Button
+                                    plain
+                                    className="cursor-pointer"
+                                    // An attachment: the browser downloads it and stays here.
+                                    onClick={() =>
+                                        window.location.assign(
+                                            route(
+                                                'stock-outs.disposal-report.pdf',
+                                                event.id,
+                                            ),
+                                        )
+                                    }
+                                >
+                                    <ArrowDownTrayIcon />
+                                    PDF
+                                </Button>
+                            </div>
+                        )}
                     </div>
+                    {hasReport && isOpen && (
+                        <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+                            Berita acara dicetak sebagai DRAFT sampai barang
+                            keluar diselesaikan, dari data yang sudah disimpan
+                            {canEdit && header.isDirty
+                                ? '. Klik Simpan Data dulu agar perubahan ikut tercetak.'
+                                : '.'}
+                        </p>
+                    )}
 
                     {success && (
                         <p

@@ -10,10 +10,12 @@ use App\Models\Product;
 use App\Models\ProductBatch;
 use App\Models\StockEvent;
 use App\Models\StockEventItem;
+use App\Services\DisposalReportRenderer;
 use App\Services\StockOutService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -354,6 +356,48 @@ class StockOutController extends Controller
         $service->cancel($stockEvent, $request->user());
 
         return redirect()->route('stock-outs.index')->with('success', 'Barang keluar '.$stockEvent->number.' dibatalkan');
+    }
+
+    /**
+     * The destruction report as a printable page (opens the print dialog).
+     */
+    public function disposalReport(Request $request, StockEvent $stockEvent, DisposalReportRenderer $renderer): HttpResponse
+    {
+        $this->ensureDisposalReport($stockEvent, $request);
+
+        return response($renderer->html($stockEvent, $request->user()), 200, [
+            'Content-Type' => 'text/html; charset=UTF-8',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    /**
+     * The destruction report as an A4 PDF download.
+     */
+    public function disposalReportPdf(Request $request, StockEvent $stockEvent, DisposalReportRenderer $renderer): HttpResponse
+    {
+        $this->ensureDisposalReport($stockEvent, $request);
+
+        return response($renderer->pdf($stockEvent, $request->user()), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$renderer->filename($stockEvent).'"',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    /**
+     * Only a destruction has a report, and a cancelled one none. An open one
+     * prints as a draft (e.g. to be signed at the destruction).
+     */
+    private function ensureDisposalReport(StockEvent $stockEvent, Request $request): void
+    {
+        $this->ensureVisible($stockEvent, $request);
+
+        abort_unless(
+            $stockEvent->stockOutReason() === StockOutReason::DISPOSAL
+                && $stockEvent->status !== StockEventStatus::CANCELLED->value,
+            404,
+        );
     }
 
     /**
