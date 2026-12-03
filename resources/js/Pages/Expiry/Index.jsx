@@ -33,6 +33,7 @@ import {
     TableRow,
 } from '@/Components/Catalyst/table';
 import {
+    ArchiveBoxXMarkIcon,
     MagnifyingGlassIcon,
     PencilSquareIcon,
 } from '@heroicons/react/24/outline/index.js';
@@ -91,8 +92,27 @@ export default function ExpiryIndex({
     settings,
     success,
 }) {
-    const { auth } = usePage().props;
+    const { auth, errors } = usePage().props;
     const isAdmin = auth.user.role === 'admin';
+    // Batches to put into a stock out for destruction, waiting for confirmation.
+    const [disposing, setDisposing] = useState(null);
+    const [disposeProcessing, setDisposeProcessing] = useState(false);
+
+    const dispose = () =>
+        router.post(
+            route('stock-outs.disposal-batches.store'),
+            { batch_ids: disposing.map((row) => row.id) },
+            {
+                onStart: () => setDisposeProcessing(true),
+                onFinish: () => setDisposeProcessing(false),
+                onSuccess: () => {
+                    setDisposing(null);
+                    setSelected([]);
+                },
+                onError: () => setDisposing(null),
+            },
+        );
+    const disposeError = errors?.batch_ids ?? errors?.event;
 
     const [search, setSearch] = useState(filters.search ?? '');
     const [selected, setSelected] = useState([]);
@@ -199,7 +219,9 @@ export default function ExpiryIndex({
                     Batch berstok yang sudah kedaluwarsa atau mendekati batas
                     retur ke PBF. Batas retur diatur di data tiap supplier
                     (default {settings.default_return_days} hari sebelum
-                    kedaluwarsa). Tindak lanjut tidak mengubah stok.
+                    kedaluwarsa). Tindak lanjut tidak mengubah stok; batch yang
+                    harus dibuang dimasukkan ke Barang Keluar lewat tombol
+                    Musnahkan.
                     {isAdmin && (
                         <>
                             {' '}
@@ -216,6 +238,12 @@ export default function ExpiryIndex({
                 {success && (
                     <div className="mt-2 text-sm font-medium text-green-600 dark:text-green-400">
                         {success}
+                    </div>
+                )}
+
+                {disposeError && (
+                    <div className="mt-2 text-sm font-medium text-red-600 dark:text-red-400">
+                        {disposeError}
                     </div>
                 )}
 
@@ -384,6 +412,19 @@ export default function ExpiryIndex({
                             Tindak lanjuti
                         </Button>
                         <Button
+                            outline
+                            className="cursor-pointer"
+                            onClick={() =>
+                                setDisposing(
+                                    items.filter((item) =>
+                                        selectedOnPage.includes(item.id),
+                                    ),
+                                )
+                            }
+                        >
+                            Musnahkan
+                        </Button>
+                        <Button
                             plain
                             className="cursor-pointer"
                             onClick={() => setSelected([])}
@@ -433,11 +474,9 @@ export default function ExpiryIndex({
                                     </TableHeader>
                                 )}
                                 <TableHeader>Tindak Lanjut</TableHeader>
-                                {isAdmin && (
-                                    <TableHeader className="w-px text-right">
-                                        Aksi
-                                    </TableHeader>
-                                )}
+                                <TableHeader className="w-px text-right">
+                                    Aksi
+                                </TableHeader>
                             </TableRow>
                         </TableHead>
                         <TableBody>
@@ -551,25 +590,71 @@ export default function ExpiryIndex({
                                                 )}
                                             </div>
                                         )}
+                                        {item.stock_out && (
+                                            <div className="mt-1 text-xs font-medium text-red-700 dark:text-red-300">
+                                                Akan keluar lewat{' '}
+                                                {item.stock_out.can_open ? (
+                                                    <Link
+                                                        href={route(
+                                                            'stock-outs.show',
+                                                            item.stock_out.id,
+                                                        )}
+                                                        className="underline"
+                                                    >
+                                                        {item.stock_out.number}
+                                                    </Link>
+                                                ) : (
+                                                    item.stock_out.number
+                                                )}
+                                            </div>
+                                        )}
                                     </TableCell>
-                                    {isAdmin && (
-                                        <TableCell className="w-px text-right">
+                                    <TableCell className="w-px text-right">
+                                        <div className="inline-flex items-center gap-2">
+                                            {isAdmin && (
+                                                <Button
+                                                    outline
+                                                    className="size-9 shrink-0 cursor-pointer !p-0"
+                                                    aria-label={`Tindak lanjuti ${item.product_name}`}
+                                                    title="Tindak lanjuti"
+                                                    onClick={() =>
+                                                        openFollowUp(item)
+                                                    }
+                                                >
+                                                    <PencilSquareIcon
+                                                        aria-hidden="true"
+                                                        className="size-4"
+                                                    />
+                                                </Button>
+                                            )}
                                             <Button
                                                 outline
-                                                className="size-9 shrink-0 cursor-pointer !p-0"
-                                                aria-label={`Tindak lanjuti ${item.product_name}`}
-                                                title="Tindak lanjuti"
+                                                disabled={Boolean(
+                                                    item.stock_out,
+                                                )}
+                                                className={clsx(
+                                                    'size-9 shrink-0 !p-0 text-red-600',
+                                                    item.stock_out
+                                                        ? 'cursor-not-allowed'
+                                                        : 'cursor-pointer',
+                                                )}
+                                                aria-label={`Musnahkan ${item.product_name}`}
+                                                title={
+                                                    item.stock_out
+                                                        ? `Sudah ada di ${item.stock_out.number}`
+                                                        : 'Musnahkan (masukkan ke Barang Keluar)'
+                                                }
                                                 onClick={() =>
-                                                    openFollowUp(item)
+                                                    setDisposing([item])
                                                 }
                                             >
-                                                <PencilSquareIcon
+                                                <ArchiveBoxXMarkIcon
                                                     aria-hidden="true"
                                                     className="size-4"
                                                 />
                                             </Button>
-                                        </TableCell>
-                                    )}
+                                        </div>
+                                    </TableCell>
                                 </TableRow>
                             ))}
                         </TableBody>
@@ -606,6 +691,48 @@ export default function ExpiryIndex({
                     </Pagination>
                 )}
             </AdminLayout>
+
+            <Dialog
+                open={disposing !== null}
+                onClose={() => setDisposing(null)}
+            >
+                <DialogTitle>Musnahkan Batch?</DialogTitle>
+                <DialogDescription>
+                    {disposing?.length === 1
+                        ? `${disposing[0].product_name}, batch ${disposing[0].batch_number || '-'} (${disposing[0].stock} ${disposing[0].unit ?? ''})`
+                        : `${disposing?.length ?? 0} batch dipilih.`}
+                </DialogDescription>
+                <DialogBody>
+                    <p className="text-sm text-zinc-600 dark:text-zinc-300">
+                        Seluruh stok batch dimasukkan ke Barang Keluar Anda
+                        dengan alasan Pemusnahan (draft baru dibuat bila belum
+                        ada). Stok baru berkurang setelah Barang Keluar
+                        diselesaikan admin.
+                    </p>
+                    {disposing?.some((row) => row.stock_out) && (
+                        <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300">
+                            Batch yang sudah ada di Barang Keluar lain dilewati.
+                        </p>
+                    )}
+                </DialogBody>
+                <DialogActions>
+                    <Button
+                        plain
+                        type="button"
+                        className="cursor-pointer"
+                        onClick={() => setDisposing(null)}
+                    >
+                        Batal
+                    </Button>
+                    <Button
+                        className="cursor-pointer"
+                        disabled={disposeProcessing}
+                        onClick={dispose}
+                    >
+                        {disposeProcessing ? 'Memproses…' : 'Ya, Musnahkan'}
+                    </Button>
+                </DialogActions>
+            </Dialog>
 
             <Dialog open={editing !== null} onClose={() => setEditing(null)}>
                 <form onSubmit={saveFollowUp}>

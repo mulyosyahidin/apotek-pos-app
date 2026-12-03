@@ -108,6 +108,8 @@ Route::group(['middleware' => ['auth']], function () {
             ->group(function () {
                 Route::get('/', 'index')->name('index');
                 Route::post('/', 'store')->name('store');
+                // From the expiry monitor: batches to destroy.
+                Route::post('/disposal-batches', 'addForDisposal')->name('disposal-batches.store');
                 Route::get('/{stockEvent}', 'show')->name('show');
                 Route::patch('/{stockEvent}', 'update')->name('update');
                 Route::get('/{stockEvent}/products/{product}/batches', 'batches')->name('batches');

@@ -271,6 +271,33 @@ class StockOutController extends Controller
         return redirect()->back()->with('success', 'Batch ditambahkan');
     }
 
+    /**
+     * From the expiry monitor: put the chosen batches, with all their stock,
+     * into this user's stock out for destruction, then open it.
+     */
+    public function addForDisposal(Request $request, StockOutService $service): RedirectResponse
+    {
+        $data = $request->validate([
+            'batch_ids' => 'required|array|min:1|max:100',
+            'batch_ids.*' => 'integer|distinct',
+        ], [
+            'batch_ids.required' => 'Pilih minimal satu batch',
+            'batch_ids.max' => 'Maksimal 100 batch sekaligus',
+        ]);
+
+        ['event' => $event, 'added' => $added, 'skipped' => $skipped] = $service->addForDisposal($request->user(), $data['batch_ids']);
+
+        $message = $added > 0
+            ? $added.' batch ditambahkan untuk dimusnahkan'
+            : 'Tidak ada batch baru yang ditambahkan';
+
+        if ($skipped > 0) {
+            $message .= ' ('.$skipped.' dilewati: sudah di daftar atau stoknya habis)';
+        }
+
+        return redirect()->route('stock-outs.show', $event)->with('success', $message);
+    }
+
     public function updateItem(Request $request, StockEvent $stockEvent, StockEventItem $item, StockOutService $service): RedirectResponse
     {
         $this->ensureVisible($stockEvent, $request);

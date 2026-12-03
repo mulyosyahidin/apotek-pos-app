@@ -121,6 +121,66 @@ class StockOutService
     }
 
     /**
+     * Put batches up for destruction (from the expiry monitor): each goes
+     * with all of its stock into the user's open stock out, a new one with
+     * reason disposal when they have none. A draft without a reason gets
+     * disposal; one with another reason is refused, so expired goods never
+     * end up reported as e.g. lost. Batches already in it, without stock or
+     * of a deleted product are skipped.
+     *
+     * @param  iterable<int>  $batchIds
+     * @return array{event: StockEvent, added: int, skipped: int}
+     *
+     * @throws ValidationException
+     */
+    public function addForDisposal(User $user, iterable $batchIds): array
+    {
+        $event = $this->draftFor($user, StockOutReason::DISPOSAL);
+        $batchIds = collect($batchIds)->map(fn ($id) => (int) $id)->unique()->values();
+
+        return DB::transaction(function () use ($event, $user, $batchIds) {
+            $event = $this->lockOpen($event, $user);
+            $reason = $event->stockOutReason();
+
+            if ($reason !== null && $reason !== StockOutReason::DISPOSAL) {
+                throw ValidationException::withMessages([
+                    'batch_ids' => 'Barang keluar '.$event->number.' Anda yang masih terbuka beralasan '.$reason->label()
+                        .'. Ubah alasannya menjadi Pemusnahan, atau selesaikan/batalkan dulu.',
+                ]);
+            }
+
+            if ($reason === null) {
+                $event->update(['reason' => StockOutReason::DISPOSAL->value]);
+            }
+
+            $taken = $event->items()->pluck('product_batch_id')->filter()->flip();
+            $batches = ProductBatch::with('product:id')->whereIn('id', $batchIds)->get()->keyBy('id');
+            $added = 0;
+
+            foreach ($batchIds as $id) {
+                $batch = $batches->get($id);
+
+                if (! $batch || $batch->product === null || (int) $batch->stock <= 0 || $taken->has($id)) {
+                    continue;
+                }
+
+                $event->items()->create([
+                    'product_id' => $batch->product_id,
+                    'product_batch_id' => $batch->id,
+                    'batch_number' => $batch->batch_number,
+                    'expire_date' => $batch->expire_date,
+                    'quantity' => (int) $batch->stock,
+                    'purchase_price' => null,
+                ]);
+                $taken->put($id, true);
+                $added++;
+            }
+
+            return ['event' => $event, 'added' => $added, 'skipped' => $batchIds->count() - $added];
+        });
+    }
+
+    /**
      * Change a line's quantity and note.
      *
      * @throws ValidationException
