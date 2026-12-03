@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\StockEventStatus;
 use App\Enums\StockTransactionType;
+use App\Models\CustomerType;
 use App\Models\Product;
 use App\Models\Product_stock_history;
 use App\Models\ProductBatch;
@@ -50,8 +51,9 @@ class StockEventService
      * Complete a goods receipt (an admin's draft, or a cashier's receipt
      * waiting for approval): every line is added to its batch (created when
      * the product has no batch with that number and expiry), the product's
-     * stock, latest purchase price and, when the line has one, sell price are
-     * updated, and a stock history row is written. All or nothing.
+     * stock, latest purchase price and, when the line has them, general sell
+     * price and prices for other customer types are updated, and a stock
+     * history row is written. All or nothing.
      *
      * $purchasePrices and $sellPrices ([item id => price]) are what the admin
      * entered when approving; they are saved on the lines first. Every line
@@ -97,6 +99,10 @@ class StockEventService
             if ($unpriced > 0) {
                 throw ValidationException::withMessages(['event' => 'Harga beli '.$unpriced.' barang belum diisi.']);
             }
+
+            // A line's price for a type deleted since then is skipped; the
+            // default type's price is the general sell price (the line's sell_price).
+            $priceTypeIds = CustomerType::where('is_default', false)->pluck('id')->all();
 
             foreach ($items->groupBy('product_id') as $productId => $lines) {
                 $product = Product::withTrashed()->whereKey($productId)->lockForUpdate()->firstOrFail();
@@ -158,6 +164,23 @@ class StockEventService
                 $sellPrice = $lines->last(fn ($line) => $line->sell_price !== null)?->sell_price;
                 if ($sellPrice !== null) {
                     $product->general_sell_price = $sellPrice;
+                }
+
+                // Per customer type, the price of the last line that has one.
+                $typePrices = [];
+                foreach ($lines as $line) {
+                    foreach ($line->type_sell_prices ?? [] as $typeId => $price) {
+                        if ($price !== null && $price !== '' && in_array((int) $typeId, $priceTypeIds, true)) {
+                            $typePrices[(int) $typeId] = $price;
+                        }
+                    }
+                }
+
+                foreach ($typePrices as $typeId => $price) {
+                    $product->prices()->updateOrCreate(
+                        ['customer_type_id' => $typeId],
+                        ['price' => $price],
+                    );
                 }
 
                 $this->stock->refresh($product);

@@ -58,6 +58,23 @@ function Field({ label, htmlFor, error, children }) {
     );
 }
 
+// Margin of a sell price on the purchase price; current says the sell price
+// is the product's current one (no new price typed in).
+function MarginHint({ sell, buy, current }) {
+    if (sell === null || Number.isNaN(sell) || !(buy > 0)) {
+        return null;
+    }
+
+    const margin = sell - buy;
+
+    return (
+        <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+            Margin {formatRupiah(margin)} ({((margin / buy) * 100).toFixed(1)}
+            %){current ? ' dari harga jual sekarang' : ''}
+        </p>
+    );
+}
+
 function Section({ title, children }) {
     return (
         <section className="rounded-xl border border-zinc-950/10 p-4 dark:border-white/10 sm:p-5">
@@ -82,6 +99,7 @@ const initialPrices = (items) =>
 export default function StockEventShow({
     event,
     isAdmin,
+    customerTypes = [],
     typeLabel,
     statuses,
     success,
@@ -125,6 +143,8 @@ export default function StockEventShow({
         quantity: '',
         purchase_price: '',
         sell_price: '',
+        // { customer_type_id: price } for the non-default customer types.
+        type_sell_prices: {},
     });
 
     const saveHeader = (e) => {
@@ -157,6 +177,7 @@ export default function StockEventShow({
                       ...data,
                       purchase_price: undefined,
                       sell_price: undefined,
+                      type_sell_prices: undefined,
                   },
         );
 
@@ -180,9 +201,21 @@ export default function StockEventShow({
             quantity: row.quantity,
             purchase_price: row.purchase_price ?? row.last_purchase_price ?? '',
             sell_price: row.sell_price ?? '',
+            type_sell_prices: { ...(row.type_sell_prices ?? {}) },
         });
         setEditing(row);
-        setSelected(row.product ?? null);
+        // The line's product has no prices of its own; the admin's line
+        // carries the current ones for the hints below the price fields.
+        setSelected(
+            row.product
+                ? {
+                      ...row.product,
+                      purchase_price: row.last_purchase_price,
+                      general_sell_price: row.current_sell_price,
+                      sell_prices: row.current_type_sell_prices,
+                  }
+                : null,
+        );
         document
             .getElementById('item-form')
             ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -283,15 +316,28 @@ export default function StockEventShow({
 
     // Margin on the purchase price, using the new sell price when one is
     // typed, else the product's current one.
-    const sellForMargin =
-        item.data.sell_price !== ''
-            ? Number(item.data.sell_price)
-            : selected
-              ? Number(selected.general_sell_price)
-              : null;
     const buy = Number(item.data.purchase_price);
-    const margin =
-        sellForMargin !== null && buy > 0 ? sellForMargin - buy : null;
+    const typeSellPrice = (typeId) =>
+        item.data.type_sell_prices?.[typeId] ?? '';
+    const currentTypeSellPrice = (typeId) =>
+        selected?.sell_prices?.[typeId] ?? selected?.general_sell_price;
+    const setTypeSellPrice = (typeId, value) =>
+        item.setData((data) => ({
+            ...data,
+            type_sell_prices: { ...data.type_sell_prices, [typeId]: value },
+        }));
+    // The new prices for the other types of a line, as "Medis: Rp 7.500".
+    const typeSellPriceLabels = (row) =>
+        customerTypes
+            .filter(
+                (type) =>
+                    row.type_sell_prices?.[type.id] !== undefined &&
+                    row.type_sell_prices?.[type.id] !== null,
+            )
+            .map(
+                (type) =>
+                    `${type.name}: ${formatRupiah(row.type_sell_prices[type.id])}`,
+            );
 
     return (
         <>
@@ -675,30 +721,106 @@ export default function StockEventShow({
                                                             )}
                                                         </p>
                                                     )}
-                                                    {margin !== null && (
-                                                        <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
-                                                            Margin{' '}
-                                                            {formatRupiah(
-                                                                margin,
-                                                            )}{' '}
-                                                            (
-                                                            {(
-                                                                (margin / buy) *
-                                                                100
-                                                            ).toFixed(1)}
-                                                            %)
-                                                            {item.data
+                                                    <MarginHint
+                                                        sell={
+                                                            item.data
+                                                                .sell_price !==
+                                                            ''
+                                                                ? Number(
+                                                                      item.data
+                                                                          .sell_price,
+                                                                  )
+                                                                : selected
+                                                                  ? Number(
+                                                                        selected.general_sell_price,
+                                                                    )
+                                                                  : null
+                                                        }
+                                                        buy={buy}
+                                                        current={
+                                                            item.data
                                                                 .sell_price ===
                                                             ''
-                                                                ? ' dari harga jual sekarang'
-                                                                : ''}
-                                                        </p>
-                                                    )}
+                                                        }
+                                                    />
                                                     <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                                                         Kosongkan agar harga
                                                         jual tidak berubah.
                                                     </p>
                                                 </Field>
+                                                {customerTypes.map((type) => (
+                                                    <Field
+                                                        key={type.id}
+                                                        label={`Harga Jual ${type.name} Baru (opsional)`}
+                                                        htmlFor={`type_sell_price_${type.id}`}
+                                                        error={
+                                                            item.errors[
+                                                                `type_sell_prices.${type.id}`
+                                                            ] ??
+                                                            item.errors
+                                                                .type_sell_prices
+                                                        }
+                                                    >
+                                                        <PriceInput
+                                                            id={`type_sell_price_${type.id}`}
+                                                            type="number"
+                                                            min="0"
+                                                            step="any"
+                                                            value={typeSellPrice(
+                                                                type.id,
+                                                            )}
+                                                            onChange={(e) =>
+                                                                setTypeSellPrice(
+                                                                    type.id,
+                                                                    e.target
+                                                                        .value,
+                                                                )
+                                                            }
+                                                        />
+                                                        {selected && (
+                                                            <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+                                                                Harga jual{' '}
+                                                                {type.name}{' '}
+                                                                sekarang:{' '}
+                                                                {formatRupiah(
+                                                                    currentTypeSellPrice(
+                                                                        type.id,
+                                                                    ),
+                                                                )}
+                                                            </p>
+                                                        )}
+                                                        <MarginHint
+                                                            sell={
+                                                                typeSellPrice(
+                                                                    type.id,
+                                                                ) !== ''
+                                                                    ? Number(
+                                                                          typeSellPrice(
+                                                                              type.id,
+                                                                          ),
+                                                                      )
+                                                                    : selected
+                                                                      ? Number(
+                                                                            currentTypeSellPrice(
+                                                                                type.id,
+                                                                            ),
+                                                                        )
+                                                                      : null
+                                                            }
+                                                            buy={buy}
+                                                            current={
+                                                                typeSellPrice(
+                                                                    type.id,
+                                                                ) === ''
+                                                            }
+                                                        />
+                                                        <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                                                            Kosongkan agar harga{' '}
+                                                            {type.name} tidak
+                                                            berubah.
+                                                        </p>
+                                                    </Field>
+                                                ))}
                                             </>
                                         )}
                                     </div>
@@ -859,6 +981,16 @@ export default function StockEventShow({
                                                                         0,
                                                                 )}
                                                             </p>
+                                                            {typeSellPriceLabels(
+                                                                row,
+                                                            ).map((label) => (
+                                                                <p
+                                                                    key={label}
+                                                                    className="mt-1 text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                                                                >
+                                                                    {label}
+                                                                </p>
+                                                            ))}
                                                         </TableCell>
                                                         <TableCell className="text-right">
                                                             {formatRupiah(
@@ -890,6 +1022,16 @@ export default function StockEventShow({
                                                                       row.sell_price,
                                                                   )
                                                                 : '-'}
+                                                            {typeSellPriceLabels(
+                                                                row,
+                                                            ).map((label) => (
+                                                                <p
+                                                                    key={label}
+                                                                    className="mt-1 text-xs text-zinc-500 dark:text-zinc-400"
+                                                                >
+                                                                    {label}
+                                                                </p>
+                                                            ))}
                                                         </TableCell>
                                                         <TableCell className="text-right">
                                                             {formatRupiah(
