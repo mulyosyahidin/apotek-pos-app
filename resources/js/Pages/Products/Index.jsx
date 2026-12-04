@@ -45,6 +45,7 @@ export default function ProductsIndex({
     filters,
     statuses,
     suppliers,
+    drugClasses,
     customerTypes,
 }) {
     const { auth } = usePage().props;
@@ -136,7 +137,7 @@ export default function ProductsIndex({
                         performSearch();
                     }}
                 >
-                    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+                    <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
                         <label className="min-w-0 text-sm text-zinc-600 dark:text-zinc-300">
                             Status Jual
                             <Select
@@ -192,6 +193,35 @@ export default function ProductsIndex({
                                 <option value="today">Hari ini</option>
                                 <option value="soon">30 hari ke depan</option>
                                 <option value="none">Tanpa tanggal</option>
+                            </Select>
+                        </label>
+                        <label className="col-span-2 min-w-0 text-sm text-zinc-600 dark:text-zinc-300 sm:col-span-1">
+                            Golongan Obat
+                            <Select
+                                className="mt-1"
+                                value={filters.drug_class ?? ''}
+                                onChange={(event) =>
+                                    performSearch({
+                                        drug_class:
+                                            event.target.value || undefined,
+                                    })
+                                }
+                            >
+                                <option value="">Semua golongan</option>
+                                <option value="none">
+                                    Obat belum ada golongan
+                                </option>
+                                {drugClasses.map((drugClass) => (
+                                    <option
+                                        key={drugClass.id}
+                                        value={drugClass.id}
+                                    >
+                                        {drugClass.name}
+                                        {drugClass.is_active
+                                            ? ''
+                                            : ' (nonaktif)'}
+                                    </option>
+                                ))}
                             </Select>
                         </label>
                         <div className="col-span-2 min-w-0 sm:col-span-1">

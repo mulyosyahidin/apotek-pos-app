@@ -41,6 +41,7 @@ export default function ProductForm({
     productTypes,
     productStatuses,
     customerTypes,
+    drugClasses = [],
     success,
     form: { data, setData, processing, errors },
     onSubmit,
@@ -53,6 +54,10 @@ export default function ProductForm({
         setData((prevData) => ({
             ...prevData,
             [name]: value,
+            // Only drugs have a drug class.
+            ...(name === 'type' && value !== 'obat'
+                ? { drug_class_id: '' }
+                : {}),
         }));
     };
 
@@ -146,6 +151,39 @@ export default function ProductForm({
                                         'Pilih Status Jual',
                                     ),
                                 })}
+                                {data.type === 'obat' &&
+                                    field(
+                                        'drug_class_id',
+                                        'Golongan Obat',
+                                        Select,
+                                        {
+                                            hint: 'Kosongkan jika belum diketahui.',
+                                            children: (
+                                                <>
+                                                    <option value="">
+                                                        Belum ditentukan
+                                                    </option>
+                                                    {drugClasses.map(
+                                                        (drugClass) => (
+                                                            <option
+                                                                key={
+                                                                    drugClass.id
+                                                                }
+                                                                value={
+                                                                    drugClass.id
+                                                                }
+                                                            >
+                                                                {drugClass.name}
+                                                                {drugClass.is_active
+                                                                    ? ''
+                                                                    : ' (nonaktif)'}
+                                                            </option>
+                                                        ),
+                                                    )}
+                                                </>
+                                            ),
+                                        },
+                                    )}
                             </div>
                         </ProductSection>
 

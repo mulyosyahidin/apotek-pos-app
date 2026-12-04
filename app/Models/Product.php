@@ -20,6 +20,7 @@ class Product extends Model
     protected $fillable = [
         'supplier_id',
         'product_group_id',
+        'drug_class_id',
         'batch_number',
         'pbf_number',
         'barcode_content',
@@ -95,6 +96,16 @@ class Product extends Model
     public function productGroup(): BelongsTo
     {
         return $this->belongsTo(ProductGroup::class);
+    }
+
+    /**
+     * Get the drug class (golongan obat) of the Product, if set
+     *
+     * @return BelongsTo<DrugClass, $this>
+     */
+    public function drugClass(): BelongsTo
+    {
+        return $this->belongsTo(DrugClass::class);
     }
 
     /**

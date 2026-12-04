@@ -16,6 +16,7 @@ import {
 } from '@heroicons/react/16/solid';
 import {
     ArchiveBoxXMarkIcon,
+    BeakerIcon,
     ChartPieIcon,
     CircleStackIcon,
     ClockIcon,
@@ -263,6 +264,18 @@ export default function AdminLayout({ children }) {
                                 >
                                     <TruckIcon />
                                     <SidebarLabel>Supplier</SidebarLabel>
+                                </SidebarItem>
+                            )}
+
+                            {isAdmin && (
+                                <SidebarItem
+                                    href={route('drug-classes.index')}
+                                    current={pathname.startsWith(
+                                        '/drug-classes',
+                                    )}
+                                >
+                                    <BeakerIcon />
+                                    <SidebarLabel>Golongan Obat</SidebarLabel>
                                 </SidebarItem>
                             )}
                         </SidebarSection>
