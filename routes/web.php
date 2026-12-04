@@ -201,6 +201,7 @@ Route::group(['middleware' => ['auth']], function () {
         Route::resource('pharmacists', \App\Http\Controllers\PharmacistController::class)->except('show');
         Route::resource('suppliers', \App\Http\Controllers\SupplierController::class);
         Route::resource('drug-classes', \App\Http\Controllers\DrugClassController::class)->except('show');
+        Route::resource('drug-categories', \App\Http\Controllers\DrugCategoryController::class)->except('show');
         Route::resource('customer-types', \App\Http\Controllers\CustomerTypeController::class)->except('show');
         Route::resource('payment-methods', \App\Http\Controllers\PaymentMethodController::class)->except('show');
     });

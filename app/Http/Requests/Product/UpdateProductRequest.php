@@ -5,7 +5,7 @@ namespace App\Http\Requests\Product;
 use App\Enums\ProductStatus;
 use App\Enums\ProductType;
 use App\Enums\ProductUnit;
-use App\Http\Requests\Product\Concerns\ValidatesDrugClass;
+use App\Http\Requests\Product\Concerns\ValidatesDrugDetails;
 use App\Http\Requests\Product\Concerns\ValidatesProductPrices;
 use App\Models\Product;
 use Illuminate\Foundation\Http\FormRequest;
@@ -13,7 +13,7 @@ use Illuminate\Validation\Rule;
 
 class UpdateProductRequest extends FormRequest
 {
-    use ValidatesDrugClass;
+    use ValidatesDrugDetails;
     use ValidatesProductPrices;
 
     public function authorize(): bool
@@ -57,17 +57,7 @@ class UpdateProductRequest extends FormRequest
             ...$this->priceRules(),
             'supplier_id' => 'nullable|exists:suppliers,id',
             'product_group_id' => 'nullable|exists:product_groups,id',
-            // Optional, and only for drugs. A new choice must be an active
-            // class; the product's current class is accepted even if it has
-            // been deactivated since, so the product can still be saved.
-            'drug_class_id' => [
-                'nullable',
-                'integer',
-                'prohibited_unless:type,'.ProductType::OBAT->value,
-                (int) $this->input('drug_class_id') === (int) $product->drug_class_id
-                    ? Rule::exists('drug_classes', 'id')
-                    : Rule::exists('drug_classes', 'id')->where('is_active', true),
-            ],
+            ...$this->drugDetailRules($product),
         ];
     }
 
@@ -122,7 +112,7 @@ class UpdateProductRequest extends FormRequest
             'supplier_id.exists' => 'Supplier tidak ditemukan',
             'product_group_id.exists' => 'Grup produk tidak ditemukan',
 
-            ...$this->drugClassMessages(),
+            ...$this->drugDetailMessages(),
         ];
     }
 }

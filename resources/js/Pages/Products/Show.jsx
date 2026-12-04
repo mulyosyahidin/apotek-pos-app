@@ -161,7 +161,7 @@ export default function ProductShow({
                             <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
                                 {productGroupCategory(product.type)}
                                 {product.type === 'obat' &&
-                                    ` · ${product.drug_class?.name ?? 'Golongan belum ditentukan'}`}
+                                    ` · ${product.drug_class?.name ?? 'Golongan belum ditentukan'} · ${product.drug_category?.name ?? 'Kategori belum ditentukan'}`}
                             </p>
                         )}
                     </div>

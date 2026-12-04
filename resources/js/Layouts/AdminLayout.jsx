@@ -29,6 +29,7 @@ import {
     HomeIcon,
     IdentificationIcon,
     InboxArrowDownIcon,
+    Squares2X2Icon,
     TagIcon,
     TruckIcon,
     UserGroupIcon,
@@ -297,6 +298,18 @@ export default function AdminLayout({ children }) {
                                 >
                                     <BeakerIcon />
                                     <SidebarLabel>Golongan Obat</SidebarLabel>
+                                </SidebarItem>
+                            )}
+
+                            {isAdmin && (
+                                <SidebarItem
+                                    href={route('drug-categories.index')}
+                                    current={pathname.startsWith(
+                                        '/drug-categories',
+                                    )}
+                                >
+                                    <Squares2X2Icon />
+                                    <SidebarLabel>Kategori Obat</SidebarLabel>
                                 </SidebarItem>
                             )}
                         </SidebarMenuSection>

@@ -10,6 +10,7 @@ use App\Enums\UserRole;
 use App\Http\Requests\Product\StoreProductRequest;
 use App\Http\Requests\Product\UpdateProductRequest;
 use App\Models\CustomerType;
+use App\Models\DrugCategory;
 use App\Models\DrugClass;
 use App\Models\Product;
 use App\Models\ProductStockHistory;
@@ -32,16 +33,16 @@ class ProductController extends Controller
         $stock = request('stock');
         $expiry = request('expiry');
         $supplier = request('supplier');
-        $drugClass = request('drug_class');
         $drugClasses = DrugClass::ordered()->get(['id', 'name', 'is_active']);
+        $drugCategories = DrugCategory::ordered()->get(['id', 'name', 'is_active']);
+        $drugClass = $this->optionFilter(request('drug_class'), $drugClasses);
+        $drugCategory = $this->optionFilter(request('drug_category'), $drugCategories);
         $suppliers = Supplier::orderBy('name')->orderBy('id')->get(['id', 'name']);
         $status = in_array($status, ProductStatus::values(), true) ? $status : null;
         $stock = in_array($stock, ['available', 'empty'], true) ? $stock : null;
         $expiry = in_array($expiry, ['expired', 'today', 'soon', 'none'], true) ? $expiry : null;
         $supplierId = filter_var($supplier, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         $supplier = $supplier === 'none' ? 'none' : ($supplierId && $suppliers->contains('id', $supplierId) ? (string) $supplierId : null);
-        $drugClassId = filter_var($drugClass, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-        $drugClass = $drugClass === 'none' ? 'none' : ($drugClassId && $drugClasses->contains('id', $drugClassId) ? (string) $drugClassId : null);
         $today = today();
 
         $products = Product::when($searchQuery, function ($query, $searchQuery) {
@@ -62,10 +63,8 @@ class ProductController extends Controller
             ->when($supplier, fn ($query) => $supplier === 'none'
                 ? $query->whereDoesntHave('supplier')->whereDoesntHave('suppliers')
                 : $query->whereHas('suppliers', fn ($q) => $q->whereKey($supplier)))
-            // "none" lists the drugs that still need a class.
-            ->when($drugClass, fn ($query) => $drugClass === 'none'
-                ? $query->whereNull('drug_class_id')->where('type', ProductType::OBAT->value)
-                : $query->where('drug_class_id', $drugClass))
+            ->when($drugClass, fn ($query) => $this->filterDrugDetail($query, 'drug_class_id', $drugClass))
+            ->when($drugCategory, fn ($query) => $this->filterDrugDetail($query, 'drug_category_id', $drugCategory))
             ->with('productGroup', 'supplier', 'prices')
             ->orderBy('id')
             ->paginate($perPage);
@@ -85,10 +84,11 @@ class ProductController extends Controller
             ],
             'success' => session('success'),
             'searchQuery' => $searchQuery,
-            'filters' => ['status' => $status, 'stock' => $stock, 'expiry' => $expiry, 'supplier' => $supplier, 'drug_class' => $drugClass],
+            'filters' => ['status' => $status, 'stock' => $stock, 'expiry' => $expiry, 'supplier' => $supplier, 'drug_class' => $drugClass, 'drug_category' => $drugCategory],
             'statuses' => ProductStatus::labels(),
             'suppliers' => $suppliers,
             'drugClasses' => $drugClasses,
+            'drugCategories' => $drugCategories,
             'customerTypes' => CustomerType::withOwnPrice(),
         ]);
     }
@@ -105,7 +105,7 @@ class ProductController extends Controller
 
         return Inertia::render('Products/Create', [
             'suppliers' => $suppliers,
-            'drugClasses' => DrugClass::active()->ordered()->get(['id', 'name', 'is_active']),
+            ...$this->drugDetailOptions(),
             'productTypes' => $productTypes,
             'productStatuses' => $productStatuses,
             'productUnits' => $productUnits,
@@ -154,6 +154,7 @@ class ProductController extends Controller
             'supplier',
             'productGroup',
             'drugClass',
+            'drugCategory',
             'prices',
             'suppliers' => fn ($query) => $query->orderByPivot('last_received_at', 'desc')->orderBy('name'),
         ]);
@@ -216,7 +217,7 @@ class ProductController extends Controller
      */
     public function edit(Product $product)
     {
-        $product->load('supplier', 'productGroup', 'drugClass', 'prices');
+        $product->load('supplier', 'productGroup', 'drugClass', 'drugCategory', 'prices');
         // With more than one batch, batch number, expiry and purchase price are
         // managed per batch (stock events) and are read-only in the form.
         $product->loadCount('batches');
@@ -226,16 +227,10 @@ class ProductController extends Controller
         $productStatuses = ProductStatus::labels();
         $productUnits = ProductUnit::array();
 
-        // The active classes, plus the product's own one if it has been deactivated since.
-        $drugClasses = DrugClass::query()
-            ->where(fn ($query) => $query->where('is_active', true)->orWhere('id', $product->drug_class_id))
-            ->ordered()
-            ->get(['id', 'name', 'is_active']);
-
         return Inertia::render('Products/Edit', [
             'product' => $product,
             'suppliers' => $suppliers,
-            'drugClasses' => $drugClasses,
+            ...$this->drugDetailOptions($product),
             'productTypes' => $productTypes,
             'productStatuses' => $productStatuses,
             'productUnits' => $productUnits,
@@ -294,6 +289,56 @@ class ProductController extends Controller
         $product->delete();
 
         return redirect()->route('products.index')->with('success', 'Berhasil menghapus produk');
+    }
+
+    /**
+     * A product list filter on a drug detail: an id among the options,
+     * "none", or null when the value is missing or unknown.
+     *
+     * @param  Collection<int, DrugClass>|Collection<int, DrugCategory>  $options
+     */
+    private function optionFilter(mixed $value, Collection $options): ?string
+    {
+        if ($value === 'none') {
+            return 'none';
+        }
+
+        $id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+
+        return $id && $options->contains('id', $id) ? (string) $id : null;
+    }
+
+    /**
+     * Products with the given drug class or category; "none" lists the drugs
+     * that still need one.
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder<Product>  $query
+     * @return \Illuminate\Database\Eloquent\Builder<Product>
+     */
+    private function filterDrugDetail($query, string $column, string $value)
+    {
+        return $value === 'none'
+            ? $query->whereNull($column)->where('type', ProductType::OBAT->value)
+            : $query->where($column, $value);
+    }
+
+    /**
+     * The drug classes and categories the product form offers: the active
+     * ones, plus the product's own if it has been deactivated since.
+     *
+     * @return array{drugClasses: Collection<int, DrugClass>, drugCategories: Collection<int, DrugCategory>}
+     */
+    private function drugDetailOptions(?Product $product = null): array
+    {
+        $options = fn (string $model, ?int $currentId) => $model::query()
+            ->where(fn ($query) => $query->where('is_active', true)->when($currentId, fn ($q) => $q->orWhere('id', $currentId)))
+            ->ordered()
+            ->get(['id', 'name', 'is_active']);
+
+        return [
+            'drugClasses' => $options(DrugClass::class, $product?->drug_class_id),
+            'drugCategories' => $options(DrugCategory::class, $product?->drug_category_id),
+        ];
     }
 
     /**

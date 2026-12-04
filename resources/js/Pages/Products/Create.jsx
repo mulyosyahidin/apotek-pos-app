@@ -8,6 +8,7 @@ export default function ProductCreate({
     productStatuses,
     customerTypes,
     drugClasses,
+    drugCategories,
     success,
 }) {
     const form = useForm({
@@ -26,6 +27,7 @@ export default function ProductCreate({
         prices: [],
         supplier_id: '',
         product_group_id: '',
+        drug_category_id: '',
         drug_class_id: '',
     });
 
@@ -60,6 +62,7 @@ export default function ProductCreate({
             productStatuses={productStatuses}
             customerTypes={customerTypes}
             drugClasses={drugClasses}
+            drugCategories={drugCategories}
             success={success}
             form={form}
             onSubmit={submit}

@@ -2,7 +2,6 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -31,29 +30,6 @@ return new class extends Migration
                 ->restrictOnDelete()
                 ->cascadeOnUpdate();
         });
-
-        $now = now();
-        $classes = [
-            ['name' => 'Obat Bebas', 'description' => 'Logo lingkaran hijau. Boleh dijual tanpa resep dokter.'],
-            ['name' => 'Obat Bebas Terbatas', 'description' => 'Logo lingkaran biru. Boleh dijual tanpa resep, dengan tanda peringatan.'],
-            ['name' => 'Obat Keras', 'description' => 'Logo lingkaran merah huruf K. Hanya dengan resep dokter.'],
-            ['name' => 'Obat Wajib Apotek', 'description' => 'Obat keras yang boleh diserahkan apoteker tanpa resep, dalam jumlah terbatas.'],
-            ['name' => 'Psikotropika', 'description' => 'Hanya dengan resep dokter dan wajib dilaporkan.'],
-            ['name' => 'Narkotika', 'description' => 'Logo palang merah. Hanya dengan resep dokter dan wajib dilaporkan.'],
-            ['name' => 'Jamu', 'description' => 'Obat bahan alam berdasarkan pengalaman turun-temurun.'],
-            ['name' => 'Obat Herbal Terstandar', 'description' => 'Obat bahan alam yang sudah diuji praklinis.'],
-            ['name' => 'Fitofarmaka', 'description' => 'Obat bahan alam yang sudah diuji praklinis dan klinis.'],
-        ];
-
-        foreach ($classes as $index => $class) {
-            DB::table('drug_classes')->insert([
-                ...$class,
-                'is_active' => true,
-                'sort_order' => $index + 1,
-                'created_at' => $now,
-                'updated_at' => $now,
-            ]);
-        }
     }
 
     /**

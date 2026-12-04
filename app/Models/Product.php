@@ -21,6 +21,7 @@ class Product extends Model
         'supplier_id',
         'product_group_id',
         'drug_class_id',
+        'drug_category_id',
         'batch_number',
         'pbf_number',
         'barcode_content',
@@ -106,6 +107,16 @@ class Product extends Model
     public function drugClass(): BelongsTo
     {
         return $this->belongsTo(DrugClass::class);
+    }
+
+    /**
+     * Get the drug category (kategori obat) of the Product, if set
+     *
+     * @return BelongsTo<DrugCategory, $this>
+     */
+    public function drugCategory(): BelongsTo
+    {
+        return $this->belongsTo(DrugCategory::class);
     }
 
     /**

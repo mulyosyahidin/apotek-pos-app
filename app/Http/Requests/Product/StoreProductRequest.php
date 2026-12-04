@@ -5,14 +5,13 @@ namespace App\Http\Requests\Product;
 use App\Enums\ProductStatus;
 use App\Enums\ProductType;
 use App\Enums\ProductUnit;
-use App\Http\Requests\Product\Concerns\ValidatesDrugClass;
+use App\Http\Requests\Product\Concerns\ValidatesDrugDetails;
 use App\Http\Requests\Product\Concerns\ValidatesProductPrices;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class StoreProductRequest extends FormRequest
 {
-    use ValidatesDrugClass;
+    use ValidatesDrugDetails;
     use ValidatesProductPrices;
 
     public function authorize(): bool
@@ -39,14 +38,9 @@ class StoreProductRequest extends FormRequest
             'general_sell_price' => 'required|numeric|gt:0',
             ...$this->priceRules(),
             'supplier_id' => 'required|exists:suppliers,id,deleted_at,NULL',
-            'product_group_id' => 'required|exists:product_groups,id,deleted_at,NULL',
-            // Optional, and only for drugs; a new choice must be an active class.
-            'drug_class_id' => [
-                'nullable',
-                'integer',
-                'prohibited_unless:type,'.ProductType::OBAT->value,
-                Rule::exists('drug_classes', 'id')->where('is_active', true),
-            ],
+            // Optional: a required group made users pick any search result to save.
+            'product_group_id' => 'nullable|exists:product_groups,id,deleted_at,NULL',
+            ...$this->drugDetailRules(),
         ];
     }
 
@@ -105,10 +99,9 @@ class StoreProductRequest extends FormRequest
             'supplier_id.required' => 'Supplier tidak boleh kosong',
             'supplier_id.exists' => 'Supplier tidak ditemukan di database',
 
-            'product_group_id.required' => 'Grup produk tidak boleh kosong',
             'product_group_id.exists' => 'Grup produk tidak ditemukan di database',
 
-            ...$this->drugClassMessages(),
+            ...$this->drugDetailMessages(),
         ];
     }
 }

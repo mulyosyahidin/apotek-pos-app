@@ -12,6 +12,22 @@ import PriceInput from '@/Pages/Products/Components/PriceInput';
 import SupplierSelect from '@/Pages/Products/Components/SupplierSelect';
 import SellPriceFields from '@/Pages/Products/Components/SellPriceFields';
 
+// Options of a drug class or category select; a deactivated one is only
+// listed when it is the product's current value.
+function drugDetailOptions(options) {
+    return (
+        <>
+            <option value="">Belum ditentukan</option>
+            {options.map((option) => (
+                <option key={option.id} value={option.id}>
+                    {option.name}
+                    {option.is_active ? '' : ' (nonaktif)'}
+                </option>
+            ))}
+        </>
+    );
+}
+
 function ProductSection({ title, children }) {
     return (
         <section className="rounded-xl border border-zinc-950/10 p-4 dark:border-white/10 sm:p-5">
@@ -42,6 +58,7 @@ export default function ProductForm({
     productStatuses,
     customerTypes,
     drugClasses = [],
+    drugCategories = [],
     success,
     form: { data, setData, processing, errors },
     onSubmit,
@@ -56,7 +73,7 @@ export default function ProductForm({
             [name]: value,
             // Only drugs have a drug class.
             ...(name === 'type' && value !== 'obat'
-                ? { drug_class_id: '' }
+                ? { drug_class_id: '', drug_category_id: '' }
                 : {}),
         }));
     };
@@ -151,39 +168,34 @@ export default function ProductForm({
                                         'Pilih Status Jual',
                                     ),
                                 })}
-                                {data.type === 'obat' &&
-                                    field(
-                                        'drug_class_id',
-                                        'Golongan Obat',
-                                        Select,
-                                        {
-                                            hint: 'Kosongkan jika belum diketahui.',
-                                            children: (
-                                                <>
-                                                    <option value="">
-                                                        Belum ditentukan
-                                                    </option>
-                                                    {drugClasses.map(
-                                                        (drugClass) => (
-                                                            <option
-                                                                key={
-                                                                    drugClass.id
-                                                                }
-                                                                value={
-                                                                    drugClass.id
-                                                                }
-                                                            >
-                                                                {drugClass.name}
-                                                                {drugClass.is_active
-                                                                    ? ''
-                                                                    : ' (nonaktif)'}
-                                                            </option>
-                                                        ),
-                                                    )}
-                                                </>
-                                            ),
-                                        },
-                                    )}
+                                {data.type === 'obat' && (
+                                    <>
+                                        {field(
+                                            'drug_class_id',
+                                            'Golongan Obat',
+                                            Select,
+                                            {
+                                                hint: 'Kosongkan jika belum diketahui.',
+                                                children:
+                                                    drugDetailOptions(
+                                                        drugClasses,
+                                                    ),
+                                            },
+                                        )}
+                                        {field(
+                                            'drug_category_id',
+                                            'Kategori Obat',
+                                            Select,
+                                            {
+                                                hint: 'Kosongkan jika belum diketahui.',
+                                                children:
+                                                    drugDetailOptions(
+                                                        drugCategories,
+                                                    ),
+                                            },
+                                        )}
+                                    </>
+                                )}
                             </div>
                         </ProductSection>
 
@@ -268,8 +280,11 @@ export default function ProductForm({
                                         className="mb-2 block text-sm font-medium text-zinc-900 dark:text-zinc-100"
                                     >
                                         Grup Produk
-                                        {!product && <RequiredMark />}
                                     </label>
+                                    <p className="mb-2 text-xs text-zinc-500 dark:text-zinc-400">
+                                        Opsional. Kosongkan jika tidak ada grup
+                                        yang benar-benar cocok.
+                                    </p>
                                     {product?.product_group?.name && (
                                         <p className="mb-2 break-words rounded-md bg-zinc-100 px-3 py-2 text-sm text-zinc-700 dark:bg-white/5 dark:text-zinc-300">
                                             {product.product_group.name}

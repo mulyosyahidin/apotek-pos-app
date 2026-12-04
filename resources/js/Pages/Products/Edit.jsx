@@ -8,6 +8,7 @@ export default function ProductEdit({
     productStatuses,
     customerTypes,
     drugClasses,
+    drugCategories,
     success,
 }) {
     const form = useForm({
@@ -35,6 +36,7 @@ export default function ProductEdit({
             })),
         supplier_id: product.supplier_id,
         product_group_id: product.product_group_id,
+        drug_category_id: product.drug_category_id ?? '',
         drug_class_id: product.drug_class_id ?? '',
     });
 
@@ -64,6 +66,7 @@ export default function ProductEdit({
             productStatuses={productStatuses}
             customerTypes={customerTypes}
             drugClasses={drugClasses}
+            drugCategories={drugCategories}
             success={success}
             form={form}
             onSubmit={submit}

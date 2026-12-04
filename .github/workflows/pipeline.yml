@@ -134,7 +134,7 @@ jobs:
           '
       - name: Migrate an empty database
         run: php artisan migrate --force
-      - name: Seed twice; the entrypoint seeds on every start, so it must create one admin only
+      - name: Seed twice; the entrypoint seeds on every start, so it must create one admin and one starting list only
         shell: bash
         run: |
           set -euo pipefail
@@ -142,6 +142,10 @@ jobs:
           php artisan db:seed --force
           admins="$(php artisan tinker --execute='echo App\Models\User::where("role", "admin")->count();')"
           [[ "$admins" == 1 ]] || { echo "Expected 1 admin after seeding twice, got: $admins" >&2; exit 1; }
+          classes="$(php artisan tinker --execute='echo App\Models\DrugClass::count();')"
+          [[ "$classes" == 9 ]] || { echo "Expected 9 drug classes after seeding twice, got: $classes" >&2; exit 1; }
+          categories="$(php artisan tinker --execute='echo App\Models\DrugCategory::count();')"
+          [[ "$categories" == 15 ]] || { echo "Expected 15 drug categories after seeding twice, got: $categories" >&2; exit 1; }
       - name: Roll every migration back, then migrate again
         run: |
           php artisan migrate:reset --force

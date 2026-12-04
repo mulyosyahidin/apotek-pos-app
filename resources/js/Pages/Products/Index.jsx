@@ -46,6 +46,7 @@ export default function ProductsIndex({
     statuses,
     suppliers,
     drugClasses,
+    drugCategories,
     customerTypes,
 }) {
     const { auth } = usePage().props;
@@ -137,7 +138,7 @@ export default function ProductsIndex({
                         performSearch();
                     }}
                 >
-                    <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
+                    <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
                         <label className="min-w-0 text-sm text-zinc-600 dark:text-zinc-300">
                             Status Jual
                             <Select
@@ -218,6 +219,35 @@ export default function ProductsIndex({
                                     >
                                         {drugClass.name}
                                         {drugClass.is_active
+                                            ? ''
+                                            : ' (nonaktif)'}
+                                    </option>
+                                ))}
+                            </Select>
+                        </label>
+                        <label className="col-span-2 min-w-0 text-sm text-zinc-600 dark:text-zinc-300 sm:col-span-1">
+                            Kategori Obat
+                            <Select
+                                className="mt-1"
+                                value={filters.drug_category ?? ''}
+                                onChange={(event) =>
+                                    performSearch({
+                                        drug_category:
+                                            event.target.value || undefined,
+                                    })
+                                }
+                            >
+                                <option value="">Semua kategori</option>
+                                <option value="none">
+                                    Obat belum ada kategori
+                                </option>
+                                {drugCategories.map((drugCategory) => (
+                                    <option
+                                        key={drugCategory.id}
+                                        value={drugCategory.id}
+                                    >
+                                        {drugCategory.name}
+                                        {drugCategory.is_active
                                             ? ''
                                             : ' (nonaktif)'}
                                     </option>

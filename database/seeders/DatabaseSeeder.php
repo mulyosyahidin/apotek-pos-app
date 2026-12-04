@@ -14,6 +14,12 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        // Each seeder only fills an empty table, so these are safe on every start.
+        $this->call([
+            DrugClassSeeder::class,
+            DrugCategorySeeder::class,
+        ]);
+
         // The production entrypoint runs this seeder on every container start, so it
         // must only create the first admin of an empty install. Once any admin
         // exists (whatever its email), nothing is created.
