@@ -20,6 +20,7 @@ class TransactionItem extends Model
         'price',
         'quantity',
         'unit',
+        'unit_factor',
     ];
 
     /**

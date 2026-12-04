@@ -165,6 +165,13 @@ const ProductSelect = forwardRef(
                                     )}
                                     {item.shelves?.length > 0 &&
                                         ` | Etalase: ${item.shelves.join(', ')}`}
+                                    {item.packages?.length > 0 &&
+                                        ` | Kemasan: ${item.packages
+                                            .map(
+                                                (pkg) =>
+                                                    `${pkg.unit} (${pkg.factor} ${item.unit}) ${formatRupiah(pkg.sell_prices[customerType?.id] ?? pkg.general_sell_price)}`,
+                                            )
+                                            .join(', ')}`}
                                 </li>
                             ))
                         ) : (

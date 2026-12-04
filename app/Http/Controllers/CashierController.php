@@ -19,10 +19,16 @@ class CashierController extends Controller
 {
     public function store(StoreSaleRequest $request)
     {
-        // Merge repeated lines of the same product so the stock check sees the total quantity.
-        $quantities = collect($request->items)
-            ->groupBy('id')
-            ->map(fn ($rows) => (int) $rows->sum('quantity'));
+        // One line per product and unit (null = the base unit); repeated lines merge.
+        $lines = collect($request->items)
+            ->groupBy(fn ($row) => $row['id'].'-'.($row['product_unit_id'] ?? 'base'))
+            ->map(fn ($rows) => [
+                'product_id' => (int) $rows->first()['id'],
+                'product_unit_id' => filled($rows->first()['product_unit_id'] ?? null) ? (int) $rows->first()['product_unit_id'] : null,
+                'quantity' => (int) $rows->sum('quantity'),
+            ])
+            ->values();
+        $productIds = $lines->pluck('product_id')->unique()->values();
 
         $user = $request->user();
         $customerType = CustomerType::findOrFail($request->integer('customer_type_id'));
@@ -35,25 +41,60 @@ class CashierController extends Controller
         $stock = app(ProductStockService::class);
         $opnameGuard = app(StockOpnameSalesGuard::class);
 
-        $failure = DB::transaction(function () use ($request, $quantities, $user, $customerType, $paymentMethod, $stock, $opnameGuard) {
-            $products = Product::whereIn('id', $quantities->keys())
-                ->with(['unit:id,name', 'prices' => fn ($query) => $query->where('customer_type_id', $customerType->id)])
+        $failure = DB::transaction(function () use ($request, $lines, $productIds, $user, $customerType, $paymentMethod, $stock, $opnameGuard) {
+            $typePrices = fn ($query) => $query->where('customer_type_id', $customerType->id);
+            $products = Product::whereIn('id', $productIds)
+                ->with([
+                    'unit:id,name',
+                    'prices' => $typePrices,
+                    'packages' => fn ($query) => $query->with(['unit:id,name', 'prices' => $typePrices]),
+                ])
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->get()
                 ->keyBy('id');
 
             // An open stock opname may hold back these products (or every sale).
-            if ($blocked = $opnameGuard->blockedMessage($quantities->keys())) {
+            if ($blocked = $opnameGuard->blockedMessage($productIds)) {
                 return $blocked;
             }
 
-            foreach ($quantities as $productId => $quantity) {
-                $product = $products->get($productId);
+            // Each line with its product and package (null for the base unit).
+            $saleLines = [];
+
+            foreach ($lines as $line) {
+                $product = $products->get($line['product_id']);
 
                 if (! $product) {
-                    return 'Produk dengan ID '.$productId.' tidak ditemukan atau sudah dihapus.';
+                    return 'Produk dengan ID '.$line['product_id'].' tidak ditemukan atau sudah dihapus.';
                 }
+
+                $package = null;
+
+                if ($line['product_unit_id'] !== null) {
+                    $package = $product->packages->firstWhere('id', $line['product_unit_id']);
+
+                    if (! $package || ! $package->is_active) {
+                        return 'Kemasan produk '.$product->name.' tidak tersedia lagi. Hapus barisnya lalu tambahkan ulang.';
+                    }
+                }
+
+                $saleLines[] = [
+                    'product' => $product,
+                    'package' => $package,
+                    'quantity' => $line['quantity'],
+                    'factor' => $package->factor ?? 1,
+                ];
+            }
+
+            $saleLines = collect($saleLines);
+
+            // Stock is counted in base units, over all lines of a product.
+            $baseQuantities = $saleLines->groupBy(fn ($line) => $line['product']->id)
+                ->map(fn ($productLines) => $productLines->sum(fn ($line) => $line['quantity'] * $line['factor']));
+
+            foreach ($baseQuantities as $productId => $quantity) {
+                $product = $products[$productId];
 
                 // Expired products may still be sold (the stored date can be out of date);
                 // the cashier page warns about them instead.
@@ -62,17 +103,17 @@ class CashierController extends Controller
                 }
 
                 if ($product->stock < $quantity) {
-                    return 'Stok produk '.$product->name.' tidak mencukupi. Stok saat ini: '.$product->stock;
+                    return 'Stok produk '.$product->name.' tidak mencukupi. Stok saat ini: '.$product->stock.' '.$product->unit->name.', dibutuhkan '.$quantity.' '.$product->unit->name.'.';
                 }
             }
 
-            // The type's own price, or the general price when the product has none.
-            $priceOf = fn (Product $product) => $product->sellPriceFor($customerType);
+            // The type's own price, or the general price when it has none; a
+            // package line uses the package's prices.
+            $priceOf = fn (array $line) => $line['package'] !== null
+                ? $line['package']->sellPriceFor($customerType)
+                : $line['product']->sellPriceFor($customerType);
 
-            $totalPrice = 0;
-            foreach ($quantities as $productId => $quantity) {
-                $totalPrice += $quantity * $priceOf($products[$productId]);
-            }
+            $totalPrice = $saleLines->sum(fn ($line) => $line['quantity'] * $priceOf($line));
 
             // The sale is recorded as paid off, so the cash must cover the
             // total computed here (not the one the page showed). A method
@@ -91,7 +132,7 @@ class CashierController extends Controller
                 'customer_name' => $request->name,
                 'customer_phone_number' => $request->phone_number,
                 'total_price' => $totalPrice,
-                'total_items' => $quantities->sum(),
+                'total_items' => $saleLines->sum('quantity'),
                 'paid_amount' => $paidAmount,
                 'change_amount' => $paidAmount - $totalPrice,
                 'payment_type' => $request->payment_type,
@@ -106,21 +147,24 @@ class CashierController extends Controller
             // The online receipt link printed on the receipt.
             $transaction->ensurePublicCode();
 
-            foreach ($quantities as $productId => $quantity) {
-                $product = $products[$productId];
+            foreach ($saleLines as $line) {
+                $product = $line['product'];
 
                 $item = $transaction->items()->create([
                     'product_id' => $product->id,
-                    'price' => $priceOf($product),
-                    'quantity' => $quantity,
-                    // The name is copied so renaming the unit later does not change this sale.
-                    'unit' => $product->unit->name,
+                    'price' => $priceOf($line),
+                    'quantity' => $line['quantity'],
+                    // The unit name and its content are copied, so changing the
+                    // unit or package later does not change this sale.
+                    'unit' => ($line['package']->unit ?? $product->unit)->name,
+                    'unit_factor' => $line['factor'],
                 ]);
 
                 $beforeStock = $product->stock;
 
-                // First-expired-first-out: take the stock from the batches that expire first.
-                $used = $stock->deduct($product, $quantity);
+                // First-expired-first-out: take the stock, in base units, from
+                // the batches that expire first.
+                $used = $stock->deduct($product, $line['quantity'] * $line['factor']);
 
                 if ($used === null) {
                     // The batches hold less than the product stock said; throwing rolls the whole sale back.

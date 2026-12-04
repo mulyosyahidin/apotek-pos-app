@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Cashier;
 
+use App\Models\Product;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -36,7 +37,9 @@ class StoreSaleRequest extends FormRequest
             'paid_amount' => 'nullable|numeric|min:0',
             'items' => 'required|array',
             'items.*.id' => 'required|integer|exists:products,id',
-            'items.*.quantity' => 'required|integer|min:1',
+            'items.*.quantity' => 'required|integer|min:1|max:'.Product::MAX_STOCK,
+            // The package sold; empty for the base unit. Checked against the product when saving.
+            'items.*.product_unit_id' => 'nullable|integer',
         ];
     }
 
@@ -76,6 +79,8 @@ class StoreSaleRequest extends FormRequest
             'items.*.quantity.required' => 'Jumlah item tidak boleh kosong',
             'items.*.quantity.integer' => 'Jumlah item harus berupa angka',
             'items.*.quantity.min' => 'Jumlah item minimal 1',
+            'items.*.quantity.max' => 'Jumlah item terlalu besar',
+            'items.*.product_unit_id.integer' => 'Satuan item tidak valid',
         ];
     }
 }

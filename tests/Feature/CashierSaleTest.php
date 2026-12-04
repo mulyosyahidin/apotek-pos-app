@@ -94,7 +94,7 @@ test('baris produk yang sama digabung sebelum cek stok', function () {
             ['id' => $product->id, 'quantity' => 3],
         ]))
         ->assertRedirect('/dashboard')
-        ->assertSessionHasErrors(['items' => 'Stok produk Produk Uji tidak mencukupi. Stok saat ini: 5']);
+        ->assertSessionHasErrors(['items' => 'Stok produk Produk Uji tidak mencukupi. Stok saat ini: 5 Botol, dibutuhkan 6 Botol.']);
 
     expect(Transaction::count())->toBe(0)
         ->and(ProductStockHistory::count())->toBe(0)
@@ -127,7 +127,7 @@ test('stok kurang pada salah satu produk membatalkan seluruh penjualan', functio
             ['id' => $enough->id, 'quantity' => 2],
             ['id' => $short->id, 'quantity' => 5],
         ]))
-        ->assertSessionHasErrors(['items' => 'Stok produk Kurang tidak mencukupi. Stok saat ini: 1']);
+        ->assertSessionHasErrors(['items' => 'Stok produk Kurang tidak mencukupi. Stok saat ini: 1 Botol, dibutuhkan 5 Botol.']);
 
     expect(Transaction::count())->toBe(0)
         ->and($enough->fresh()->stock)->toBe(10)

@@ -9,6 +9,7 @@ use App\Http\Requests\Product\CheckProductAvailabilityRequest;
 use App\Http\Requests\Product\SearchProductRequest;
 use App\Models\CustomerType;
 use App\Models\Product;
+use App\Models\ProductUnit;
 use App\Services\StockOpnameSalesGuard;
 
 class ProductController extends Controller
@@ -30,7 +31,12 @@ class ProductController extends Controller
 
         $products = Product::where('name', 'like', "$search%")
             ->when(! $includeInactive, fn ($query) => $query->where('status', ProductStatus::ACTIVE->value))
-            ->with('prices', 'unit:id,name', 'shelves:id,name')
+            ->with([
+                'prices',
+                'unit:id,name',
+                'shelves:id,name',
+                'packages' => fn ($query) => $query->where('is_active', true)->with('unit:id,name', 'prices'),
+            ])
             ->select(['id', 'name', 'unit_id', 'status', 'general_sell_price', 'purchase_price', 'stock', 'expire_date'])
             ->orderBy('name')
             ->limit(25)
@@ -52,6 +58,17 @@ class ProductController extends Controller
             'sell_prices' => $customerTypes->mapWithKeys(
                 fn (CustomerType $customerType) => [$customerType->id => $product->sellPriceFor($customerType)]
             ),
+            // The active packages it may also be sold in, smallest first, with
+            // the same price fallback per customer type.
+            'packages' => $product->packages->map(fn (ProductUnit $package) => [
+                'id' => $package->id,
+                'unit' => $package->unit->name,
+                'factor' => $package->factor,
+                'general_sell_price' => $package->general_sell_price,
+                'sell_prices' => $customerTypes->mapWithKeys(
+                    fn (CustomerType $customerType) => [$customerType->id => $package->sellPriceFor($customerType)]
+                ),
+            ])->values(),
         ]));
     }
 
@@ -87,7 +104,7 @@ class ProductController extends Controller
                 'available' => false,
                 'reason' => 'insufficient_stock',
                 'stock' => $product->stock,
-                'message' => 'Stok '.$product->name.' saat ini hanya '.$product->stock.'.',
+                'message' => 'Stok '.$product->name.' saat ini hanya '.$product->stock.' '.$product->unit?->name.'.',
             ]);
         }
 
