@@ -1,7 +1,10 @@
+import RequiredMark from '@/Components/RequiredMark';
+
 export default function InputLabel({
     value,
     className = '',
     children,
+    required = false,
     ...props
 }) {
     return (
@@ -13,6 +16,7 @@ export default function InputLabel({
             }
         >
             {value ? value : children}
+            {required && <RequiredMark />}
         </label>
     );
 }

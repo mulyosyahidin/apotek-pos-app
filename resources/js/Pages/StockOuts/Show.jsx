@@ -1,3 +1,4 @@
+import RequiredMark from '@/Components/RequiredMark';
 import { Head, router, useForm } from '@inertiajs/react';
 import { useRef, useState } from 'react';
 import AdminLayout from '@/Layouts/AdminLayout';
@@ -49,7 +50,14 @@ const DISPOSAL_METHODS = [
     'Diserahkan ke pihak ketiga berizin',
 ];
 
-function Field({ label, htmlFor, error, className = '', children }) {
+function Field({
+    label,
+    htmlFor,
+    required = false,
+    error,
+    className = '',
+    children,
+}) {
     return (
         <div className={`min-w-0 ${className}`}>
             <label
@@ -57,6 +65,7 @@ function Field({ label, htmlFor, error, className = '', children }) {
                 className="mb-2 block text-sm font-medium text-zinc-900 dark:text-zinc-100"
             >
                 {label}
+                {required && <RequiredMark />}
             </label>
             {children}
             <InputError message={error} className="mt-2" />
@@ -466,6 +475,7 @@ export default function StockOutShow({
                                         <Field
                                             label="Alasan"
                                             htmlFor="reason"
+                                            required
                                             error={
                                                 header.errors.reason ??
                                                 item.errors.reason
@@ -501,6 +511,7 @@ export default function StockOutShow({
                                                 header.data.reason,
                                             )}
                                             htmlFor="event_date"
+                                            required
                                             error={header.errors.event_date}
                                         >
                                             <Input
@@ -873,6 +884,7 @@ export default function StockOutShow({
                                             className="sm:col-span-2 lg:col-span-3"
                                             label="Produk"
                                             htmlFor="product"
+                                            required
                                         >
                                             <ProductSelect
                                                 ref={productSelectRef}
@@ -891,6 +903,7 @@ export default function StockOutShow({
                                             className="sm:col-span-2 lg:col-span-1"
                                             label="Batch"
                                             htmlFor="product_batch_id"
+                                            required
                                             error={item.errors.product_batch_id}
                                         >
                                             <Select

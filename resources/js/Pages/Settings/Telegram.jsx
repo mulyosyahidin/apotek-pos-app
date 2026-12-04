@@ -1,3 +1,4 @@
+import RequiredMark from '@/Components/RequiredMark';
 import { Deferred, Head, useForm } from '@inertiajs/react';
 import { Button } from '@/Components/Catalyst/button';
 import {
@@ -179,7 +180,10 @@ export default function TelegramSettings({
                             </Field>
 
                             <Field>
-                                <Label>Chat ID</Label>
+                                <Label>
+                                    Chat ID
+                                    <RequiredMark />
+                                </Label>
                                 <Description>
                                     ID channel/grup tujuan (misalnya
                                     -1001234567890) atau @username channel. Saat

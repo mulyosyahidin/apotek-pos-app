@@ -1,3 +1,4 @@
+import RequiredMark from '@/Components/RequiredMark';
 import { Head, useForm } from '@inertiajs/react';
 import BackButton from '@/Components/BackButton';
 import { Button } from '@/Components/Catalyst/button';
@@ -43,8 +44,7 @@ export default function CashiersCreate({ success }) {
 
                     <section className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
                         <Subheading>
-                            Nama{' '}
-                            <span className="font-bold text-red-500">*</span>
+                            Nama <RequiredMark />
                         </Subheading>
                         <div>
                             <Input
@@ -65,8 +65,7 @@ export default function CashiersCreate({ success }) {
 
                     <section className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
                         <Subheading>
-                            Email{' '}
-                            <span className="font-bold text-red-500">*</span>
+                            Email <RequiredMark />
                         </Subheading>
                         <div>
                             <Input
@@ -88,8 +87,7 @@ export default function CashiersCreate({ success }) {
 
                     <section className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
                         <Subheading>
-                            Password{' '}
-                            <span className="font-bold text-red-500">*</span>
+                            Password <RequiredMark />
                         </Subheading>
                         <div>
                             <Input
@@ -111,8 +109,7 @@ export default function CashiersCreate({ success }) {
 
                     <section className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
                         <Subheading>
-                            Konfirmasi Password{' '}
-                            <span className="font-bold text-red-500">*</span>
+                            Konfirmasi Password <RequiredMark />
                         </Subheading>
                         <div>
                             <Input

@@ -1,3 +1,4 @@
+import RequiredMark from '@/Components/RequiredMark';
 import { Subheading } from '@/Components/Catalyst/heading';
 import { Divider } from '@/Components/Catalyst/divider';
 import { Input } from '@/Components/Catalyst/input';
@@ -23,7 +24,8 @@ export default function CustomerTypeForm({
             <section className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
                 <div className="space-y-1">
                     <Subheading>
-                        Nama <span className="font-bold text-red-500">*</span>
+                        Nama
+                        <RequiredMark />
                     </Subheading>
                     <Text>
                         Mengganti nama tidak mengubah transaksi lama: riwayat
@@ -47,7 +49,8 @@ export default function CustomerTypeForm({
             <section className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
                 <div className="space-y-1">
                     <Subheading>
-                        Urutan <span className="font-bold text-red-500">*</span>
+                        Urutan
+                        <RequiredMark />
                     </Subheading>
                     <Text>
                         Angka kecil tampil lebih dulu di pilihan kasir dan form
@@ -72,7 +75,10 @@ export default function CustomerTypeForm({
 
             <section className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
                 <div className="space-y-1">
-                    <Subheading>Status</Subheading>
+                    <Subheading>
+                        Status
+                        {!isDefault && <RequiredMark />}
+                    </Subheading>
                     <Text>
                         {isDefault
                             ? 'Tipe default selalu aktif, karena harganya menjadi harga dasar tipe lain.'

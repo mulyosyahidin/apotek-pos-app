@@ -1,3 +1,4 @@
+import RequiredMark from '@/Components/RequiredMark';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { useMemo, useRef, useState } from 'react';
 import AdminLayout from '@/Layouts/AdminLayout';
@@ -65,7 +66,7 @@ function Section({ title, children, actions }) {
     );
 }
 
-function Field({ label, htmlFor, error, children }) {
+function Field({ label, htmlFor, required = false, error, children }) {
     return (
         <div className="min-w-0">
             <label
@@ -73,6 +74,7 @@ function Field({ label, htmlFor, error, children }) {
                 className="mb-2 block text-sm font-medium text-zinc-900 dark:text-zinc-100"
             >
                 {label}
+                {required && <RequiredMark />}
             </label>
             {children}
             <InputError message={error} className="mt-2" />
@@ -607,6 +609,7 @@ export default function StockOpnameShow({
                                         <Field
                                             label="Tanggal"
                                             htmlFor="event_date"
+                                            required
                                             error={header.errors.event_date}
                                         >
                                             <Input
@@ -810,6 +813,7 @@ export default function StockOpnameShow({
                                             <Field
                                                 label="Produk"
                                                 htmlFor="new_batch_product"
+                                                required
                                                 error={
                                                     newBatch.errors.product_id
                                                 }
@@ -830,6 +834,7 @@ export default function StockOpnameShow({
                                         <Field
                                             label="Nomor Batch"
                                             htmlFor="new_batch_number"
+                                            required
                                             error={newBatch.errors.batch_number}
                                         >
                                             <Input
@@ -867,6 +872,7 @@ export default function StockOpnameShow({
                                         <Field
                                             label="Jumlah Fisik"
                                             htmlFor="new_batch_counted"
+                                            required
                                             error={
                                                 newBatch.errors.counted_stock
                                             }
@@ -890,6 +896,7 @@ export default function StockOpnameShow({
                                             <Field
                                                 label="Harga Beli (per satuan)"
                                                 htmlFor="new_batch_price"
+                                                required
                                                 error={
                                                     newBatch.errors
                                                         .purchase_price

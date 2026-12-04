@@ -61,6 +61,7 @@ export default function UpdatePasswordForm({ className = '' }) {
                     <InputLabel
                         htmlFor="current_password"
                         value="Password Saat Ini"
+                        required
                     />
 
                     <TextInput
@@ -82,7 +83,11 @@ export default function UpdatePasswordForm({ className = '' }) {
                 </div>
 
                 <div>
-                    <InputLabel htmlFor="password" value="Password Baru" />
+                    <InputLabel
+                        htmlFor="password"
+                        value="Password Baru"
+                        required
+                    />
 
                     <TextInput
                         id="password"
@@ -101,6 +106,7 @@ export default function UpdatePasswordForm({ className = '' }) {
                     <InputLabel
                         htmlFor="password_confirmation"
                         value="Konfirmasi Password"
+                        required
                     />
 
                     <TextInput

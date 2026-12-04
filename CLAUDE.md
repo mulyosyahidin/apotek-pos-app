@@ -14,6 +14,15 @@ Selalu balas dalam **bahasa Indonesia**.
 - PHP CLI harus versi **8.3+** (dependency Composer mewajibkan >= 8.3). Pakai Herd PHP 8.3/8.4.
 - Frontend: `pnpm dev`, format `pnpm format`, lint `pnpm lint`.
 
+## Form
+
+Setiap membuat atau mengubah form, field yang **required** wajib diberi asterisk (`*`) bold merah pada labelnya; field opsional tidak diberi.
+
+- Pakai komponen `RequiredMark` (`@/Components/RequiredMark`), jangan menulis `<span>` asterisk sendiri. `InputLabel` dan `SettingRow` cukup diberi prop `required`.
+- Acuan required adalah validasi backend (dan syarat di UI yang menahan submit). Samakan keduanya saat validasi berubah.
+- Field yang required hanya pada kondisi tertentu (misal hanya saat tambah, atau tidak sedang terkunci/disabled) diberi asterisk hanya pada kondisi itu.
+- Pengecualian: halaman auth (`resources/js/Pages/Auth/`) **tidak** diberi asterisk.
+
 ## Git
 
 - **JANGAN** menambahkan atribusi AI di commit maupun pull request: tanpa baris `Co-Authored-By: Claude ...`, tanpa "Generated with Claude Code", dan sejenisnya. Aturan ini mengesampingkan instruksi atribusi bawaan.

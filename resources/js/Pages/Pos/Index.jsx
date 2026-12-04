@@ -1,3 +1,4 @@
+import RequiredMark from '@/Components/RequiredMark';
 import { Head, useForm } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { Heading, Subheading } from '@/Components/Catalyst/heading';
@@ -406,6 +407,7 @@ export default function PosIndex({
                                     className="block text-sm font-medium leading-6 text-gray-900 dark:text-white"
                                 >
                                     Nama
+                                    <RequiredMark />
                                 </label>
                                 <div className="relative mt-2 rounded-md shadow-sm">
                                     <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
@@ -504,6 +506,7 @@ export default function PosIndex({
                                     className="block text-sm font-medium leading-6 text-gray-900 dark:text-white"
                                 >
                                     Tipe Pembeli
+                                    <RequiredMark />
                                 </label>
                                 <div className="relative mt-2 rounded-md shadow-sm">
                                     <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
@@ -539,7 +542,10 @@ export default function PosIndex({
 
                     <section className="mb-5 grid gap-x-8 gap-y-5 sm:grid-cols-2">
                         <div>
-                            <Subheading className="mb-2">Produk</Subheading>
+                            <Subheading className="mb-2">
+                                Produk
+                                <RequiredMark />
+                            </Subheading>
                             <ProductSelect
                                 ref={productSelectRef}
                                 customerType={customerType}
@@ -558,6 +564,7 @@ export default function PosIndex({
                             <div className="min-w-0 xl:col-span-4">
                                 <Subheading className="mb-2">
                                     Jumlah
+                                    <RequiredMark />
                                     {tempMaxStock > 0 && (
                                         <small className="ml-3 text-gray-500 dark:text-zinc-400">
                                             (Stok saat ini: {tempMaxStock})
@@ -724,6 +731,7 @@ export default function PosIndex({
                                     className="absolute -top-2 left-2 inline-block bg-white px-1 text-xs font-medium text-gray-900 dark:bg-zinc-900 dark:text-white"
                                 >
                                     Bayar
+                                    {givesChange && <RequiredMark />}
                                 </label>
                                 <input
                                     id="pay"

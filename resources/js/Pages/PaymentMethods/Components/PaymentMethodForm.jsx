@@ -1,3 +1,4 @@
+import RequiredMark from '@/Components/RequiredMark';
 import { Subheading } from '@/Components/Catalyst/heading';
 import { Divider } from '@/Components/Catalyst/divider';
 import { Input } from '@/Components/Catalyst/input';
@@ -24,7 +25,8 @@ export default function PaymentMethodForm({
             <section className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
                 <div className="space-y-1">
                     <Subheading>
-                        Nama <span className="font-bold text-red-500">*</span>
+                        Nama
+                        <RequiredMark />
                     </Subheading>
                     <Text>
                         Tercetak di nota, misalnya Tunai, QRIS, atau Transfer
@@ -47,7 +49,10 @@ export default function PaymentMethodForm({
 
             <section className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
                 <div className="space-y-1">
-                    <Subheading>Kembalian</Subheading>
+                    <Subheading>
+                        Kembalian
+                        <RequiredMark />
+                    </Subheading>
                     <Text>
                         Pilih &quot;Ada kembalian&quot; untuk uang tunai: kasir
                         mengisi uang yang diterima. Untuk QRIS, transfer, atau
@@ -77,7 +82,10 @@ export default function PaymentMethodForm({
 
             <section className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
                 <div className="space-y-1">
-                    <Subheading>Default</Subheading>
+                    <Subheading>
+                        Default
+                        {!wasDefault && <RequiredMark />}
+                    </Subheading>
                     <Text>
                         {wasDefault
                             ? 'Metode ini terpilih otomatis di kasir. Untuk mengganti, jadikan metode lain sebagai default.'
@@ -113,7 +121,8 @@ export default function PaymentMethodForm({
             <section className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
                 <div className="space-y-1">
                     <Subheading>
-                        Urutan <span className="font-bold text-red-500">*</span>
+                        Urutan
+                        <RequiredMark />
                     </Subheading>
                     <Text>Angka kecil tampil lebih dulu di pilihan kasir.</Text>
                 </div>
@@ -135,7 +144,10 @@ export default function PaymentMethodForm({
 
             <section className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
                 <div className="space-y-1">
-                    <Subheading>Status</Subheading>
+                    <Subheading>
+                        Status
+                        {!data.is_default && <RequiredMark />}
+                    </Subheading>
                     <Text>
                         {data.is_default
                             ? 'Metode default selalu aktif.'
