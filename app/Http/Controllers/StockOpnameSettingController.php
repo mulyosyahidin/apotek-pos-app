@@ -3,10 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Enums\OpnameSalesBlock;
+use App\Http\Requests\Setting\UpdateStockOpnameSettingRequest;
 use App\Services\StockOpnameSettings;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -27,14 +26,9 @@ class StockOpnameSettingController extends Controller
         ]);
     }
 
-    public function update(Request $request): RedirectResponse
+    public function update(UpdateStockOpnameSettingRequest $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'sales_block' => ['required', Rule::enum(OpnameSalesBlock::class)],
-        ], [
-            'sales_block.required' => 'Pilih aturan penjualan selama stok opname.',
-            'sales_block.enum' => 'Pilihan tidak valid.',
-        ]);
+        $validated = $request->validated();
 
         $this->settings->saveSalesBlock(OpnameSalesBlock::from($validated['sales_block']));
 

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\ProductStatus;
 use App\Enums\StockTransactionType;
+use App\Http\Requests\Cashier\StoreSaleRequest;
 use App\Models\CustomerType;
 use App\Models\PaymentMethod;
 use App\Models\Product;
@@ -11,68 +12,13 @@ use App\Models\Product_stock_history;
 use App\Models\Transaction;
 use App\Services\ProductStockService;
 use App\Services\StockOpnameSalesGuard;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class CashierController extends Controller
 {
-    public function store(Request $request)
+    public function store(StoreSaleRequest $request)
     {
-        $request->validate([
-            'name' => 'required|string|max:32',
-            'phone_number' => 'nullable|max:16',
-            'customer_type_id' => [
-                'required',
-                'integer',
-                Rule::exists('customer_types', 'id')->where('is_active', true),
-            ],
-            'payment_type' => 'required|string|in:paid-off',
-            // Optional: a sale sent without it is recorded with the default method.
-            'payment_method_id' => [
-                'nullable',
-                'integer',
-                Rule::exists('payment_methods', 'id')->where('is_active', true),
-            ],
-            // Optional: a sale sent without it is recorded as exact payment.
-            'paid_amount' => 'nullable|numeric|min:0',
-            'items' => 'required|array',
-            'items.*.id' => 'required|integer|exists:products,id',
-            'items.*.quantity' => 'required|integer|min:1',
-        ], [
-            'name.required' => 'Nama pelanggan tidak boleh kosong',
-            'name.string' => 'Nama pelanggan harus berupa teks',
-            'name.max' => 'Nama pelanggan maksimal 32 karakter',
-
-            'phone_number.max' => 'Nomor telepon maksimal 16 karakter',
-
-            'customer_type_id.required' => 'Tipe pembeli tidak boleh kosong',
-            'customer_type_id.integer' => 'Tipe pembeli tidak valid',
-            'customer_type_id.exists' => 'Tipe pembeli tidak ditemukan atau sudah nonaktif',
-
-            'payment_type.required' => 'Tipe pembayaran tidak boleh kosong',
-            'payment_type.string' => 'Tipe pembayaran harus berupa teks',
-            'payment_type.in' => 'Tipe pembayaran harus "paid-off"',
-
-            'payment_method_id.integer' => 'Metode pembayaran tidak valid',
-            'payment_method_id.exists' => 'Metode pembayaran tidak ditemukan atau sudah nonaktif',
-
-            'paid_amount.numeric' => 'Uang bayar harus berupa angka',
-            'paid_amount.min' => 'Uang bayar tidak boleh negatif',
-
-            'items.required' => 'Daftar item tidak boleh kosong',
-            'items.array' => 'Format items harus berupa array',
-
-            'items.*.id.required' => 'ID produk pada setiap item tidak boleh kosong',
-            'items.*.id.integer' => 'ID produk harus berupa angka',
-            'items.*.id.exists' => 'Produk dengan ID tersebut tidak ditemukan',
-
-            'items.*.quantity.required' => 'Jumlah item tidak boleh kosong',
-            'items.*.quantity.integer' => 'Jumlah item harus berupa angka',
-            'items.*.quantity.min' => 'Jumlah item minimal 1',
-        ]);
-
         // Merge repeated lines of the same product so the stock check sees the total quantity.
         $quantities = collect($request->items)
             ->groupBy('id')

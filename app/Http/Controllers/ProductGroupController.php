@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Enums\ProductGroupCategory;
 use App\Enums\ProductGroupStatus;
+use App\Http\Requests\ProductGroup\StoreProductGroupRequest;
+use App\Http\Requests\ProductGroup\UpdateProductGroupRequest;
 use App\Models\Product_group;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -64,20 +66,8 @@ class ProductGroupController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request)
+    public function store(StoreProductGroupRequest $request)
     {
-        $request->validate([
-            'name' => 'required|string|max:64',
-            'category' => 'nullable|string|in:'.implode(',', ProductGroupCategory::values()),
-        ], [
-            'name.required' => 'Nama tidak boleh kosong',
-            'name.string' => 'Nama harus berupa teks',
-            'name.max' => 'Nama maksimal 64 karakter',
-
-            'category.string' => 'Kategori harus berupa teks',
-            'category.in' => 'Kategori yang dipilih tidak valid',
-        ]);
-
         Product_group::create($request->all());
 
         return redirect()->back()->with('success', 'Berhasil menambah data grup produk');
@@ -116,20 +106,8 @@ class ProductGroupController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, Product_group $product_group)
+    public function update(UpdateProductGroupRequest $request, Product_group $product_group)
     {
-        $request->validate([
-            'name' => 'required|string|max:64',
-            'category' => 'nullable|string|in:'.implode(',', ProductGroupCategory::values()),
-        ], [
-            'name.required' => 'Nama grup produk tidak boleh kosong',
-            'name.string' => 'Nama grup produk harus berupa teks',
-            'name.max' => 'Nama grup produk maksimal 64 karakter',
-
-            'category.string' => 'Kategori harus berupa teks',
-            'category.in' => 'Kategori yang dipilih tidak valid',
-        ]);
-
         $product_group->update($request->all());
 
         return redirect()->back()->with('success', 'Berhasil memperbarui data grup produk');

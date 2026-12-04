@@ -5,6 +5,13 @@ namespace App\Http\Controllers;
 use App\Enums\StockEventStatus;
 use App\Enums\StockEventType;
 use App\Enums\UserRole;
+use App\Http\Concerns\GuardsStockReceipt;
+use App\Http\Requests\StockEvent\CompleteStockEventRequest;
+use App\Http\Requests\StockEvent\StockEventItemRequest;
+use App\Http\Requests\StockEvent\StoreStockEventItemRequest;
+use App\Http\Requests\StockEvent\StoreStockEventRequest;
+use App\Http\Requests\StockEvent\UpdateStockEventItemRequest;
+use App\Http\Requests\StockEvent\UpdateStockEventRequest;
 use App\Models\CustomerType;
 use App\Models\StockEvent;
 use App\Models\StockEventItem;
@@ -32,6 +39,8 @@ use Inertia\Response;
  */
 class StockEventController extends Controller
 {
+    use GuardsStockReceipt;
+
     public function index(Request $request): Response
     {
         $user = $request->user();
@@ -110,11 +119,9 @@ class StockEventController extends Controller
      * Start a draft of the given type, or open the one that already exists
      * (there is at most one draft per type).
      */
-    public function store(Request $request): RedirectResponse
+    public function store(StoreStockEventRequest $request): RedirectResponse
     {
-        $type = $request->validate([
-            'type' => 'required|in:'.StockEventType::RECEIPT->value,
-        ])['type'];
+        $type = $request->validated()['type'];
 
         // One open receipt per user: start one, or open this user's.
         $draftKey = StockEvent::draftKey(StockEventType::from($type), $request->user()->id);
@@ -208,36 +215,18 @@ class StockEventController extends Controller
     /**
      * Save the header (supplier, invoice number, date, note) of a draft.
      */
-    public function update(Request $request, StockEvent $stockEvent): RedirectResponse
+    public function update(UpdateStockEventRequest $request, StockEvent $stockEvent): RedirectResponse
     {
-        $this->ensureVisible($stockEvent, $request);
-        $this->ensureEditable($stockEvent, $request);
-
-        $data = $request->validate([
-            'supplier_id' => 'nullable|exists:suppliers,id,deleted_at,NULL',
-            'reference_number' => 'nullable|string|max:64',
-            'event_date' => 'required|date|before_or_equal:today',
-            'note' => 'nullable|string|max:255',
-        ], [
-            'supplier_id.exists' => 'Supplier tidak ditemukan',
-            'reference_number.max' => 'Nomor faktur maksimal 64 karakter',
-            'event_date.required' => 'Tanggal penerimaan tidak boleh kosong',
-            'event_date.date' => 'Tanggal penerimaan tidak valid',
-            'event_date.before_or_equal' => 'Tanggal penerimaan tidak boleh di masa depan',
-            'note.max' => 'Catatan maksimal 255 karakter',
-        ]);
+        $data = $request->validated();
 
         DB::transaction(fn () => $this->lockEditable($stockEvent, $request)->update($data));
 
         return redirect()->back()->with('success', 'Data penerimaan disimpan');
     }
 
-    public function storeItem(Request $request, StockEvent $stockEvent): RedirectResponse
+    public function storeItem(StoreStockEventItemRequest $request, StockEvent $stockEvent): RedirectResponse
     {
-        $this->ensureVisible($stockEvent, $request);
-        $this->ensureEditable($stockEvent, $request);
-
-        $data = $this->validatedItem($request, $stockEvent, withProduct: true);
+        $data = $this->itemInput($request, $stockEvent);
 
         DB::transaction(fn () => $this->lockEditable($stockEvent, $request)->items()->create($data));
 
@@ -247,13 +236,9 @@ class StockEventController extends Controller
     /**
      * Change a line of a draft. The product stays; delete the line to use another.
      */
-    public function updateItem(Request $request, StockEvent $stockEvent, StockEventItem $item): RedirectResponse
+    public function updateItem(UpdateStockEventItemRequest $request, StockEvent $stockEvent, StockEventItem $item): RedirectResponse
     {
-        $this->ensureVisible($stockEvent, $request);
-        $this->ensureEditable($stockEvent, $request);
-        abort_unless($item->stock_event_id === $stockEvent->id, 404);
-
-        $data = $this->validatedItem($request, $stockEvent, withProduct: false, product: $item->product_id, ignore: $item);
+        $data = $this->itemInput($request, $stockEvent, product: $item->product_id, ignore: $item);
 
         DB::transaction(function () use ($request, $stockEvent, $item, $data) {
             $this->lockEditable($stockEvent, $request);
@@ -264,49 +249,15 @@ class StockEventController extends Controller
     }
 
     /**
-     * Validate a line and refuse a second line with the same product, batch and expiry.
+     * The validated line as it is saved; a second line with the same product,
+     * batch and expiry is refused.
      *
      * @return array<string, mixed>
      */
-    private function validatedItem(Request $request, StockEvent $stockEvent, bool $withProduct, ?int $product = null, ?StockEventItem $ignore = null): array
+    private function itemInput(StockEventItemRequest $request, StockEvent $stockEvent, ?int $product = null, ?StockEventItem $ignore = null): array
     {
-        // Prices are the admin's: a cashier sends none (the admin fills in the
-        // purchase price when approving).
         $isAdmin = $request->user()->role === UserRole::ADMIN;
-
-        $data = $request->validate([
-            ...($withProduct ? ['product_id' => 'required|exists:products,id,deleted_at,NULL'] : []),
-            'batch_number' => 'required|string|max:32',
-            'expire_date' => 'nullable|date|after:today',
-            'quantity' => 'required|integer|min:1|max:65535',
-            'purchase_price' => $isAdmin ? 'required|numeric|min:0|max:9999999999999' : 'prohibited',
-            // A sell price of 0 would give the product away, so it is refused.
-            'sell_price' => $isAdmin ? 'nullable|numeric|gt:0|max:9999999999999' : 'prohibited',
-            'type_sell_prices' => $isAdmin ? 'nullable|array' : 'prohibited',
-            'type_sell_prices.*' => 'nullable|numeric|gt:0|max:9999999999999',
-        ], [
-            'purchase_price.prohibited' => 'Harga beli diisi oleh admin saat menyetujui penerimaan',
-            'sell_price.prohibited' => 'Harga jual diatur oleh admin',
-            'product_id.required' => 'Pilih produk terlebih dahulu',
-            'product_id.exists' => 'Produk tidak ditemukan',
-            'batch_number.required' => 'Nomor batch tidak boleh kosong',
-            'batch_number.max' => 'Nomor batch maksimal 32 karakter',
-            'expire_date.date' => 'Tanggal kedaluwarsa tidak valid',
-            'expire_date.after' => 'Tanggal kedaluwarsa harus setelah hari ini',
-            'quantity.required' => 'Jumlah tidak boleh kosong',
-            'quantity.integer' => 'Jumlah harus berupa angka bulat',
-            'quantity.min' => 'Jumlah minimal 1',
-            'quantity.max' => 'Jumlah maksimal 65.535',
-            'purchase_price.required' => 'Harga beli tidak boleh kosong',
-            'purchase_price.numeric' => 'Harga beli harus berupa angka',
-            'purchase_price.min' => 'Harga beli minimal 0',
-            'sell_price.numeric' => 'Harga jual harus berupa angka',
-            'sell_price.gt' => 'Harga jual harus lebih dari 0',
-            'type_sell_prices.prohibited' => 'Harga jual diatur oleh admin',
-            'type_sell_prices.array' => 'Format harga jual tidak valid',
-            'type_sell_prices.*.numeric' => 'Harga jual harus berupa angka',
-            'type_sell_prices.*.gt' => 'Harga jual harus lebih dari 0',
-        ]);
+        $data = $request->validated();
 
         $data['expire_date'] = $data['expire_date'] ?? null;
 
@@ -407,22 +358,9 @@ class StockEventController extends Controller
      * Admin only: approve with the purchase prices (and optional new sell
      * prices) of the lines, which adds the stock.
      */
-    public function complete(Request $request, StockEvent $stockEvent, StockEventService $service): RedirectResponse
+    public function complete(CompleteStockEventRequest $request, StockEvent $stockEvent, StockEventService $service): RedirectResponse
     {
-        $this->ensureReceipt($stockEvent);
-
-        $data = $request->validate([
-            'purchase_prices' => 'nullable|array',
-            'purchase_prices.*' => 'required|numeric|min:0|max:9999999999999',
-            'sell_prices' => 'nullable|array',
-            'sell_prices.*' => 'nullable|numeric|gt:0|max:9999999999999',
-        ], [
-            'purchase_prices.*.required' => 'Harga beli tidak boleh kosong',
-            'purchase_prices.*.numeric' => 'Harga beli harus berupa angka',
-            'purchase_prices.*.min' => 'Harga beli minimal 0',
-            'sell_prices.*.numeric' => 'Harga jual harus berupa angka',
-            'sell_prices.*.gt' => 'Harga jual harus lebih dari 0',
-        ]);
+        $data = $request->validated();
 
         $service->completeReceipt($stockEvent, $request->user(), $data['purchase_prices'] ?? [], $data['sell_prices'] ?? []);
 
@@ -449,38 +387,5 @@ class StockEventController extends Controller
         $this->ensureEditable($locked, $request);
 
         return $locked;
-    }
-
-    /**
-     * A cashier may only open their own receipts: another user's is "not
-     * found", so its existence is not revealed. An admin may open any.
-     */
-    private function ensureVisible(StockEvent $stockEvent, Request $request): void
-    {
-        $this->ensureReceipt($stockEvent);
-
-        $user = $request->user();
-
-        abort_unless($user->role === UserRole::ADMIN || $stockEvent->user_id === $user->id, 404);
-    }
-
-    private function ensureReceipt(StockEvent $stockEvent): void
-    {
-        abort_unless($stockEvent->type === StockEventType::RECEIPT->value, 404);
-    }
-
-    /**
-     * A draft can be changed by anyone entering it; a receipt waiting for
-     * approval only by an admin.
-     */
-    private function ensureEditable(StockEvent $stockEvent, Request $request): void
-    {
-        if (! $stockEvent->isOpen()) {
-            throw ValidationException::withMessages(['event' => 'Event ini sudah selesai atau dibatalkan, tidak bisa diubah.']);
-        }
-
-        if ($stockEvent->isWaitingApproval() && $request->user()->role !== UserRole::ADMIN) {
-            throw ValidationException::withMessages(['event' => 'Penerimaan ini sudah diajukan dan menunggu persetujuan admin, tidak bisa diubah.']);
-        }
     }
 }

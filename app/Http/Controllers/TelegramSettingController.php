@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Setting\UpdateTelegramSettingRequest;
 use App\Services\TelegramBotApi;
 use App\Services\TelegramSettings;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -37,16 +37,9 @@ class TelegramSettingController extends Controller
         ]);
     }
 
-    public function update(Request $request): RedirectResponse
+    public function update(UpdateTelegramSettingRequest $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'bot_token' => ['nullable', 'string', 'max:255', 'regex:/^\d+:[A-Za-z0-9_-]+$/'],
-            'chat_id' => ['required', 'string', 'max:64', 'regex:/^(-?\d+|@[A-Za-z0-9_]{5,})$/'],
-        ], [
-            'bot_token.regex' => 'Format token bot tidak valid (contoh: 123456789:ABCdef...).',
-            'chat_id.required' => 'Chat ID tidak boleh kosong.',
-            'chat_id.regex' => 'Chat ID harus berupa angka (misalnya -1001234567890) atau @username channel.',
-        ]);
+        $validated = $request->validated();
 
         $newToken = filled($validated['bot_token'] ?? null) ? $validated['bot_token'] : null;
         $token = $newToken ?? $this->settings->botToken();

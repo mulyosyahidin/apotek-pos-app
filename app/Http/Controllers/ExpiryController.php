@@ -7,6 +7,7 @@ use App\Enums\ExpiryGroup;
 use App\Enums\StockEventStatus;
 use App\Enums\StockEventType;
 use App\Enums\UserRole;
+use App\Http\Requests\Expiry\FollowUpBatchRequest;
 use App\Models\ProductBatch;
 use App\Models\StockEventItem;
 use App\Models\Supplier;
@@ -14,7 +15,6 @@ use App\Services\ExpiryMonitor;
 use App\Services\ExpirySettings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 class ExpiryController extends Controller
@@ -126,20 +126,9 @@ class ExpiryController extends Controller
     /**
      * Record the return follow-up of one or more batches. Stock is not changed.
      */
-    public function followUp(Request $request)
+    public function followUp(FollowUpBatchRequest $request)
     {
-        $data = $request->validate([
-            'batch_ids' => 'required|array|min:1|max:100',
-            'batch_ids.*' => 'integer|distinct|exists:product_batches,id',
-            'return_status' => ['nullable', Rule::in(BatchReturnStatus::values())],
-            'return_note' => 'nullable|string|max:255',
-        ], [
-            'batch_ids.required' => 'Pilih minimal satu batch',
-            'batch_ids.max' => 'Maksimal 100 batch sekaligus',
-            'batch_ids.*.exists' => 'Batch tidak ditemukan',
-            'return_status.in' => 'Status tindak lanjut tidak valid',
-            'return_note.max' => 'Catatan maksimal 255 karakter',
-        ]);
+        $data = $request->validated();
 
         $changes = [
             'return_status' => $data['return_status'] ?? null,

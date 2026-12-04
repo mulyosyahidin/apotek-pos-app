@@ -3,17 +3,13 @@
 namespace App\Http\Controllers\API;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\ProductGroup\SearchProductGroupRequest;
 use App\Models\Product_group;
-use Illuminate\Http\Request;
 
 class ProductGroupController extends Controller
 {
-    public function search(Request $request)
+    public function search(SearchProductGroupRequest $request)
     {
-        $request->validate([
-            'search' => 'nullable|string|min:1|max:100',
-        ]);
-
         $search = $request->input('search');
 
         if (! $search) {

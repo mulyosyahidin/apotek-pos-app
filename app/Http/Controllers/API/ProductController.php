@@ -5,20 +5,16 @@ namespace App\Http\Controllers\API;
 use App\Enums\ProductStatus;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Product\CheckProductAvailabilityRequest;
+use App\Http\Requests\Product\SearchProductRequest;
 use App\Models\CustomerType;
 use App\Models\Product;
 use App\Services\StockOpnameSalesGuard;
-use Illuminate\Http\Request;
 
 class ProductController extends Controller
 {
-    public function search(Request $request)
+    public function search(SearchProductRequest $request)
     {
-        $request->validate([
-            'search' => 'nullable|string|min:1|max:100',
-            'include_inactive' => 'nullable|boolean',
-        ]);
-
         $search = $request->input('search');
 
         if (! $search) {
@@ -61,16 +57,8 @@ class ProductController extends Controller
      * The cashier page calls this before adding a product to the cart, passing the
      * total quantity of that product in the cart (existing + new).
      */
-    public function availability(Request $request, Product $product, StockOpnameSalesGuard $opnameGuard)
+    public function availability(CheckProductAvailabilityRequest $request, Product $product, StockOpnameSalesGuard $opnameGuard)
     {
-        $request->validate([
-            'quantity' => 'required|integer|min:1',
-        ], [
-            'quantity.required' => 'Jumlah tidak boleh kosong',
-            'quantity.integer' => 'Jumlah harus berupa angka',
-            'quantity.min' => 'Jumlah minimal 1',
-        ]);
-
         $quantity = (int) $request->input('quantity');
 
         if ($product->status !== ProductStatus::ACTIVE->value) {

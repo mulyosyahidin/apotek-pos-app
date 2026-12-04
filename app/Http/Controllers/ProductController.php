@@ -7,6 +7,8 @@ use App\Enums\ProductType;
 use App\Enums\ProductUnit;
 use App\Enums\StockTransactionType;
 use App\Enums\UserRole;
+use App\Http\Requests\Product\StoreProductRequest;
+use App\Http\Requests\Product\UpdateProductRequest;
 use App\Models\CustomerType;
 use App\Models\Product;
 use App\Models\Product_stock_history;
@@ -14,7 +16,6 @@ use App\Models\Supplier;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 class ProductController extends Controller
@@ -78,7 +79,7 @@ class ProductController extends Controller
             'filters' => ['status' => $status, 'stock' => $stock, 'expiry' => $expiry, 'supplier' => $supplier],
             'statuses' => ProductStatus::labels(),
             'suppliers' => $suppliers,
-            'customerTypes' => $this->priceCustomerTypes(),
+            'customerTypes' => CustomerType::withOwnPrice(),
         ]);
     }
 
@@ -97,7 +98,7 @@ class ProductController extends Controller
             'productTypes' => $productTypes,
             'productStatuses' => $productStatuses,
             'productUnits' => $productUnits,
-            'customerTypes' => $this->priceCustomerTypes(),
+            'customerTypes' => CustomerType::withOwnPrice(),
             'success' => session('success'),
         ]);
     }
@@ -105,78 +106,9 @@ class ProductController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request)
+    public function store(StoreProductRequest $request)
     {
-        $customerTypes = $this->priceCustomerTypes();
-
-        $request->validate([
-            'batch_number' => 'required|string|max:20|unique:products,batch_number',
-            'pbf_number' => 'required|string|max:64|unique:products,pbf_number',
-            'barcode_content' => 'nullable|string|max:64|unique:products,barcode_content',
-            'name' => 'nullable|string|max:64',
-            'stock' => 'required|integer|min:0',
-            'unit' => 'required|string|in:'.implode(',', \App\Enums\ProductUnit::values()),
-            'type' => 'required|string|in:'.implode(',', \App\Enums\ProductType::values()),
-            'expire_date' => 'nullable|date|after:today',
-            'status' => 'required|string|in:'.implode(',', \App\Enums\ProductStatus::values()),
-            'purchase_price' => 'required|numeric|min:0',
-            'general_sell_price' => 'required|numeric|gt:0',
-            ...$this->priceRules($customerTypes),
-            'supplier_id' => 'required|exists:suppliers,id,deleted_at,NULL',
-            'product_group_id' => 'required|exists:product_groups,id,deleted_at,NULL',
-        ], [
-            'batch_number.required' => 'Batch number tidak boleh kosong',
-            'batch_number.string' => 'Batch number harus berupa teks',
-            'batch_number.max' => 'Batch number maksimal 20 karakter',
-            'batch_number.unique' => 'Batch number sudah digunakan',
-
-            'pbf_number.required' => 'Nomor PBF tidak boleh kosong',
-            'pbf_number.string' => 'Nomor PBF harus berupa teks',
-            'pbf_number.max' => 'Nomor PBF maksimal 64 karakter',
-            'pbf_number.unique' => 'Nomor PBF sudah digunakan produk lain, gunakan PBF yang unik / berbeda',
-
-            'barcode_content.string' => 'Isi barcode harus berupa teks',
-            'barcode_content.max' => 'Isi barcode maksimal 64 karakter',
-            'barcode_content.unique' => 'Isi barcode sudah digunakan, gunakan isi barcode yang unik / berbeda',
-
-            'name.string' => 'Nama produk harus berupa teks',
-            'name.max' => 'Nama produk maksimal 64 karakter',
-
-            'stock.required' => 'Stok tidak boleh kosong',
-            'stock.integer' => 'Stok harus berupa angka bulat',
-            'stock.min' => 'Stok minimal 0',
-
-            'unit.required' => 'Satuan produk tidak boleh kosong',
-            'unit.string' => 'Satuan produk harus berupa teks',
-            'unit.in' => 'Satuan produk tidak valid',
-
-            'type.required' => 'Tipe produk tidak boleh kosong',
-            'type.string' => 'Tipe produk harus berupa teks',
-            'type.in' => 'Tipe produk tidak valid',
-
-            'expire_date.date' => 'Tanggal kedaluwarsa harus berupa tanggal yang valid',
-            'expire_date.after' => 'Tanggal kedaluwarsa harus setelah hari ini',
-
-            'status.required' => 'Status tidak boleh kosong',
-            'status.string' => 'Status harus berupa teks',
-            'status.in' => 'Status tidak valid',
-
-            'purchase_price.required' => 'Harga beli tidak boleh kosong',
-            'purchase_price.numeric' => 'Harga beli harus berupa angka',
-            'purchase_price.min' => 'Harga beli minimal 0',
-
-            'general_sell_price.required' => 'Harga jual umum tidak boleh kosong',
-            'general_sell_price.numeric' => 'Harga jual umum harus berupa angka',
-            'general_sell_price.gt' => 'Harga jual umum harus lebih dari 0',
-
-            ...$this->priceMessages(),
-
-            'supplier_id.required' => 'Supplier tidak boleh kosong',
-            'supplier_id.exists' => 'Supplier tidak ditemukan di database',
-
-            'product_group_id.required' => 'Grup produk tidak boleh kosong',
-            'product_group_id.exists' => 'Grup produk tidak ditemukan di database',
-        ]);
+        $customerTypes = $request->priceCustomerTypes();
 
         DB::transaction(function () use ($request, $customerTypes) {
             // The initial stock goes into the product's first batch (Product::booted).
@@ -256,7 +188,7 @@ class ProductController extends Controller
                     'total_items' => $stockHistories->total(),
                 ],
             ] : null,
-            'customerTypes' => $this->priceCustomerTypes(),
+            'customerTypes' => CustomerType::withOwnPrice(),
             'stockType' => $stockType,
             'stockTypes' => [
                 StockTransactionType::SALE->value => 'Penjualan',
@@ -288,7 +220,7 @@ class ProductController extends Controller
             'productTypes' => $productTypes,
             'productStatuses' => $productStatuses,
             'productUnits' => $productUnits,
-            'customerTypes' => $this->priceCustomerTypes(),
+            'customerTypes' => CustomerType::withOwnPrice(),
             'success' => session('success'),
         ]);
     }
@@ -296,84 +228,9 @@ class ProductController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, Product $product)
+    public function update(UpdateProductRequest $request, Product $product)
     {
-        $customerTypes = $this->priceCustomerTypes();
-
-        $request->validate([
-            // The stored batch number comes from the latest goods receipt, which may
-            // be longer than 20 characters or shared with another product; an
-            // unchanged value is accepted so the product can still be edited.
-            'batch_number' => [
-                'required',
-                'string',
-                'max:32',
-                Rule::when($request->input('batch_number') !== $product->batch_number, 'unique:products,batch_number,'.$product->id),
-            ],
-            'pbf_number' => 'required|string|max:64|unique:products,pbf_number,'.$product->id,
-            'barcode_content' => 'nullable|string|max:64|unique:products,barcode_content,'.$product->id,
-            'name' => 'nullable|string|max:64',
-            'unit' => 'required|string|in:'.implode(',', \App\Enums\ProductUnit::values()),
-            'type' => 'required|string|in:'.implode(',', \App\Enums\ProductType::values()),
-            // An unchanged expiry date is accepted even if it has passed, so expired
-            // products can still be edited (e.g. deactivated); a new date must be in the future.
-            'expire_date' => [
-                'nullable',
-                'date',
-                Rule::when($request->input('expire_date') !== $product->expire_date, 'after:today'),
-            ],
-            'status' => 'required|string|in:'.implode(',', \App\Enums\ProductStatus::values()),
-            'purchase_price' => 'required|numeric|min:0',
-            'general_sell_price' => 'required|numeric|gt:0',
-            ...$this->priceRules($customerTypes),
-            'supplier_id' => 'nullable|exists:suppliers,id',
-            'product_group_id' => 'nullable|exists:product_groups,id',
-        ], [
-            'batch_number.required' => 'Batch number tidak boleh kosong',
-            'batch_number.string' => 'Batch number harus berupa teks',
-            'batch_number.max' => 'Batch number maksimal 32 karakter',
-            'batch_number.unique' => 'Batch number sudah digunakan',
-
-            'pbf_number.required' => 'Nomor PBF tidak boleh kosong',
-            'pbf_number.string' => 'Nomor PBF harus berupa teks',
-            'pbf_number.max' => 'Nomor PBF maksimal 64 karakter',
-            'pbf_number.unique' => 'Nomor PBF sudah digunakan produk lain, gunakan PBF yang unik / berbeda',
-
-            'barcode_content.string' => 'Isi barcode harus berupa teks',
-            'barcode_content.max' => 'Isi barcode maksimal 64 karakter',
-            'barcode_content.unique' => 'Isi barcode sudah digunakan produk lain, gunakan isi barcode yang unik / berbeda',
-
-            'name.string' => 'Nama produk harus berupa teks',
-            'name.max' => 'Nama produk maksimal 64 karakter',
-
-            'unit.required' => 'Satuan produk tidak boleh kosong',
-            'unit.string' => 'Satuan produk harus berupa teks',
-            'unit.in' => 'Satuan produk tidak valid',
-
-            'type.required' => 'Tipe produk tidak boleh kosong',
-            'type.string' => 'Tipe produk harus berupa teks',
-            'type.in' => 'Tipe produk tidak valid',
-
-            'expire_date.date' => 'Tanggal kedaluwarsa harus berupa tanggal yang valid',
-            'expire_date.after' => 'Tanggal kedaluwarsa harus setelah hari ini',
-
-            'status.required' => 'Status tidak boleh kosong',
-            'status.string' => 'Status harus berupa teks',
-            'status.in' => 'Status tidak valid',
-
-            'purchase_price.required' => 'Harga beli tidak boleh kosong',
-            'purchase_price.numeric' => 'Harga beli harus berupa angka',
-            'purchase_price.min' => 'Harga beli minimal 0',
-
-            'general_sell_price.required' => 'Harga jual umum tidak boleh kosong',
-            'general_sell_price.numeric' => 'Harga jual umum harus berupa angka',
-            'general_sell_price.gt' => 'Harga jual umum harus lebih dari 0',
-
-            ...$this->priceMessages(),
-
-            'supplier_id.exists' => 'Supplier tidak ditemukan',
-            'product_group_id.exists' => 'Grup produk tidak ditemukan',
-        ]);
+        $customerTypes = $request->priceCustomerTypes();
 
         // Stock is not editable here: it only changes through sales and stock events.
         $data = $request->except('prices', 'stock', 'original_stock');
@@ -418,55 +275,6 @@ class ProductController extends Controller
         $product->delete();
 
         return redirect()->route('products.index')->with('success', 'Berhasil menghapus produk');
-    }
-
-    /**
-     * The customer types that get their own price input: the active ones
-     * except the default, whose price is general_sell_price.
-     *
-     * @return Collection<int, CustomerType>
-     */
-    private function priceCustomerTypes(): Collection
-    {
-        return CustomerType::active()
-            ->ordered()
-            ->where('is_default', false)
-            ->get(['id', 'name']);
-    }
-
-    /**
-     * prices is a list of rows { customer_type_id, price } from the dynamic
-     * price form: one row per customer type that has its own price. A type
-     * without a row is sold at the general price.
-     *
-     * @param  Collection<int, CustomerType>  $customerTypes
-     * @return array<string, mixed>
-     */
-    private function priceRules(Collection $customerTypes): array
-    {
-        return [
-            'prices' => 'nullable|array',
-            'prices.*.customer_type_id' => ['required', 'integer', 'distinct', Rule::in($customerTypes->pluck('id')->all())],
-            // A sell price of 0 would give the product away, so it is refused.
-            'prices.*.price' => 'required|numeric|gt:0',
-        ];
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    private function priceMessages(): array
-    {
-        return [
-            'prices.array' => 'Format harga jual tidak valid',
-            'prices.*.customer_type_id.required' => 'Pilih tipe pembeli',
-            'prices.*.customer_type_id.integer' => 'Tipe pembeli tidak valid',
-            'prices.*.customer_type_id.distinct' => 'Tipe pembeli ini sudah dipilih di baris lain',
-            'prices.*.customer_type_id.in' => 'Tipe pembeli tidak dikenal atau sudah nonaktif. Muat ulang halaman lalu isi harga lagi.',
-            'prices.*.price.required' => 'Harga tidak boleh kosong',
-            'prices.*.price.numeric' => 'Harga harus berupa angka',
-            'prices.*.price.gt' => 'Harga harus lebih dari 0',
-        ];
     }
 
     /**
