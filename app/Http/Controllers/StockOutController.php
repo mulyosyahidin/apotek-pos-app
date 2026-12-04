@@ -160,6 +160,10 @@ class StockOutController extends Controller
                 'review_requested_at', 'review_note',
             ]) + [
                 'disposal' => $stockEvent->disposal,
+                // Empty when the destruction report can be printed.
+                'report_missing' => $stockEvent->stockOutReason() === StockOutReason::DISPOSAL
+                    ? $stockEvent->disposalReportMissing()
+                    : [],
                 'user' => $stockEvent->user?->only(['id', 'name']),
                 'review_requester' => $stockEvent->reviewRequester?->name,
                 'items' => $items,
@@ -414,7 +418,8 @@ class StockOutController extends Controller
 
     /**
      * Only a destruction has a report, and a cancelled one none. An open one
-     * prints as a draft (e.g. to be signed at the destruction).
+     * prints as a draft (e.g. to be signed at the destruction). The place,
+     * pharmacist and witnesses must be filled in first.
      */
     private function ensureDisposalReport(StockEvent $stockEvent, Request $request): void
     {
@@ -424,6 +429,14 @@ class StockOutController extends Controller
             $stockEvent->stockOutReason() === StockOutReason::DISPOSAL
                 && $stockEvent->status !== StockEventStatus::CANCELLED->value,
             404,
+        );
+
+        $missing = $stockEvent->disposalReportMissing();
+
+        abort_if(
+            $missing !== [],
+            422,
+            'Berita acara belum bisa dicetak. Lengkapi dulu: '.implode(', ', $missing).'.',
         );
     }
 

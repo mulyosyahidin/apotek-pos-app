@@ -155,14 +155,6 @@
             'name' => $witness['name'],
             'detail' => $witness['position'] ?? null,
         ]));
-
-        if ($witnesses->isEmpty()) {
-            // Room for witnesses to sign by hand.
-            $signers = $signers->concat([
-                ['role' => 'Saksi 1', 'name' => null, 'detail' => null],
-                ['role' => 'Saksi 2', 'name' => null, 'detail' => null],
-            ]);
-        }
     @endphp
 
     <table class="signatures">

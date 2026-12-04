@@ -286,10 +286,6 @@ class StockOutService
                 throw ValidationException::withMessages(['reason' => 'Pilih alasan barang keluar.']);
             }
 
-            if ($reason->needsDisposalRecord()) {
-                $this->ensureDisposalRecord($event);
-            }
-
             $items = $event->items()->orderBy('product_id')->orderBy('id')->get();
 
             if ($items->isEmpty()) {
@@ -408,30 +404,6 @@ class StockOutService
 
         if ($quantity > (int) $batch->stock) {
             throw ValidationException::withMessages(['quantity' => 'Jumlah melebihi stok batch '.$batch->batch_number.' ('.(int) $batch->stock.').']);
-        }
-    }
-
-    /**
-     * A destruction report needs at least how the goods were destroyed and the
-     * responsible pharmacist.
-     *
-     * @throws ValidationException
-     */
-    private function ensureDisposalRecord(StockEvent $event): void
-    {
-        $disposal = $event->disposal ?? [];
-        $missing = [];
-
-        if (blank($disposal['method'] ?? null)) {
-            $missing[] = 'cara pemusnahan';
-        }
-
-        if (blank($disposal['pharmacist_name'] ?? null)) {
-            $missing[] = 'nama apoteker penanggung jawab';
-        }
-
-        if ($missing) {
-            throw ValidationException::withMessages(['disposal' => 'Lengkapi data pemusnahan: '.implode(', ', $missing).'.']);
         }
     }
 

@@ -80,6 +80,33 @@ class StockEvent extends Model
         return $this->reason === null ? null : StockOutReason::tryFrom($this->reason);
     }
 
+    /**
+     * What a destruction report still lacks before it can be printed: the
+     * place, the responsible pharmacist and at least one witness. The
+     * destruction itself may be completed without them.
+     *
+     * @return list<string>
+     */
+    public function disposalReportMissing(): array
+    {
+        $disposal = $this->disposal ?? [];
+        $missing = [];
+
+        if (blank($disposal['place'] ?? null)) {
+            $missing[] = 'tempat pemusnahan';
+        }
+
+        if (blank($disposal['pharmacist_name'] ?? null)) {
+            $missing[] = 'apoteker penanggung jawab';
+        }
+
+        if (! collect($disposal['witnesses'] ?? [])->contains(fn ($witness) => filled($witness['name'] ?? null))) {
+            $missing[] = 'saksi';
+        }
+
+        return $missing;
+    }
+
     public function isDraft(): bool
     {
         return $this->status === StockEventStatus::DRAFT->value;

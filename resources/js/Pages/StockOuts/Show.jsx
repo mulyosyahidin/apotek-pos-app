@@ -144,11 +144,14 @@ export default function StockOutShow({
     const isDisposal = header.data.reason === DISPOSAL;
     const savedIsDisposal = event.reason === DISPOSAL;
     // A saved destruction with lines has a destruction report (a draft
-    // until completed).
-    const hasReport =
+    // until completed), printable once its place, pharmacist and witnesses
+    // are saved.
+    const reportMissing = event.report_missing ?? [];
+    const canHaveReport =
         savedIsDisposal &&
         event.status !== 'cancelled' &&
         event.items.length > 0;
+    const hasReport = canHaveReport && reportMissing.length === 0;
 
     const item = useForm({ product_batch_id: '', quantity: '', note: '' });
 
@@ -379,6 +382,13 @@ export default function StockOutShow({
                             </div>
                         )}
                     </div>
+                    {canHaveReport && !hasReport && (
+                        <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+                            Berita acara bisa dicetak setelah{' '}
+                            {reportMissing.join(', ')} diisi
+                            {canEdit ? ' dan disimpan' : ''}.
+                        </p>
+                    )}
                     {hasReport && isOpen && (
                         <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
                             Berita acara dicetak sebagai DRAFT sampai barang
@@ -534,9 +544,11 @@ export default function StockOutShow({
                                             </p>
                                             <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                                                 Untuk berita acara pemusnahan.
-                                                Cara pemusnahan dan apoteker
-                                                penanggung jawab wajib diisi
-                                                sebelum diselesaikan.
+                                                Boleh dikosongkan, tetapi berita
+                                                acara baru bisa dicetak setelah
+                                                tempat, apoteker penanggung
+                                                jawab, dan minimal satu saksi
+                                                diisi.
                                             </p>
                                             <InputError
                                                 message={header.errors.disposal}
