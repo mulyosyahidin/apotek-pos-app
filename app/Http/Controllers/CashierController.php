@@ -26,6 +26,7 @@ class CashierController extends Controller
                 'product_id' => (int) $rows->first()['id'],
                 'product_unit_id' => filled($rows->first()['product_unit_id'] ?? null) ? (int) $rows->first()['product_unit_id'] : null,
                 'quantity' => (int) $rows->sum('quantity'),
+                'unit' => $rows->first()['unit'] ?? null,
             ])
             ->values();
         $productIds = $lines->pluck('product_id')->unique()->values();
@@ -77,6 +78,10 @@ class CashierController extends Controller
                     if (! $package || ! $package->is_active) {
                         return 'Kemasan produk '.$product->name.' tidak tersedia lagi. Hapus barisnya lalu tambahkan ulang.';
                     }
+                } elseif ($line['unit'] !== null && $line['unit'] !== $product->unit->name) {
+                    // The base unit was split since the line was added: its
+                    // quantity would now mean another unit.
+                    return 'Satuan dasar produk '.$product->name.' sekarang '.$product->unit->name.'. Hapus barisnya lalu tambahkan ulang.';
                 }
 
                 $saleLines[] = [

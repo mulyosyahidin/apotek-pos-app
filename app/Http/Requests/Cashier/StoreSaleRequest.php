@@ -40,6 +40,8 @@ class StoreSaleRequest extends FormRequest
             'items.*.quantity' => 'required|integer|min:1|max:'.Product::MAX_STOCK,
             // The package sold; empty for the base unit. Checked against the product when saving.
             'items.*.product_unit_id' => 'nullable|integer',
+            // The unit the cashier saw; a base unit split since then is refused.
+            'items.*.unit' => 'nullable|string|max:30',
         ];
     }
 

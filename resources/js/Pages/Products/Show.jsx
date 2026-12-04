@@ -19,6 +19,7 @@ import {
 } from '@/utils.js';
 import { Button } from '@/Components/Catalyst/button';
 import TypePrice from '@/Pages/Products/Components/TypePrice';
+import SplitBaseUnitDialog from '@/Pages/Products/Components/SplitBaseUnitDialog';
 import { useMemo, useState } from 'react';
 import {
     Dialog,
@@ -73,6 +74,8 @@ export default function ProductShow({
     stockTypes,
     customerTypes,
     stockBreakdown,
+    splitUnits = [],
+    openEvents = [],
     success,
 }) {
     const { auth } = usePage().props;
@@ -82,6 +85,7 @@ export default function ProductShow({
 
     const { delete: destroy, processing } = useForm();
     const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+    const [isSplitDialogOpen, setIsSplitDialogOpen] = useState(false);
     const canViewStockHistories = Boolean(stockHistories);
 
     // Keep the type filter in the pagination links.
@@ -174,6 +178,15 @@ export default function ProductShow({
                                 className="cursor-pointer"
                             >
                                 Edit Produk
+                            </Button>
+                        )}
+                        {isAdmin && (
+                            <Button
+                                outline
+                                className="cursor-pointer"
+                                onClick={() => setIsSplitDialogOpen(true)}
+                            >
+                                Pecah Satuan Dasar
                             </Button>
                         )}
                         {isAdmin && (
@@ -608,6 +621,16 @@ export default function ProductShow({
                     </>
                 )}
             </AdminLayout>
+
+            {isAdmin && (
+                <SplitBaseUnitDialog
+                    open={isSplitDialogOpen}
+                    onClose={() => setIsSplitDialogOpen(false)}
+                    product={product}
+                    units={splitUnits}
+                    openEvents={openEvents}
+                />
+            )}
 
             <Dialog
                 open={isDeleteDialogOpen}

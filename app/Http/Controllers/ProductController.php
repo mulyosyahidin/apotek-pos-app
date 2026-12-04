@@ -19,6 +19,7 @@ use App\Models\ProductUnitPrice;
 use App\Models\Shelf;
 use App\Models\Supplier;
 use App\Models\Unit;
+use App\Services\BaseUnitSplitService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\Request;
@@ -161,7 +162,7 @@ class ProductController extends Controller
     /**
      * Display the specified resource.
      */
-    public function show(Product $product)
+    public function show(Product $product, BaseUnitSplitService $splitter)
     {
         $product->load([
             'supplier',
@@ -210,6 +211,15 @@ class ProductController extends Controller
             'product' => $product,
             // E.g. "6 Box, 5 Strip"; null without packages.
             'stockBreakdown' => $product->stockBreakdown(),
+            // For splitting the base unit: the active units the product does
+            // not use yet, and the open events that block it.
+            'splitUnits' => $isAdmin
+                ? Unit::active()->ordered()
+                    ->whereKeyNot($product->unit_id)
+                    ->whereNotIn('id', $product->packages->pluck('unit_id'))
+                    ->get(['id', 'name'])
+                : [],
+            'openEvents' => $isAdmin ? $splitter->openEventNumbers($product) : [],
             'batches' => $batches,
             'stockHistories' => $stockHistories ? [
                 'items' => $stockHistories->items(),

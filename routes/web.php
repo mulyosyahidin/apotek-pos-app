@@ -162,6 +162,8 @@ Route::group(['middleware' => ['auth']], function () {
         Route::resource('products', \App\Http\Controllers\ProductController::class)->only(['create', 'store', 'edit', 'update']);
         Route::delete('/product-groups/{product_group}', [\App\Http\Controllers\ProductGroupController::class, 'destroy'])->name('product-groups.destroy');
         Route::delete('/products/{product}', [\App\Http\Controllers\ProductController::class, 'destroy'])->name('products.destroy');
+        // Split the base unit into a smaller one, rescaling stock and prices.
+        Route::post('/products/{product}/split-base-unit', [\App\Http\Controllers\ProductBaseUnitController::class, 'split'])->name('products.split-base-unit');
 
         Route::get('/reports', [\App\Http\Controllers\ReportController::class, 'index'])->name('reports.index');
         Route::get('/reports/stream', [\App\Http\Controllers\ReportController::class, 'stream'])->name('reports.stream');
