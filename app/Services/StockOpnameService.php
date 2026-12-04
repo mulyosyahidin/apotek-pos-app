@@ -8,8 +8,8 @@ use App\Enums\StockEventType;
 use App\Enums\StockTransactionType;
 use App\Enums\UserRole;
 use App\Models\Product;
-use App\Models\Product_stock_history;
 use App\Models\ProductBatch;
+use App\Models\ProductStockHistory;
 use App\Models\StockEvent;
 use App\Models\StockOpnameItem;
 use App\Models\Supplier;
@@ -27,8 +27,6 @@ use Illuminate\Validation\ValidationException;
 class StockOpnameService
 {
     /** products.stock is an unsigned smallint. */
-    private const MAX_PRODUCT_STOCK = 65535;
-
     public function __construct(private ProductStockService $stock) {}
 
     /**
@@ -374,8 +372,8 @@ class StockOpnameService
 
                 $stockAfter = (int) ProductBatch::where('product_id', $product->id)->sum('stock');
 
-                if ($stockAfter > self::MAX_PRODUCT_STOCK) {
-                    throw ValidationException::withMessages(['event' => 'Stok produk '.$product->name.' akan melebihi '.self::MAX_PRODUCT_STOCK.' setelah stok opname ini.']);
+                if ($stockAfter > Product::MAX_STOCK) {
+                    throw ValidationException::withMessages(['event' => 'Stok produk '.$product->name.' akan melebihi '.number_format(Product::MAX_STOCK, 0, ',', '.').' setelah stok opname ini.']);
                 }
 
                 $this->stock->refresh($product);
@@ -384,7 +382,7 @@ class StockOpnameService
                     continue;
                 }
 
-                Product_stock_history::create([
+                ProductStockHistory::create([
                     'user_id' => $user->id,
                     'product_id' => $product->id,
                     'transaction_type' => StockTransactionType::STOCK_UPDATE->value,

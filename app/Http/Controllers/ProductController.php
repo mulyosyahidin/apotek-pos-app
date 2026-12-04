@@ -4,17 +4,26 @@ namespace App\Http\Controllers;
 
 use App\Enums\ProductStatus;
 use App\Enums\ProductType;
-use App\Enums\ProductUnit;
 use App\Enums\StockTransactionType;
 use App\Enums\UserRole;
+use App\Http\Requests\Product\StoreProductRequest;
+use App\Http\Requests\Product\UpdateProductRequest;
 use App\Models\CustomerType;
+use App\Models\DrugCategory;
+use App\Models\DrugClass;
 use App\Models\Product;
-use App\Models\Product_stock_history;
+use App\Models\ProductPrice;
+use App\Models\ProductStockHistory;
+use App\Models\ProductUnit;
+use App\Models\ProductUnitPrice;
+use App\Models\Shelf;
 use App\Models\Supplier;
+use App\Models\Unit;
+use App\Services\BaseUnitSplitService;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 class ProductController extends Controller
@@ -30,6 +39,12 @@ class ProductController extends Controller
         $stock = request('stock');
         $expiry = request('expiry');
         $supplier = request('supplier');
+        $drugClasses = DrugClass::ordered()->get(['id', 'name', 'is_active']);
+        $drugCategories = DrugCategory::ordered()->get(['id', 'name', 'is_active']);
+        $drugClass = $this->optionFilter(request('drug_class'), $drugClasses);
+        $drugCategory = $this->optionFilter(request('drug_category'), $drugCategories);
+        $shelves = Shelf::ordered()->get(['id', 'name', 'is_active']);
+        $shelf = $this->optionFilter(request('shelf'), $shelves);
         $suppliers = Supplier::orderBy('name')->orderBy('id')->get(['id', 'name']);
         $status = in_array($status, ProductStatus::values(), true) ? $status : null;
         $stock = in_array($stock, ['available', 'empty'], true) ? $stock : null;
@@ -56,7 +71,19 @@ class ProductController extends Controller
             ->when($supplier, fn ($query) => $supplier === 'none'
                 ? $query->whereDoesntHave('supplier')->whereDoesntHave('suppliers')
                 : $query->whereHas('suppliers', fn ($q) => $q->whereKey($supplier)))
-            ->with('productGroup', 'supplier', 'prices')
+            ->when($drugClass, fn ($query) => $this->filterDrugDetail($query, 'drug_class_id', $drugClass))
+            ->when($drugCategory, fn ($query) => $this->filterDrugDetail($query, 'drug_category_id', $drugCategory))
+            ->when($shelf, fn ($query) => $shelf === 'none'
+                ? $query->whereDoesntHave('shelves')
+                : $query->whereHas('shelves', fn ($q) => $q->whereKey($shelf)))
+            ->with([
+                'productGroup',
+                'supplier',
+                'prices',
+                'unit:id,name',
+                // To spell the stock out in packages, e.g. "6 Box, 5 Strip".
+                'packages' => fn ($query) => $query->where('is_active', true)->with('unit:id,name'),
+            ])
             ->orderBy('id')
             ->paginate($perPage);
 
@@ -75,10 +102,13 @@ class ProductController extends Controller
             ],
             'success' => session('success'),
             'searchQuery' => $searchQuery,
-            'filters' => ['status' => $status, 'stock' => $stock, 'expiry' => $expiry, 'supplier' => $supplier],
+            'filters' => ['status' => $status, 'stock' => $stock, 'expiry' => $expiry, 'supplier' => $supplier, 'drug_class' => $drugClass, 'drug_category' => $drugCategory, 'shelf' => $shelf],
             'statuses' => ProductStatus::labels(),
             'suppliers' => $suppliers,
-            'customerTypes' => $this->priceCustomerTypes(),
+            'drugClasses' => $drugClasses,
+            'drugCategories' => $drugCategories,
+            'shelves' => $shelves,
+            'customerTypes' => CustomerType::withOwnPrice(),
         ]);
     }
 
@@ -90,14 +120,15 @@ class ProductController extends Controller
         $suppliers = Supplier::all();
         $productTypes = ProductType::array();
         $productStatuses = ProductStatus::labels();
-        $productUnits = ProductUnit::array();
 
         return Inertia::render('Products/Create', [
             'suppliers' => $suppliers,
+            ...$this->drugDetailOptions(),
+            'units' => $this->unitOptions(),
+            'shelves' => $this->shelfOptions(),
             'productTypes' => $productTypes,
             'productStatuses' => $productStatuses,
-            'productUnits' => $productUnits,
-            'customerTypes' => $this->priceCustomerTypes(),
+            'customerTypes' => CustomerType::withOwnPrice(),
             'success' => session('success'),
         ]);
     }
@@ -105,89 +136,22 @@ class ProductController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request)
+    public function store(StoreProductRequest $request)
     {
-        $customerTypes = $this->priceCustomerTypes();
-
-        $request->validate([
-            'batch_number' => 'required|string|max:20|unique:products,batch_number',
-            'pbf_number' => 'required|string|max:64|unique:products,pbf_number',
-            'barcode_content' => 'nullable|string|max:64|unique:products,barcode_content',
-            'name' => 'nullable|string|max:64',
-            'stock' => 'required|integer|min:0',
-            'unit' => 'required|string|in:'.implode(',', \App\Enums\ProductUnit::values()),
-            'type' => 'required|string|in:'.implode(',', \App\Enums\ProductType::values()),
-            'expire_date' => 'nullable|date|after:today',
-            'status' => 'required|string|in:'.implode(',', \App\Enums\ProductStatus::values()),
-            'purchase_price' => 'required|numeric|min:0',
-            'general_sell_price' => 'required|numeric|gt:0',
-            ...$this->priceRules($customerTypes),
-            'supplier_id' => 'required|exists:suppliers,id,deleted_at,NULL',
-            'product_group_id' => 'required|exists:product_groups,id,deleted_at,NULL',
-        ], [
-            'batch_number.required' => 'Batch number tidak boleh kosong',
-            'batch_number.string' => 'Batch number harus berupa teks',
-            'batch_number.max' => 'Batch number maksimal 20 karakter',
-            'batch_number.unique' => 'Batch number sudah digunakan',
-
-            'pbf_number.required' => 'Nomor PBF tidak boleh kosong',
-            'pbf_number.string' => 'Nomor PBF harus berupa teks',
-            'pbf_number.max' => 'Nomor PBF maksimal 64 karakter',
-            'pbf_number.unique' => 'Nomor PBF sudah digunakan produk lain, gunakan PBF yang unik / berbeda',
-
-            'barcode_content.string' => 'Isi barcode harus berupa teks',
-            'barcode_content.max' => 'Isi barcode maksimal 64 karakter',
-            'barcode_content.unique' => 'Isi barcode sudah digunakan, gunakan isi barcode yang unik / berbeda',
-
-            'name.string' => 'Nama produk harus berupa teks',
-            'name.max' => 'Nama produk maksimal 64 karakter',
-
-            'stock.required' => 'Stok tidak boleh kosong',
-            'stock.integer' => 'Stok harus berupa angka bulat',
-            'stock.min' => 'Stok minimal 0',
-
-            'unit.required' => 'Satuan produk tidak boleh kosong',
-            'unit.string' => 'Satuan produk harus berupa teks',
-            'unit.in' => 'Satuan produk tidak valid',
-
-            'type.required' => 'Tipe produk tidak boleh kosong',
-            'type.string' => 'Tipe produk harus berupa teks',
-            'type.in' => 'Tipe produk tidak valid',
-
-            'expire_date.date' => 'Tanggal kedaluwarsa harus berupa tanggal yang valid',
-            'expire_date.after' => 'Tanggal kedaluwarsa harus setelah hari ini',
-
-            'status.required' => 'Status tidak boleh kosong',
-            'status.string' => 'Status harus berupa teks',
-            'status.in' => 'Status tidak valid',
-
-            'purchase_price.required' => 'Harga beli tidak boleh kosong',
-            'purchase_price.numeric' => 'Harga beli harus berupa angka',
-            'purchase_price.min' => 'Harga beli minimal 0',
-
-            'general_sell_price.required' => 'Harga jual umum tidak boleh kosong',
-            'general_sell_price.numeric' => 'Harga jual umum harus berupa angka',
-            'general_sell_price.gt' => 'Harga jual umum harus lebih dari 0',
-
-            ...$this->priceMessages(),
-
-            'supplier_id.required' => 'Supplier tidak boleh kosong',
-            'supplier_id.exists' => 'Supplier tidak ditemukan di database',
-
-            'product_group_id.required' => 'Grup produk tidak boleh kosong',
-            'product_group_id.exists' => 'Grup produk tidak ditemukan di database',
-        ]);
+        $customerTypes = $request->priceCustomerTypes();
 
         DB::transaction(function () use ($request, $customerTypes) {
             // The initial stock goes into the product's first batch (Product::booted).
             // It is allowed for pharmacies that start using the app with stock on
             // hand; afterwards stock only changes through sales and stock events.
-            $product = Product::create($request->except('prices'));
+            $product = Product::create($request->except('prices', 'shelf_ids', 'packages'));
 
             $this->syncPrices($product, $request, $customerTypes);
+            $this->syncShelves($product, $request);
+            $this->syncPackages($product, $request, $customerTypes);
 
             if ((int) $product->stock > 0) {
-                Product_stock_history::create([
+                ProductStockHistory::create([
                     'user_id' => $request->user()->id,
                     'product_id' => $product->id,
                     'transaction_type' => StockTransactionType::PRODUCT_CREATION->value,
@@ -205,11 +169,17 @@ class ProductController extends Controller
     /**
      * Display the specified resource.
      */
-    public function show(Product $product)
+    public function show(Product $product, BaseUnitSplitService $splitter)
     {
         $product->load([
             'supplier',
             'productGroup',
+            'unit',
+            'packages.unit',
+            'packages.prices',
+            'shelves:id,name',
+            'drugClass',
+            'drugCategory',
             'prices',
             'suppliers' => fn ($query) => $query->orderByPivot('last_received_at', 'desc')->orderBy('name'),
         ]);
@@ -246,6 +216,17 @@ class ProductController extends Controller
 
         return Inertia::render('Products/Show', [
             'product' => $product,
+            // E.g. "6 Box, 5 Strip"; null without packages.
+            'stockBreakdown' => $product->stockBreakdown(),
+            // For splitting the base unit: the active units the product does
+            // not use yet, and the open events that block it.
+            'splitUnits' => $isAdmin
+                ? Unit::active()->ordered()
+                    ->whereKeyNot($product->unit_id)
+                    ->whereNotIn('id', $product->packages->pluck('unit_id'))
+                    ->get(['id', 'name'])
+                : [],
+            'openEvents' => $isAdmin ? $splitter->openEventNumbers($product) : [],
             'batches' => $batches,
             'stockHistories' => $stockHistories ? [
                 'items' => $stockHistories->items(),
@@ -256,7 +237,7 @@ class ProductController extends Controller
                     'total_items' => $stockHistories->total(),
                 ],
             ] : null,
-            'customerTypes' => $this->priceCustomerTypes(),
+            'customerTypes' => CustomerType::withOwnPrice(),
             'stockType' => $stockType,
             'stockTypes' => [
                 StockTransactionType::SALE->value => 'Penjualan',
@@ -272,7 +253,7 @@ class ProductController extends Controller
      */
     public function edit(Product $product)
     {
-        $product->load('supplier', 'productGroup', 'prices');
+        $product->load('supplier', 'productGroup', 'unit', 'shelves:id', 'packages.prices', 'drugClass', 'drugCategory', 'prices');
         // With more than one batch, batch number, expiry and purchase price are
         // managed per batch (stock events) and are read-only in the form.
         $product->loadCount('batches');
@@ -280,15 +261,16 @@ class ProductController extends Controller
         $suppliers = Supplier::all();
         $productTypes = ProductType::array();
         $productStatuses = ProductStatus::labels();
-        $productUnits = ProductUnit::array();
 
         return Inertia::render('Products/Edit', [
             'product' => $product,
             'suppliers' => $suppliers,
+            ...$this->drugDetailOptions($product),
+            'units' => $this->unitOptions($product),
+            'shelves' => $this->shelfOptions($product),
             'productTypes' => $productTypes,
             'productStatuses' => $productStatuses,
-            'productUnits' => $productUnits,
-            'customerTypes' => $this->priceCustomerTypes(),
+            'customerTypes' => CustomerType::withOwnPrice(),
             'success' => session('success'),
         ]);
     }
@@ -296,87 +278,12 @@ class ProductController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, Product $product)
+    public function update(UpdateProductRequest $request, Product $product)
     {
-        $customerTypes = $this->priceCustomerTypes();
-
-        $request->validate([
-            // The stored batch number comes from the latest goods receipt, which may
-            // be longer than 20 characters or shared with another product; an
-            // unchanged value is accepted so the product can still be edited.
-            'batch_number' => [
-                'required',
-                'string',
-                'max:32',
-                Rule::when($request->input('batch_number') !== $product->batch_number, 'unique:products,batch_number,'.$product->id),
-            ],
-            'pbf_number' => 'required|string|max:64|unique:products,pbf_number,'.$product->id,
-            'barcode_content' => 'nullable|string|max:64|unique:products,barcode_content,'.$product->id,
-            'name' => 'nullable|string|max:64',
-            'unit' => 'required|string|in:'.implode(',', \App\Enums\ProductUnit::values()),
-            'type' => 'required|string|in:'.implode(',', \App\Enums\ProductType::values()),
-            // An unchanged expiry date is accepted even if it has passed, so expired
-            // products can still be edited (e.g. deactivated); a new date must be in the future.
-            'expire_date' => [
-                'nullable',
-                'date',
-                Rule::when($request->input('expire_date') !== $product->expire_date, 'after:today'),
-            ],
-            'status' => 'required|string|in:'.implode(',', \App\Enums\ProductStatus::values()),
-            'purchase_price' => 'required|numeric|min:0',
-            'general_sell_price' => 'required|numeric|gt:0',
-            ...$this->priceRules($customerTypes),
-            'supplier_id' => 'nullable|exists:suppliers,id',
-            'product_group_id' => 'nullable|exists:product_groups,id',
-        ], [
-            'batch_number.required' => 'Batch number tidak boleh kosong',
-            'batch_number.string' => 'Batch number harus berupa teks',
-            'batch_number.max' => 'Batch number maksimal 32 karakter',
-            'batch_number.unique' => 'Batch number sudah digunakan',
-
-            'pbf_number.required' => 'Nomor PBF tidak boleh kosong',
-            'pbf_number.string' => 'Nomor PBF harus berupa teks',
-            'pbf_number.max' => 'Nomor PBF maksimal 64 karakter',
-            'pbf_number.unique' => 'Nomor PBF sudah digunakan produk lain, gunakan PBF yang unik / berbeda',
-
-            'barcode_content.string' => 'Isi barcode harus berupa teks',
-            'barcode_content.max' => 'Isi barcode maksimal 64 karakter',
-            'barcode_content.unique' => 'Isi barcode sudah digunakan produk lain, gunakan isi barcode yang unik / berbeda',
-
-            'name.string' => 'Nama produk harus berupa teks',
-            'name.max' => 'Nama produk maksimal 64 karakter',
-
-            'unit.required' => 'Satuan produk tidak boleh kosong',
-            'unit.string' => 'Satuan produk harus berupa teks',
-            'unit.in' => 'Satuan produk tidak valid',
-
-            'type.required' => 'Tipe produk tidak boleh kosong',
-            'type.string' => 'Tipe produk harus berupa teks',
-            'type.in' => 'Tipe produk tidak valid',
-
-            'expire_date.date' => 'Tanggal kedaluwarsa harus berupa tanggal yang valid',
-            'expire_date.after' => 'Tanggal kedaluwarsa harus setelah hari ini',
-
-            'status.required' => 'Status tidak boleh kosong',
-            'status.string' => 'Status harus berupa teks',
-            'status.in' => 'Status tidak valid',
-
-            'purchase_price.required' => 'Harga beli tidak boleh kosong',
-            'purchase_price.numeric' => 'Harga beli harus berupa angka',
-            'purchase_price.min' => 'Harga beli minimal 0',
-
-            'general_sell_price.required' => 'Harga jual umum tidak boleh kosong',
-            'general_sell_price.numeric' => 'Harga jual umum harus berupa angka',
-            'general_sell_price.gt' => 'Harga jual umum harus lebih dari 0',
-
-            ...$this->priceMessages(),
-
-            'supplier_id.exists' => 'Supplier tidak ditemukan',
-            'product_group_id.exists' => 'Grup produk tidak ditemukan',
-        ]);
+        $customerTypes = $request->priceCustomerTypes();
 
         // Stock is not editable here: it only changes through sales and stock events.
-        $data = $request->except('prices', 'stock', 'original_stock');
+        $data = $request->except('prices', 'shelf_ids', 'packages', 'stock', 'original_stock');
 
         $data['supplier_id'] = $data['supplier_id'] ?? $product->supplier_id;
         $data['product_group_id'] = $data['product_group_id'] ?? $product->product_group_id;
@@ -403,6 +310,8 @@ class ProductController extends Controller
             $locked->update($data);
 
             $this->syncPrices($locked, $request, $customerTypes);
+            $this->syncShelves($locked, $request);
+            $this->syncPackages($locked, $request, $customerTypes);
         });
 
         \Cache::forget('product-'.$product->id);
@@ -421,62 +330,108 @@ class ProductController extends Controller
     }
 
     /**
-     * The customer types that get their own price input: the active ones
-     * except the default, whose price is general_sell_price.
+     * A product list filter on a master data option (drug class, drug
+     * category, shelf): an id among the options, "none", or null when the
+     * value is missing or unknown.
      *
-     * @return Collection<int, CustomerType>
+     * @param  Collection<int, DrugClass>|Collection<int, DrugCategory>|Collection<int, Shelf>  $options
      */
-    private function priceCustomerTypes(): Collection
+    private function optionFilter(mixed $value, Collection $options): ?string
     {
-        return CustomerType::active()
+        if ($value === 'none') {
+            return 'none';
+        }
+
+        $id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+
+        return $id && $options->contains('id', $id) ? (string) $id : null;
+    }
+
+    /**
+     * Products with the given drug class or category; "none" lists the drugs
+     * that still need one.
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder<Product>  $query
+     * @return \Illuminate\Database\Eloquent\Builder<Product>
+     */
+    private function filterDrugDetail($query, string $column, string $value)
+    {
+        return $value === 'none'
+            ? $query->whereNull($column)->where('type', ProductType::OBAT->value)
+            : $query->where($column, $value);
+    }
+
+    /**
+     * The drug classes and categories the product form offers: the active
+     * ones, plus the product's own if it has been deactivated since.
+     *
+     * @return array{drugClasses: Collection<int, DrugClass>, drugCategories: Collection<int, DrugCategory>}
+     */
+    private function drugDetailOptions(?Product $product = null): array
+    {
+        $options = fn (string $model, ?int $currentId) => $model::query()
+            ->where(fn ($query) => $query->where('is_active', true)->when($currentId, fn ($q) => $q->orWhere('id', $currentId)))
             ->ordered()
-            ->where('is_default', false)
-            ->get(['id', 'name']);
-    }
+            ->get(['id', 'name', 'is_active']);
 
-    /**
-     * prices is a list of rows { customer_type_id, price } from the dynamic
-     * price form: one row per customer type that has its own price. A type
-     * without a row is sold at the general price.
-     *
-     * @param  Collection<int, CustomerType>  $customerTypes
-     * @return array<string, mixed>
-     */
-    private function priceRules(Collection $customerTypes): array
-    {
         return [
-            'prices' => 'nullable|array',
-            'prices.*.customer_type_id' => ['required', 'integer', 'distinct', Rule::in($customerTypes->pluck('id')->all())],
-            // A sell price of 0 would give the product away, so it is refused.
-            'prices.*.price' => 'required|numeric|gt:0',
+            'drugClasses' => $options(DrugClass::class, $product?->drug_class_id),
+            'drugCategories' => $options(DrugCategory::class, $product?->drug_category_id),
         ];
     }
 
     /**
-     * @return array<string, string>
+     * The units the product form offers for its base unit and packages: the
+     * active ones, plus those the product uses if deactivated since.
+     *
+     * @return Collection<int, Unit>
      */
-    private function priceMessages(): array
+    private function unitOptions(?Product $product = null): Collection
     {
-        return [
-            'prices.array' => 'Format harga jual tidak valid',
-            'prices.*.customer_type_id.required' => 'Pilih tipe pembeli',
-            'prices.*.customer_type_id.integer' => 'Tipe pembeli tidak valid',
-            'prices.*.customer_type_id.distinct' => 'Tipe pembeli ini sudah dipilih di baris lain',
-            'prices.*.customer_type_id.in' => 'Tipe pembeli tidak dikenal atau sudah nonaktif. Muat ulang halaman lalu isi harga lagi.',
-            'prices.*.price.required' => 'Harga tidak boleh kosong',
-            'prices.*.price.numeric' => 'Harga harus berupa angka',
-            'prices.*.price.gt' => 'Harga harus lebih dari 0',
-        ];
+        $currentIds = $product
+            ? $product->packages()->pluck('unit_id')->push($product->unit_id)->all()
+            : [];
+
+        return Unit::query()
+            ->where(fn ($query) => $query->where('is_active', true)->orWhereIn('id', $currentIds))
+            ->ordered()
+            ->get(['id', 'name', 'is_active']);
     }
 
     /**
-     * Make the product's prices match the rows sent by the form, for the
-     * active non-default types: a row is created or updated, a type without
-     * a row loses its price and falls back to the general price. Prices of
-     * inactive types are kept for when the type is activated again.
+     * The shelves the product form offers: the active ones, plus those the
+     * product is on if deactivated since.
      *
-     * Nothing changes when the request has no prices field at all, so a
-     * client that does not know about prices cannot wipe them.
+     * @return Collection<int, Shelf>
+     */
+    private function shelfOptions(?Product $product = null): Collection
+    {
+        $currentIds = $product?->shelves->pluck('id')->all() ?? [];
+
+        return Shelf::query()
+            ->where(fn ($query) => $query->where('is_active', true)->orWhereIn('id', $currentIds))
+            ->ordered()
+            ->get(['id', 'name', 'is_active']);
+    }
+
+    /**
+     * Put the product on the shelves sent by the form. Nothing changes when
+     * the request has no shelf_ids field, so a client that does not know
+     * about shelves cannot clear them.
+     */
+    private function syncShelves(Product $product, Request $request): void
+    {
+        if (! $request->exists('shelf_ids')) {
+            return;
+        }
+
+        $product->shelves()->sync($request->input('shelf_ids') ?? []);
+    }
+
+    /**
+     * Make the product's prices match the rows sent by the form (see
+     * syncTypePrices). Nothing changes when the request has no prices field
+     * at all, so a client that does not know about prices cannot wipe them.
      *
      * @param  Collection<int, CustomerType>  $customerTypes
      */
@@ -486,18 +441,73 @@ class ProductController extends Controller
             return;
         }
 
-        $rows = collect($request->input('prices') ?? [])->keyBy('customer_type_id');
+        $this->syncTypePrices($product->prices(), $request->input('prices') ?? [], $customerTypes);
+    }
+
+    /**
+     * Make the product's packages (kemasan) match the rows sent by the form:
+     * a row with an id updates that package, one without creates it, and a
+     * package without a row is removed. Past sales keep their own copy of the
+     * unit and its content, so removing a package changes no history.
+     *
+     * Nothing changes when the request has no packages field at all.
+     *
+     * @param  Collection<int, CustomerType>  $customerTypes
+     */
+    private function syncPackages(Product $product, Request $request, Collection $customerTypes): void
+    {
+        if (! $request->exists('packages')) {
+            return;
+        }
+
+        $rows = collect($request->input('packages') ?? []);
+        $kept = $rows->pluck('id')->filter()->map(fn ($id) => (int) $id)->all();
+
+        $product->packages()->whereNotIn('id', $kept)->delete();
+
+        foreach ($rows as $row) {
+            $attributes = [
+                'unit_id' => $row['unit_id'],
+                'factor' => $row['factor'],
+                'general_sell_price' => $row['general_sell_price'],
+                'is_active' => (bool) $row['is_active'],
+            ];
+
+            if (filled($row['id'] ?? null)) {
+                $package = $product->packages()->whereKey($row['id'])->firstOrFail();
+                $package->update($attributes);
+            } else {
+                $package = $product->packages()->create($attributes);
+            }
+
+            $this->syncTypePrices($package->prices(), $row['prices'] ?? [], $customerTypes);
+        }
+    }
+
+    /**
+     * Make a list of customer type prices match the form rows, for the active
+     * non-default types: a row is created or updated, a type without a row
+     * loses its price and falls back to the general price. Prices of
+     * inactive types are kept for when the type is activated again.
+     *
+     * @param  HasMany<ProductPrice, Product>|HasMany<ProductUnitPrice, ProductUnit>  $prices
+     * @param  array<int, array{customer_type_id: int|string, price: int|string|float}>  $rows
+     * @param  Collection<int, CustomerType>  $customerTypes
+     */
+    private function syncTypePrices(HasMany $prices, array $rows, Collection $customerTypes): void
+    {
+        $rows = collect($rows)->keyBy('customer_type_id');
 
         foreach ($customerTypes as $customerType) {
             $row = $rows->get($customerType->id);
 
             if ($row === null) {
-                $product->prices()->where('customer_type_id', $customerType->id)->delete();
+                (clone $prices)->where('customer_type_id', $customerType->id)->delete();
 
                 continue;
             }
 
-            $product->prices()->updateOrCreate(
+            (clone $prices)->updateOrCreate(
                 ['customer_type_id' => $customerType->id],
                 ['price' => $row['price']],
             );

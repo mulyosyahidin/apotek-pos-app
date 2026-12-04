@@ -5,20 +5,17 @@ namespace App\Http\Controllers\API;
 use App\Enums\ProductStatus;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Product\CheckProductAvailabilityRequest;
+use App\Http\Requests\Product\SearchProductRequest;
 use App\Models\CustomerType;
 use App\Models\Product;
+use App\Models\ProductUnit;
 use App\Services\StockOpnameSalesGuard;
-use Illuminate\Http\Request;
 
 class ProductController extends Controller
 {
-    public function search(Request $request)
+    public function search(SearchProductRequest $request)
     {
-        $request->validate([
-            'search' => 'nullable|string|min:1|max:100',
-            'include_inactive' => 'nullable|boolean',
-        ]);
-
         $search = $request->input('search');
 
         if (! $search) {
@@ -34,8 +31,13 @@ class ProductController extends Controller
 
         $products = Product::where('name', 'like', "$search%")
             ->when(! $includeInactive, fn ($query) => $query->where('status', ProductStatus::ACTIVE->value))
-            ->with('prices')
-            ->select(['id', 'name', 'unit', 'status', 'general_sell_price', 'purchase_price', 'stock', 'expire_date'])
+            ->with([
+                'prices',
+                'unit:id,name',
+                'shelves:id,name',
+                'packages' => fn ($query) => $query->where('is_active', true)->with('unit:id,name', 'prices'),
+            ])
+            ->select(['id', 'name', 'unit_id', 'status', 'general_sell_price', 'purchase_price', 'stock', 'expire_date'])
             ->orderBy('name')
             ->limit(25)
             ->get();
@@ -44,7 +46,10 @@ class ProductController extends Controller
         // fallback to the general price already applied, so the cashier page
         // shows exactly the price the server will charge.
         return response()->json($products->map(fn (Product $product) => [
-            ...$product->only(['id', 'name', 'unit', 'status', 'general_sell_price', 'stock', 'expire_date']),
+            ...$product->only(['id', 'name', 'status', 'general_sell_price', 'stock', 'expire_date']),
+            'unit' => $product->unit->name,
+            // Where the product is displayed, so the cashier can find it.
+            'shelves' => $product->shelves->pluck('name')->all(),
             // The purchase price is for admins only (the goods receipt form shows the last one).
             ...($isAdmin ? ['purchase_price' => $product->purchase_price] : []),
             // { customer_type_id: price } of the types with a price of their own
@@ -53,6 +58,17 @@ class ProductController extends Controller
             'sell_prices' => $customerTypes->mapWithKeys(
                 fn (CustomerType $customerType) => [$customerType->id => $product->sellPriceFor($customerType)]
             ),
+            // The active packages it may also be sold in, smallest first, with
+            // the same price fallback per customer type.
+            'packages' => $product->packages->map(fn (ProductUnit $package) => [
+                'id' => $package->id,
+                'unit' => $package->unit->name,
+                'factor' => $package->factor,
+                'general_sell_price' => $package->general_sell_price,
+                'sell_prices' => $customerTypes->mapWithKeys(
+                    fn (CustomerType $customerType) => [$customerType->id => $package->sellPriceFor($customerType)]
+                ),
+            ])->values(),
         ]));
     }
 
@@ -61,16 +77,8 @@ class ProductController extends Controller
      * The cashier page calls this before adding a product to the cart, passing the
      * total quantity of that product in the cart (existing + new).
      */
-    public function availability(Request $request, Product $product, StockOpnameSalesGuard $opnameGuard)
+    public function availability(CheckProductAvailabilityRequest $request, Product $product, StockOpnameSalesGuard $opnameGuard)
     {
-        $request->validate([
-            'quantity' => 'required|integer|min:1',
-        ], [
-            'quantity.required' => 'Jumlah tidak boleh kosong',
-            'quantity.integer' => 'Jumlah harus berupa angka',
-            'quantity.min' => 'Jumlah minimal 1',
-        ]);
-
         $quantity = (int) $request->input('quantity');
 
         if ($product->status !== ProductStatus::ACTIVE->value) {
@@ -96,7 +104,7 @@ class ProductController extends Controller
                 'available' => false,
                 'reason' => 'insufficient_stock',
                 'stock' => $product->stock,
-                'message' => 'Stok '.$product->name.' saat ini hanya '.$product->stock.'.',
+                'message' => 'Stok '.$product->name.' saat ini hanya '.$product->stock.' '.$product->unit?->name.'.',
             ]);
         }
 

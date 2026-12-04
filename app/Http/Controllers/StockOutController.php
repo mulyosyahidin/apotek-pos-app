@@ -6,6 +6,13 @@ use App\Enums\StockEventStatus;
 use App\Enums\StockEventType;
 use App\Enums\StockOutReason;
 use App\Enums\UserRole;
+use App\Http\Concerns\GuardsStockOut;
+use App\Http\Requests\StockOut\AddDisposalBatchesRequest;
+use App\Http\Requests\StockOut\ReturnStockOutRequest;
+use App\Http\Requests\StockOut\StoreStockOutItemRequest;
+use App\Http\Requests\StockOut\UpdateStockOutItemRequest;
+use App\Http\Requests\StockOut\UpdateStockOutRequest;
+use App\Models\Pharmacist;
 use App\Models\Product;
 use App\Models\ProductBatch;
 use App\Models\StockEvent;
@@ -16,7 +23,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -32,8 +38,7 @@ use Inertia\Response;
  */
 class StockOutController extends Controller
 {
-    /** Witnesses on a destruction report. */
-    private const MAX_WITNESSES = 5;
+    use GuardsStockOut;
 
     public function index(Request $request): Response
     {
@@ -125,7 +130,9 @@ class StockOutController extends Controller
         $stockEvent->load([
             'user:id,name',
             'reviewRequester:id,name',
-            'items.product:id,name,unit,status',
+            'items.product:id,name,unit_id,status',
+            'items.product.unit:id,name',
+            'items.product.packages.unit:id,name',
             'items.batch:id,stock,purchase_price',
         ]);
         $open = $stockEvent->isOpen();
@@ -134,7 +141,11 @@ class StockOutController extends Controller
             ->sortBy(fn (StockEventItem $item) => [mb_strtolower((string) $item->product?->name), $item->expire_date ?? '9999-12-31', $item->id])
             ->map(function (StockEventItem $item) use ($isAdmin, $open) {
                 $data = $item->only(['id', 'product_id', 'product_batch_id', 'batch_number', 'expire_date', 'quantity', 'note']) + [
-                    'product' => $item->product?->only(['id', 'name', 'unit', 'status']),
+                    'product' => $item->product ? [
+                        ...$item->product->only(['id', 'name', 'status']),
+                        'unit' => $item->product->unit->name,
+                        'packages' => $item->product->packageList(),
+                    ] : null,
                     // The batch's stock now, while the event can still change.
                     'batch_stock' => $open ? (int) ($item->batch->stock ?? 0) : null,
                 ];
@@ -172,9 +183,11 @@ class StockOutController extends Controller
             'isAdmin' => $isAdmin,
             'statuses' => $this->statuses(),
             'reasons' => StockOutReason::labels(),
-            // Prefills the responsible pharmacist of a new destruction report.
-            'lastDisposal' => $open ? $this->lastDisposal() : null,
-            'maxWitnesses' => self::MAX_WITNESSES,
+            // The choices for the responsible pharmacist of the destruction report.
+            'pharmacists' => $open ? $this->pharmacistOptions($stockEvent) : [],
+            // Prefills a new destruction report: the responsible pharmacist (APJ).
+            'defaultPharmacistId' => $open ? Pharmacist::active()->where('is_responsible', true)->value('id') : null,
+            'maxWitnesses' => UpdateStockOutRequest::MAX_WITNESSES,
             'success' => session('success'),
         ]);
     }
@@ -207,36 +220,9 @@ class StockOutController extends Controller
     /**
      * Save the header: date, reason, note and (for a destruction) its details.
      */
-    public function update(Request $request, StockEvent $stockEvent, StockOutService $service): RedirectResponse
+    public function update(UpdateStockOutRequest $request, StockEvent $stockEvent, StockOutService $service): RedirectResponse
     {
-        $this->ensureVisible($stockEvent, $request);
-
-        $data = $request->validate([
-            'event_date' => 'required|date|before_or_equal:today',
-            'reason' => ['nullable', Rule::enum(StockOutReason::class)],
-            'note' => 'nullable|string|max:255',
-            'disposal' => 'nullable|array',
-            'disposal.method' => 'nullable|string|max:100',
-            'disposal.place' => 'nullable|string|max:150',
-            'disposal.pharmacist_name' => 'nullable|string|max:100',
-            'disposal.pharmacist_license' => 'nullable|string|max:64',
-            'disposal.witnesses' => 'nullable|array|max:'.self::MAX_WITNESSES,
-            'disposal.witnesses.*.name' => 'nullable|string|max:100',
-            'disposal.witnesses.*.position' => 'nullable|string|max:100',
-        ], [
-            'event_date.required' => 'Tanggal tidak boleh kosong',
-            'event_date.date' => 'Tanggal tidak valid',
-            'event_date.before_or_equal' => 'Tanggal tidak boleh di masa depan',
-            'reason.enum' => 'Alasan tidak dikenal',
-            'note.max' => 'Catatan maksimal 255 karakter',
-            'disposal.method.max' => 'Cara pemusnahan maksimal 100 karakter',
-            'disposal.place.max' => 'Tempat pemusnahan maksimal 150 karakter',
-            'disposal.pharmacist_name.max' => 'Nama apoteker maksimal 100 karakter',
-            'disposal.pharmacist_license.max' => 'Nomor SIPA maksimal 64 karakter',
-            'disposal.witnesses.max' => 'Saksi maksimal '.self::MAX_WITNESSES.' orang',
-            'disposal.witnesses.*.name.max' => 'Nama saksi maksimal 100 karakter',
-            'disposal.witnesses.*.position.max' => 'Jabatan saksi maksimal 100 karakter',
-        ]);
+        $data = $request->validated();
 
         if (isset($data['disposal'])) {
             $data['disposal'] = $this->cleanDisposal($data['disposal']);
@@ -247,22 +233,9 @@ class StockOutController extends Controller
         return redirect()->back()->with('success', 'Data barang keluar disimpan');
     }
 
-    public function storeItem(Request $request, StockEvent $stockEvent, StockOutService $service): RedirectResponse
+    public function storeItem(StoreStockOutItemRequest $request, StockEvent $stockEvent, StockOutService $service): RedirectResponse
     {
-        $this->ensureVisible($stockEvent, $request);
-
-        $data = $request->validate([
-            'product_batch_id' => 'required|integer|exists:product_batches,id',
-            'quantity' => 'nullable|integer|min:1|max:65535',
-            'note' => 'nullable|string|max:255',
-        ], [
-            'product_batch_id.required' => 'Pilih batch terlebih dahulu',
-            'product_batch_id.exists' => 'Batch tidak ditemukan',
-            'quantity.integer' => 'Jumlah harus berupa angka bulat',
-            'quantity.min' => 'Jumlah minimal 1',
-            'quantity.max' => 'Jumlah maksimal 65.535',
-            'note.max' => 'Catatan maksimal 255 karakter',
-        ]);
+        $data = $request->validated();
 
         $service->addBatch(
             $stockEvent,
@@ -279,15 +252,9 @@ class StockOutController extends Controller
      * From the expiry monitor: put the chosen batches, with all their stock,
      * into this user's stock out for destruction, then open it.
      */
-    public function addForDisposal(Request $request, StockOutService $service): RedirectResponse
+    public function addForDisposal(AddDisposalBatchesRequest $request, StockOutService $service): RedirectResponse
     {
-        $data = $request->validate([
-            'batch_ids' => 'required|array|min:1|max:100',
-            'batch_ids.*' => 'integer|distinct',
-        ], [
-            'batch_ids.required' => 'Pilih minimal satu batch',
-            'batch_ids.max' => 'Maksimal 100 batch sekaligus',
-        ]);
+        $data = $request->validated();
 
         ['event' => $event, 'added' => $added, 'skipped' => $skipped] = $service->addForDisposal($request->user(), $data['batch_ids']);
 
@@ -302,21 +269,9 @@ class StockOutController extends Controller
         return redirect()->route('stock-outs.show', $event)->with('success', $message);
     }
 
-    public function updateItem(Request $request, StockEvent $stockEvent, StockEventItem $item, StockOutService $service): RedirectResponse
+    public function updateItem(UpdateStockOutItemRequest $request, StockEvent $stockEvent, StockEventItem $item, StockOutService $service): RedirectResponse
     {
-        $this->ensureVisible($stockEvent, $request);
-        abort_unless($item->stock_event_id === $stockEvent->id, 404);
-
-        $data = $request->validate([
-            'quantity' => 'required|integer|min:1|max:65535',
-            'note' => 'nullable|string|max:255',
-        ], [
-            'quantity.required' => 'Jumlah tidak boleh kosong',
-            'quantity.integer' => 'Jumlah harus berupa angka bulat',
-            'quantity.min' => 'Jumlah minimal 1',
-            'quantity.max' => 'Jumlah maksimal 65.535',
-            'note.max' => 'Catatan maksimal 255 karakter',
-        ]);
+        $data = $request->validated();
 
         $service->updateItem($item, (int) $data['quantity'], $data['note'] ?? null, $request->user());
 
@@ -347,14 +302,9 @@ class StockOutController extends Controller
     /**
      * Admin only: send a submitted stock out back to its cashier.
      */
-    public function returnToSubmitter(Request $request, StockEvent $stockEvent, StockOutService $service): RedirectResponse
+    public function returnToSubmitter(ReturnStockOutRequest $request, StockEvent $stockEvent, StockOutService $service): RedirectResponse
     {
-        $this->ensureStockOut($stockEvent);
-
-        $note = $request->validate(
-            ['review_note' => 'nullable|string|max:255'],
-            ['review_note.max' => 'Catatan maksimal 255 karakter'],
-        )['review_note'] ?? null;
+        $note = $request->validated()['review_note'] ?? null;
 
         $service->returnToSubmitter($stockEvent, $request->user(), $note);
 
@@ -441,30 +391,28 @@ class StockOutController extends Controller
     }
 
     /**
-     * The responsible pharmacist of the latest completed destruction.
+     * The pharmacists the destruction report may name: the active ones, plus
+     * the one already saved if deactivated since.
      *
-     * @return array{pharmacist_name: ?string, pharmacist_license: ?string}|null
+     * @return list<array{id: int, name: string, license_number: string, license_status: ?string, is_responsible: bool, is_active: bool}>
      */
-    private function lastDisposal(): ?array
+    private function pharmacistOptions(StockEvent $stockEvent): array
     {
-        $disposal = StockEvent::where('type', StockEventType::STOCK_OUT->value)
-            ->where('reason', StockOutReason::DISPOSAL->value)
-            ->where('status', StockEventStatus::COMPLETED->value)
-            ->whereNotNull('disposal')
-            ->latest('completed_at')
-            ->latest('id')
-            ->value('disposal');
+        $currentId = $stockEvent->disposal['pharmacist_id'] ?? null;
 
-        $disposal = is_string($disposal) ? json_decode($disposal, true) : $disposal;
-
-        if (! is_array($disposal) || blank($disposal['pharmacist_name'] ?? null)) {
-            return null;
-        }
-
-        return [
-            'pharmacist_name' => $disposal['pharmacist_name'],
-            'pharmacist_license' => $disposal['pharmacist_license'] ?? null,
-        ];
+        return Pharmacist::query()
+            ->where(fn ($query) => $query->where('is_active', true)->when($currentId, fn ($q) => $q->orWhere('id', $currentId)))
+            ->ordered()
+            ->get()
+            ->map(fn (Pharmacist $pharmacist) => [
+                'id' => $pharmacist->id,
+                'name' => $pharmacist->name,
+                'license_number' => $pharmacist->license_number,
+                'license_status' => $pharmacist->licenseStatus(),
+                'is_responsible' => $pharmacist->is_responsible,
+                'is_active' => $pharmacist->is_active,
+            ])
+            ->all();
     }
 
     /**
@@ -476,12 +424,16 @@ class StockOutController extends Controller
     private function cleanDisposal(array $disposal): array
     {
         $text = fn ($value) => is_string($value) && trim($value) !== '' ? trim($value) : null;
+        $pharmacist = filled($disposal['pharmacist_id'] ?? null) ? Pharmacist::find($disposal['pharmacist_id']) : null;
 
         return [
             'method' => $text($disposal['method'] ?? null),
             'place' => $text($disposal['place'] ?? null),
-            'pharmacist_name' => $text($disposal['pharmacist_name'] ?? null),
-            'pharmacist_license' => $text($disposal['pharmacist_license'] ?? null),
+            // The name and license are copied, so the report keeps what was
+            // signed even if the pharmacist's data changes later.
+            'pharmacist_id' => $pharmacist?->id,
+            'pharmacist_name' => $pharmacist?->name,
+            'pharmacist_license' => $pharmacist?->license_number,
             'witnesses' => collect($disposal['witnesses'] ?? [])
                 ->map(fn ($witness) => [
                     'name' => $text($witness['name'] ?? null),
@@ -523,23 +475,5 @@ class StockOutController extends Controller
         [$year, $month, $day] = array_map('intval', explode('-', $value));
 
         return checkdate($month, $day, $year) ? $value : null;
-    }
-
-    /**
-     * A cashier may only open their own stock outs: another user's is "not
-     * found", so its existence is not revealed. An admin may open any.
-     */
-    private function ensureVisible(StockEvent $stockEvent, Request $request): void
-    {
-        $this->ensureStockOut($stockEvent);
-
-        $user = $request->user();
-
-        abort_unless($user->role === UserRole::ADMIN || $stockEvent->user_id === $user->id, 404);
-    }
-
-    private function ensureStockOut(StockEvent $stockEvent): void
-    {
-        abort_unless($stockEvent->type === StockEventType::STOCK_OUT->value, 404);
     }
 }

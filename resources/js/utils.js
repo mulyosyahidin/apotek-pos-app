@@ -172,3 +172,35 @@ export const printReceipt = (transactionId) =>
         frame.src = route('receipts.print', transactionId);
         document.body.appendChild(frame);
     });
+
+/**
+ * A quantity in a product's base unit spelled out in its packages, largest
+ * first, e.g. 653 Tablet with Box = 100 and Strip = 10 gives
+ * "6 Box, 5 Strip, 3 Tablet". packages are [{ unit, factor }]; null without
+ * packages (the plain quantity says it all).
+ */
+export const formatStockBreakdown = (quantity, baseUnit, packages = []) => {
+    if (!packages?.length) {
+        return null;
+    }
+
+    let left = Math.max(0, Math.trunc(Number(quantity) || 0));
+    const parts = [];
+
+    [...packages]
+        .sort((a, b) => b.factor - a.factor)
+        .forEach((pkg) => {
+            const count = Math.floor(left / pkg.factor);
+
+            if (count > 0) {
+                parts.push(`${count.toLocaleString('id-ID')} ${pkg.unit}`);
+                left -= count * pkg.factor;
+            }
+        });
+
+    if (left > 0 || parts.length === 0) {
+        parts.push(`${left.toLocaleString('id-ID')} ${baseUnit}`);
+    }
+
+    return parts.join(', ');
+};

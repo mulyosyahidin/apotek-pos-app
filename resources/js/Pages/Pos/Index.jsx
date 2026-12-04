@@ -16,6 +16,7 @@ import {
 } from '@heroicons/react/24/outline';
 import ProductSelect from '@/Pages/Pos/Components/ProductSelect';
 import { Input } from '@/Components/Catalyst/input';
+import { Select } from '@/Components/Catalyst/select';
 import { Button } from '@/Components/Catalyst/button';
 import InputError from '@/Components/InputError';
 import SweetAlert2 from 'react-sweetalert2';
@@ -83,6 +84,8 @@ export default function PosIndex({
     const [items, setItems] = useState([]);
     const [tempProduct, setTempProduct] = useState(null);
     const [tempQuantity, setTempQuantity] = useState(1);
+    // The package to sell the selected product in; '' = its base unit.
+    const [tempPackageId, setTempPackageId] = useState('');
     const [tempMaxStock, setTempMaxStock] = useState(0);
     const [checkingStock, setCheckingStock] = useState(false);
 
@@ -152,8 +155,15 @@ export default function PosIndex({
             return;
         }
 
-        const inCart =
-            items.find((item) => item.id === tempProduct.id)?.quantity ?? 0;
+        const tempPackage =
+            tempProduct.packages?.find(
+                (pkg) => pkg.id === Number(tempPackageId),
+            ) ?? null;
+        const factor = tempPackage?.factor ?? 1;
+        // Stock is counted in the base unit, over every line of this product.
+        const inCart = items
+            .filter((item) => item.id === tempProduct.id)
+            .reduce((sum, item) => sum + item.quantity * item.factor, 0);
 
         let availability;
         setCheckingStock(true);
@@ -161,7 +171,7 @@ export default function PosIndex({
         try {
             availability = await checkAvailability(
                 tempProduct,
-                inCart + Number(tempQuantity),
+                inCart + Number(tempQuantity) * factor,
             );
         } catch (error) {
             console.error('Error checking stock:', error);
@@ -185,7 +195,7 @@ export default function PosIndex({
                     : 'Produk tidak bisa dijual',
                 text:
                     isStockShort && inCart > 0
-                        ? `${availability.message} Di keranjang sudah ${inCart}.`
+                        ? `${availability.message} Di keranjang sudah ${inCart} ${tempProduct.unit}.`
                         : availability.message,
                 icon: 'error',
             });
@@ -193,8 +203,11 @@ export default function PosIndex({
             return;
         }
 
+        // One line per product and unit.
         const existingIndex = items.findIndex(
-            (item) => item.id === tempProduct.id,
+            (item) =>
+                item.id === tempProduct.id &&
+                item.product_unit_id === (tempPackage?.id ?? null),
         );
 
         let updatedItems;
@@ -212,13 +225,19 @@ export default function PosIndex({
         } else {
             const newItem = {
                 id: tempProduct.id,
-                unit: tempProduct.unit,
+                // null = sold in the base unit.
+                product_unit_id: tempPackage?.id ?? null,
+                unit: tempPackage?.unit ?? tempProduct.unit,
+                factor,
+                base_unit: tempProduct.unit,
                 product: tempProduct.name,
                 expire_date: tempProduct.expire_date,
                 quantity: Number(tempQuantity),
                 // Prices per customer type, so switching the type re-prices the cart.
-                general_price: Number(tempProduct.general_sell_price),
-                sell_prices: tempProduct.sell_prices,
+                general_price: Number(
+                    (tempPackage ?? tempProduct).general_sell_price,
+                ),
+                sell_prices: (tempPackage ?? tempProduct).sell_prices,
             };
 
             updatedItems = [...items, newItem];
@@ -232,6 +251,7 @@ export default function PosIndex({
         }
 
         setTempQuantity(1);
+        setTempPackageId('');
     };
 
     const handleRemoveItem = (index) => {
@@ -269,6 +289,7 @@ export default function PosIndex({
                 setItems([]);
                 setTempProduct(null);
                 setTempQuantity(1);
+                setTempPackageId('');
                 setPay(0);
 
                 if (productSelectRef.current) {
@@ -552,6 +573,7 @@ export default function PosIndex({
                                 customerTypes={customerTypes}
                                 onChange={(product) => {
                                     setTempProduct(product);
+                                    setTempPackageId('');
                                     setTempMaxStock(product.stock);
                                 }}
                                 onClick={() => {
@@ -560,14 +582,15 @@ export default function PosIndex({
                             />
                         </div>
 
-                        <div className="grid grid-cols-[minmax(0,1fr)_theme(spacing.11)] gap-x-3 gap-y-5 sm:grid-cols-[minmax(0,1fr)_theme(spacing.11)] xl:grid-cols-5">
-                            <div className="min-w-0 xl:col-span-4">
+                        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_theme(spacing.11)] gap-x-3 gap-y-5 xl:grid-cols-5">
+                            <div className="min-w-0 xl:col-span-2">
                                 <Subheading className="mb-2">
                                     Jumlah
                                     <RequiredMark />
                                     {tempMaxStock > 0 && (
                                         <small className="ml-3 text-gray-500 dark:text-zinc-400">
-                                            (Stok saat ini: {tempMaxStock})
+                                            (Stok saat ini: {tempMaxStock}{' '}
+                                            {tempProduct?.unit})
                                         </small>
                                     )}
                                 </Subheading>
@@ -578,6 +601,28 @@ export default function PosIndex({
                                         setTempQuantity(e.target.value)
                                     }
                                 />
+                            </div>
+
+                            <div className="min-w-0 xl:col-span-2">
+                                <Subheading className="mb-2">Satuan</Subheading>
+                                <Select
+                                    aria-label="Satuan"
+                                    value={tempPackageId}
+                                    disabled={!tempProduct?.packages?.length}
+                                    onChange={(e) =>
+                                        setTempPackageId(e.target.value)
+                                    }
+                                >
+                                    <option value="">
+                                        {tempProduct?.unit ?? '—'}
+                                    </option>
+                                    {tempProduct?.packages?.map((pkg) => (
+                                        <option key={pkg.id} value={pkg.id}>
+                                            {pkg.unit} (isi {pkg.factor}{' '}
+                                            {tempProduct.unit})
+                                        </option>
+                                    ))}
+                                </Select>
                             </div>
 
                             <div className="flex items-end xl:col-span-1">
@@ -688,6 +733,17 @@ export default function PosIndex({
                                                         <td className="whitespace-nowrap px-3 py-4 text-center text-sm text-gray-500 dark:text-zinc-400">
                                                             {item.quantity}{' '}
                                                             {item.unit}
+                                                            {item.factor >
+                                                                1 && (
+                                                                <span className="block text-xs">
+                                                                    ={' '}
+                                                                    {item.quantity *
+                                                                        item.factor}{' '}
+                                                                    {
+                                                                        item.base_unit
+                                                                    }
+                                                                </span>
+                                                            )}
                                                         </td>
                                                         <td className="whitespace-nowrap px-3 py-4 text-sm text-gray-500 dark:text-zinc-400">
                                                             {formatRupiah(

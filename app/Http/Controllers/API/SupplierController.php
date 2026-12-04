@@ -3,17 +3,13 @@
 namespace App\Http\Controllers\API;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Supplier\SearchSupplierRequest;
 use App\Models\Supplier;
-use Illuminate\Http\Request;
 
 class SupplierController extends Controller
 {
-    public function search(Request $request)
+    public function search(SearchSupplierRequest $request)
     {
-        $request->validate([
-            'search' => 'nullable|string|min:1|max:100',
-        ]);
-
         $search = $request->input('search');
 
         if (! $search) {

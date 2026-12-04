@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-class Product_group extends Model
+class ProductGroup extends Model
 {
     use SoftDeletes;
 
@@ -28,8 +28,11 @@ class Product_group extends Model
      */
     public $timestamps = false;
 
+    /**
+     * @return HasMany<Product, $this>
+     */
     public function products(): HasMany
     {
-        return $this->hasMany(Product::class, 'product_group_id');
+        return $this->hasMany(Product::class);
     }
 }

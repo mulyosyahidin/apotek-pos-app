@@ -19,6 +19,7 @@ import {
 } from '@/utils.js';
 import { Button } from '@/Components/Catalyst/button';
 import TypePrice from '@/Pages/Products/Components/TypePrice';
+import SplitBaseUnitDialog from '@/Pages/Products/Components/SplitBaseUnitDialog';
 import { useMemo, useState } from 'react';
 import {
     Dialog,
@@ -72,6 +73,9 @@ export default function ProductShow({
     stockType,
     stockTypes,
     customerTypes,
+    stockBreakdown,
+    splitUnits = [],
+    openEvents = [],
     success,
 }) {
     const { auth } = usePage().props;
@@ -81,6 +85,7 @@ export default function ProductShow({
 
     const { delete: destroy, processing } = useForm();
     const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+    const [isSplitDialogOpen, setIsSplitDialogOpen] = useState(false);
     const canViewStockHistories = Boolean(stockHistories);
 
     // Keep the type filter in the pagination links.
@@ -160,6 +165,8 @@ export default function ProductShow({
                         {product.type && (
                             <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
                                 {productGroupCategory(product.type)}
+                                {product.type === 'obat' &&
+                                    ` · ${product.drug_class?.name ?? 'Golongan belum ditentukan'} · ${product.drug_category?.name ?? 'Kategori belum ditentukan'}`}
                             </p>
                         )}
                     </div>
@@ -171,6 +178,15 @@ export default function ProductShow({
                                 className="cursor-pointer"
                             >
                                 Edit Produk
+                            </Button>
+                        )}
+                        {isAdmin && (
+                            <Button
+                                outline
+                                className="cursor-pointer"
+                                onClick={() => setIsSplitDialogOpen(true)}
+                            >
+                                Pecah Satuan Dasar
                             </Button>
                         )}
                         {isAdmin && (
@@ -200,7 +216,12 @@ export default function ProductShow({
                 >
                     <DetailValue label="Stok" prominent>
                         {product.stock}
-                        {product.unit && ` ${product.unit}`}
+                        {product.unit && ` ${product.unit.name}`}
+                        {stockBreakdown && (
+                            <span className="mt-1 block text-xs font-normal text-zinc-500 dark:text-zinc-400">
+                                = {stockBreakdown}
+                            </span>
+                        )}
                     </DetailValue>
                     <DetailValue label="Tanggal Kedaluwarsa" prominent>
                         <span
@@ -277,6 +298,15 @@ export default function ProductShow({
                             )}
                         </DetailValue>
                     </DetailSection>
+                    <DetailSection title="Lokasi">
+                        <DetailValue label="Etalase">
+                            {product.shelves.length === 0
+                                ? 'Belum ditandai'
+                                : product.shelves
+                                      .map((shelf) => shelf.name)
+                                      .join(', ')}
+                        </DetailValue>
+                    </DetailSection>
                     <DetailSection title="Kode Produk">
                         <DetailValue label="No. Batch Terakhir">
                             {product.batch_number || '—'}
@@ -289,6 +319,74 @@ export default function ProductShow({
                         </DetailValue>
                     </DetailSection>
                 </div>
+
+                {product.packages.length > 0 && (
+                    <section className={`mt-4 ${detailCardClass}`}>
+                        <Subheading>
+                            Kemasan ({product.packages.length})
+                        </Subheading>
+                        <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                            Satuan lain untuk produk ini. Stok tetap dihitung
+                            dalam satuan dasar ({product.unit?.name}).
+                        </p>
+                        <Table className="mt-4 [--gutter:theme(spacing.4)] sm:[--gutter:theme(spacing.5)]">
+                            <TableHead>
+                                <TableRow>
+                                    <TableHeader>Satuan</TableHeader>
+                                    <TableHeader className="text-right">
+                                        Isi
+                                    </TableHeader>
+                                    <TableHeader className="text-right">
+                                        Harga Jual Umum
+                                    </TableHeader>
+                                    {customerTypes.map((type) => (
+                                        <TableHeader
+                                            key={type.id}
+                                            className="text-right"
+                                        >
+                                            Harga {type.name}
+                                        </TableHeader>
+                                    ))}
+                                    <TableHeader>Status</TableHeader>
+                                </TableRow>
+                            </TableHead>
+                            <TableBody>
+                                {product.packages.map((pkg) => (
+                                    <TableRow key={pkg.id}>
+                                        <TableCell className="font-medium">
+                                            {pkg.unit?.name}
+                                        </TableCell>
+                                        <TableCell className="text-right tabular-nums">
+                                            {pkg.factor.toLocaleString('id-ID')}{' '}
+                                            {product.unit?.name}
+                                        </TableCell>
+                                        <TableCell className="text-right tabular-nums">
+                                            {displayPrice(
+                                                pkg.general_sell_price,
+                                            )}
+                                        </TableCell>
+                                        {customerTypes.map((type) => (
+                                            <TableCell
+                                                key={type.id}
+                                                className="text-right tabular-nums"
+                                            >
+                                                <TypePrice
+                                                    product={pkg}
+                                                    customerType={type}
+                                                />
+                                            </TableCell>
+                                        ))}
+                                        <TableCell>
+                                            {pkg.is_active
+                                                ? 'Aktif'
+                                                : 'Tidak Aktif'}
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                    </section>
+                )}
 
                 <section className={`mt-4 ${detailCardClass}`}>
                     <Subheading>Batch ({batches.length})</Subheading>
@@ -357,7 +455,7 @@ export default function ProductShow({
                                             <TableCell className="text-right tabular-nums">
                                                 {batch.stock}
                                                 {product.unit &&
-                                                    ` ${product.unit}`}
+                                                    ` ${product.unit.name}`}
                                             </TableCell>
                                             {isAdmin && (
                                                 <TableCell className="text-right tabular-nums">
@@ -523,6 +621,16 @@ export default function ProductShow({
                     </>
                 )}
             </AdminLayout>
+
+            {isAdmin && (
+                <SplitBaseUnitDialog
+                    open={isSplitDialogOpen}
+                    onClose={() => setIsSplitDialogOpen(false)}
+                    product={product}
+                    units={splitUnits}
+                    openEvents={openEvents}
+                />
+            )}
 
             <Dialog
                 open={isDeleteDialogOpen}

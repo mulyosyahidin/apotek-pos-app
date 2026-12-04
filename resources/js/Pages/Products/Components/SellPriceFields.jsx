@@ -18,6 +18,9 @@ export default function SellPriceFields({
     errors,
     generalPrice,
     generalField,
+    // Where the rows' errors are, e.g. "packages.0.prices" for a package.
+    errorPrefix = 'prices',
+    title = 'Harga Penjualan',
 }) {
     const usedTypeIds = rows.map((row) => Number(row.customer_type_id));
     const unusedTypes = customerTypes.filter(
@@ -39,7 +42,7 @@ export default function SellPriceFields({
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                        Harga Penjualan
+                        {title}
                     </p>
                     <p className="text-sm text-zinc-500 dark:text-zinc-400">
                         Tipe pembeli tanpa harga khusus memakai harga Umum (
@@ -68,8 +71,9 @@ export default function SellPriceFields({
                 <div className="mt-4 space-y-3">
                     {rows.map((row, index) => {
                         const typeError =
-                            errors[`prices.${index}.customer_type_id`];
-                        const priceError = errors[`prices.${index}.price`];
+                            errors[`${errorPrefix}.${index}.customer_type_id`];
+                        const priceError =
+                            errors[`${errorPrefix}.${index}.price`];
                         // The row's own type plus the types no other row uses.
                         const options = customerTypes.filter(
                             (type) =>
@@ -142,7 +146,7 @@ export default function SellPriceFields({
                 </div>
             )}
 
-            <InputError message={errors.prices} className="mt-2" />
+            <InputError message={errors[errorPrefix]} className="mt-2" />
         </div>
     );
 }

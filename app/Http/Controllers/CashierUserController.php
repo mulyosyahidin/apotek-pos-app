@@ -3,9 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Enums\UserRole;
+use App\Http\Requests\CashierUser\StoreCashierUserRequest;
+use App\Http\Requests\CashierUser\UpdateCashierUserRequest;
 use App\Models\User;
-use Illuminate\Http\Request;
-use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 
 class CashierUserController extends Controller
@@ -54,20 +54,9 @@ class CashierUserController extends Controller
     /**
      * Store a newly created cashier user in storage.
      */
-    public function store(Request $request)
+    public function store(StoreCashierUserRequest $request)
     {
-        $validated = $request->validate([
-            'name' => 'required|string|max:255',
-            'email' => 'required|string|email|max:255|unique:users,email',
-            'password' => ['required', 'confirmed', Password::defaults()],
-        ], [
-            'name.required' => 'Nama tidak boleh kosong',
-            'email.required' => 'Email tidak boleh kosong',
-            'email.email' => 'Format email tidak valid',
-            'email.unique' => 'Email sudah digunakan',
-            'password.required' => 'Password tidak boleh kosong',
-            'password.confirmed' => 'Konfirmasi password tidak sesuai',
-        ]);
+        $validated = $request->validated();
 
         // The admin vouches for the account, so its email counts as verified.
         // forceFill: email_verified_at is not mass assignable.
@@ -108,21 +97,9 @@ class CashierUserController extends Controller
     /**
      * Update the specified cashier user in storage.
      */
-    public function update(Request $request, User $cashier)
+    public function update(UpdateCashierUserRequest $request, User $cashier)
     {
-        abort_unless($cashier->role === UserRole::CASHIER, 404);
-
-        $validated = $request->validate([
-            'name' => 'required|string|max:255',
-            'email' => 'required|string|email|max:255|unique:users,email,'.$cashier->id,
-            'password' => ['nullable', 'confirmed', Password::defaults()],
-        ], [
-            'name.required' => 'Nama tidak boleh kosong',
-            'email.required' => 'Email tidak boleh kosong',
-            'email.email' => 'Format email tidak valid',
-            'email.unique' => 'Email sudah digunakan',
-            'password.confirmed' => 'Konfirmasi password tidak sesuai',
-        ]);
+        $validated = $request->validated();
 
         if (blank($validated['password'] ?? null)) {
             unset($validated['password']);

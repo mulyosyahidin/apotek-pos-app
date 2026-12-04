@@ -162,6 +162,8 @@ Route::group(['middleware' => ['auth']], function () {
         Route::resource('products', \App\Http\Controllers\ProductController::class)->only(['create', 'store', 'edit', 'update']);
         Route::delete('/product-groups/{product_group}', [\App\Http\Controllers\ProductGroupController::class, 'destroy'])->name('product-groups.destroy');
         Route::delete('/products/{product}', [\App\Http\Controllers\ProductController::class, 'destroy'])->name('products.destroy');
+        // Split the base unit into a smaller one, rescaling stock and prices.
+        Route::post('/products/{product}/split-base-unit', [\App\Http\Controllers\ProductBaseUnitController::class, 'split'])->name('products.split-base-unit');
 
         Route::get('/reports', [\App\Http\Controllers\ReportController::class, 'index'])->name('reports.index');
         Route::get('/reports/stream', [\App\Http\Controllers\ReportController::class, 'stream'])->name('reports.stream');
@@ -198,7 +200,12 @@ Route::group(['middleware' => ['auth']], function () {
         Route::patch('/cashiers/{cashier}/deactivate', [\App\Http\Controllers\CashierUserController::class, 'deactivate'])->name('cashiers.deactivate');
         Route::patch('/cashiers/{cashier}/activate', [\App\Http\Controllers\CashierUserController::class, 'activate'])->name('cashiers.activate');
         Route::resource('cashiers', \App\Http\Controllers\CashierUserController::class)->except('destroy');
+        Route::resource('pharmacists', \App\Http\Controllers\PharmacistController::class)->except('show');
         Route::resource('suppliers', \App\Http\Controllers\SupplierController::class);
+        Route::resource('drug-classes', \App\Http\Controllers\DrugClassController::class)->except('show');
+        Route::resource('drug-categories', \App\Http\Controllers\DrugCategoryController::class)->except('show');
+        Route::resource('units', \App\Http\Controllers\UnitController::class)->except('show');
+        Route::resource('shelves', \App\Http\Controllers\ShelfController::class)->except('show');
         Route::resource('customer-types', \App\Http\Controllers\CustomerTypeController::class)->except('show');
         Route::resource('payment-methods', \App\Http\Controllers\PaymentMethodController::class)->except('show');
     });

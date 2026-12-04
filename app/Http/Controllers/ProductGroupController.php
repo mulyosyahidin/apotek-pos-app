@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Enums\ProductGroupCategory;
 use App\Enums\ProductGroupStatus;
-use App\Models\Product_group;
+use App\Http\Requests\ProductGroup\StoreProductGroupRequest;
+use App\Http\Requests\ProductGroup\UpdateProductGroupRequest;
+use App\Models\ProductGroup;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -24,7 +26,7 @@ class ProductGroupController extends Controller
         $category = in_array($category, [...$categories, 'none'], true) ? $category : null;
         $status = in_array($status, $statuses, true) ? $status : null;
 
-        $productGroups = Product_group::when($searchQuery, function ($query, $searchQuery) {
+        $productGroups = ProductGroup::when($searchQuery, function ($query, $searchQuery) {
             return $query->where('name', 'LIKE', '%'.$searchQuery.'%');
         })
             ->when($category, fn ($query) => $query->where('category', $category === 'none' ? null : $category))
@@ -64,21 +66,9 @@ class ProductGroupController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request)
+    public function store(StoreProductGroupRequest $request)
     {
-        $request->validate([
-            'name' => 'required|string|max:64',
-            'category' => 'nullable|string|in:'.implode(',', ProductGroupCategory::values()),
-        ], [
-            'name.required' => 'Nama tidak boleh kosong',
-            'name.string' => 'Nama harus berupa teks',
-            'name.max' => 'Nama maksimal 64 karakter',
-
-            'category.string' => 'Kategori harus berupa teks',
-            'category.in' => 'Kategori yang dipilih tidak valid',
-        ]);
-
-        Product_group::create($request->all());
+        ProductGroup::create($request->validated());
 
         return redirect()->back()->with('success', 'Berhasil menambah data grup produk');
     }
@@ -86,15 +76,17 @@ class ProductGroupController extends Controller
     /**
      * Display the specified resource.
      */
-    public function show(Product_group $product_group)
+    public function show(ProductGroup $productGroup)
     {
-        $products = $product_group->products()
+        $products = $productGroup->products()
             ->orderBy('name')
             ->orderBy('id')
-            ->paginate(10, ['id', 'name', 'status', 'stock', 'unit', 'general_sell_price']);
+            ->with('unit:id,name')
+            ->paginate(10, ['id', 'name', 'status', 'stock', 'unit_id', 'general_sell_price'])
+            ->through(fn ($product) => [...$product->only(['id', 'name', 'status', 'stock', 'general_sell_price']), 'unit' => $product->unit->name]);
 
         return Inertia::render('ProductGroups/Show', [
-            'productGroup' => $product_group->only('id', 'name', 'category', 'status'),
+            'productGroup' => $productGroup->only('id', 'name', 'category', 'status'),
             'products' => $products,
         ]);
     }
@@ -102,12 +94,12 @@ class ProductGroupController extends Controller
     /**
      * Show the form for editing the specified resource.
      */
-    public function edit(Product_group $product_group)
+    public function edit(ProductGroup $productGroup)
     {
         $categories = ProductGroupCategory::array();
 
         return Inertia::render('ProductGroups/Edit', [
-            'productGroup' => $product_group,
+            'productGroup' => $productGroup,
             'categories' => $categories,
             'success' => session('success'),
         ]);
@@ -116,21 +108,9 @@ class ProductGroupController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, Product_group $product_group)
+    public function update(UpdateProductGroupRequest $request, ProductGroup $productGroup)
     {
-        $request->validate([
-            'name' => 'required|string|max:64',
-            'category' => 'nullable|string|in:'.implode(',', ProductGroupCategory::values()),
-        ], [
-            'name.required' => 'Nama grup produk tidak boleh kosong',
-            'name.string' => 'Nama grup produk harus berupa teks',
-            'name.max' => 'Nama grup produk maksimal 64 karakter',
-
-            'category.string' => 'Kategori harus berupa teks',
-            'category.in' => 'Kategori yang dipilih tidak valid',
-        ]);
-
-        $product_group->update($request->all());
+        $productGroup->update($request->validated());
 
         return redirect()->back()->with('success', 'Berhasil memperbarui data grup produk');
     }
@@ -138,9 +118,9 @@ class ProductGroupController extends Controller
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(Request $request, Product_group $product_group)
+    public function destroy(Request $request, ProductGroup $productGroup)
     {
-        $product_group->delete();
+        $productGroup->delete();
 
         $redirect = $request->boolean('from_detail')
             ? redirect()->route('product-groups.index')

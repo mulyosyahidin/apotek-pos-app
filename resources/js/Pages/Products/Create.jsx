@@ -3,10 +3,13 @@ import ProductForm from '@/Pages/Products/Components/ProductForm';
 import { useRef } from 'react';
 
 export default function ProductCreate({
-    productUnits,
+    units,
+    shelves,
     productTypes,
     productStatuses,
     customerTypes,
+    drugClasses,
+    drugCategories,
     success,
 }) {
     const form = useForm({
@@ -15,7 +18,7 @@ export default function ProductCreate({
         barcode_content: '',
         name: '',
         stock: 0,
-        unit: '',
+        unit_id: '',
         type: '',
         expire_date: '',
         status: 'active',
@@ -25,6 +28,11 @@ export default function ProductCreate({
         prices: [],
         supplier_id: '',
         product_group_id: '',
+        drug_category_id: '',
+        drug_class_id: '',
+        shelf_ids: [],
+        // Packages (kemasan): [{ id, unit_id, factor, general_sell_price, is_active, prices }].
+        packages: [],
     });
 
     const supplierSelectRef = useRef(null);
@@ -53,10 +61,13 @@ export default function ProductCreate({
             title="Tambah Produk Baru"
             productGroupSelectRef={productGroupSelectRef}
             supplierSelectRef={supplierSelectRef}
-            productUnits={productUnits}
+            units={units}
+            shelves={shelves}
             productTypes={productTypes}
             productStatuses={productStatuses}
             customerTypes={customerTypes}
+            drugClasses={drugClasses}
+            drugCategories={drugCategories}
             success={success}
             form={form}
             onSubmit={submit}

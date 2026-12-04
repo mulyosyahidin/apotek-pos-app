@@ -22,7 +22,12 @@ import {
     TableHeader,
     TableRow,
 } from '@/Components/Catalyst/table';
-import { formatDate, formatRupiah, limitText } from '@/utils.js';
+import {
+    formatDate,
+    formatRupiah,
+    formatStockBreakdown,
+    limitText,
+} from '@/utils.js';
 import {
     Dialog,
     DialogActions,
@@ -45,6 +50,9 @@ export default function ProductsIndex({
     filters,
     statuses,
     suppliers,
+    drugClasses,
+    drugCategories,
+    shelves,
     customerTypes,
 }) {
     const { auth } = usePage().props;
@@ -136,7 +144,7 @@ export default function ProductsIndex({
                         performSearch();
                     }}
                 >
-                    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+                    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                         <label className="min-w-0 text-sm text-zinc-600 dark:text-zinc-300">
                             Status Jual
                             <Select
@@ -192,6 +200,85 @@ export default function ProductsIndex({
                                 <option value="today">Hari ini</option>
                                 <option value="soon">30 hari ke depan</option>
                                 <option value="none">Tanpa tanggal</option>
+                            </Select>
+                        </label>
+                        <label className="col-span-2 min-w-0 text-sm text-zinc-600 dark:text-zinc-300 sm:col-span-1">
+                            Golongan Obat
+                            <Select
+                                className="mt-1"
+                                value={filters.drug_class ?? ''}
+                                onChange={(event) =>
+                                    performSearch({
+                                        drug_class:
+                                            event.target.value || undefined,
+                                    })
+                                }
+                            >
+                                <option value="">Semua golongan</option>
+                                <option value="none">
+                                    Obat belum ada golongan
+                                </option>
+                                {drugClasses.map((drugClass) => (
+                                    <option
+                                        key={drugClass.id}
+                                        value={drugClass.id}
+                                    >
+                                        {drugClass.name}
+                                        {drugClass.is_active
+                                            ? ''
+                                            : ' (nonaktif)'}
+                                    </option>
+                                ))}
+                            </Select>
+                        </label>
+                        <label className="col-span-2 min-w-0 text-sm text-zinc-600 dark:text-zinc-300 sm:col-span-1">
+                            Kategori Obat
+                            <Select
+                                className="mt-1"
+                                value={filters.drug_category ?? ''}
+                                onChange={(event) =>
+                                    performSearch({
+                                        drug_category:
+                                            event.target.value || undefined,
+                                    })
+                                }
+                            >
+                                <option value="">Semua kategori</option>
+                                <option value="none">
+                                    Obat belum ada kategori
+                                </option>
+                                {drugCategories.map((drugCategory) => (
+                                    <option
+                                        key={drugCategory.id}
+                                        value={drugCategory.id}
+                                    >
+                                        {drugCategory.name}
+                                        {drugCategory.is_active
+                                            ? ''
+                                            : ' (nonaktif)'}
+                                    </option>
+                                ))}
+                            </Select>
+                        </label>
+                        <label className="col-span-2 min-w-0 text-sm text-zinc-600 dark:text-zinc-300 sm:col-span-1">
+                            Etalase
+                            <Select
+                                className="mt-1"
+                                value={filters.shelf ?? ''}
+                                onChange={(event) =>
+                                    performSearch({
+                                        shelf: event.target.value || undefined,
+                                    })
+                                }
+                            >
+                                <option value="">Semua etalase</option>
+                                <option value="none">Belum ada etalase</option>
+                                {shelves.map((shelf) => (
+                                    <option key={shelf.id} value={shelf.id}>
+                                        {shelf.name}
+                                        {shelf.is_active ? '' : ' (nonaktif)'}
+                                    </option>
+                                ))}
                             </Select>
                         </label>
                         <div className="col-span-2 min-w-0 sm:col-span-1">
@@ -304,7 +391,24 @@ export default function ProductsIndex({
                                                 )}
                                             </TableCell>
                                             <TableCell className="text-zinc-500 dark:text-zinc-400">
-                                                {item.stock}
+                                                {item.stock} {item.unit?.name}
+                                                {item.packages?.length > 0 && (
+                                                    <span className="mt-1 block text-xs">
+                                                        ={' '}
+                                                        {formatStockBreakdown(
+                                                            item.stock,
+                                                            item.unit?.name,
+                                                            item.packages.map(
+                                                                (pkg) => ({
+                                                                    unit: pkg
+                                                                        .unit
+                                                                        ?.name,
+                                                                    factor: pkg.factor,
+                                                                }),
+                                                            ),
+                                                        )}
+                                                    </span>
+                                                )}
                                             </TableCell>
                                             {isAdmin && (
                                                 <TableCell className="text-zinc-500 dark:text-zinc-400">

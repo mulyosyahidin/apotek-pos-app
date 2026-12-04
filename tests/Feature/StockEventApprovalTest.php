@@ -4,7 +4,7 @@ use App\Enums\StockEventStatus;
 use App\Enums\StockEventType;
 use App\Enums\UserRole;
 use App\Models\Product;
-use App\Models\Product_stock_history;
+use App\Models\ProductStockHistory;
 use App\Models\StockEvent;
 use App\Models\User;
 
@@ -19,7 +19,7 @@ function approvalProduct(array $attributes = []): Product
         'batch_number' => 'LAMA',
         'pbf_number' => 'PBF-SETUJU',
         'stock' => 7,
-        'unit' => 'Botol',
+        'unit_id' => unitId(),
         'type' => 'obat',
         'status' => 'active',
         'expire_date' => '2027-03-13',
@@ -169,7 +169,7 @@ test('admin menyetujui dengan harga beli, stok baru bertambah setelah disetujui'
         ->assertSessionHasErrors("purchase_prices.{$item->id}");
 
     expect($this->product->fresh()->stock)->toBe(7)
-        ->and(Product_stock_history::count())->toBe(0);
+        ->and(ProductStockHistory::count())->toBe(0);
 
     $this->actingAs($this->admin)
         ->post(route('stock-events.complete', $this->receipt), [
@@ -191,7 +191,7 @@ test('admin menyetujui dengan harga beli, stok baru bertambah setelah disetujui'
         ->and((float) $item->purchase_price)->toBe(30500.0)
         ->and((float) $item->sell_price)->toBe(40000.0)
         ->and($item->product_batch_id)->not->toBeNull()
-        ->and(Product_stock_history::sole()->stock_after)->toBe(27);
+        ->and(ProductStockHistory::sole()->stock_after)->toBe(27);
 });
 
 test('harga jual kosong saat persetujuan tidak mengubah harga jual', function () {

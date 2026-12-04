@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Setting\UpdateExpirySettingRequest;
 use App\Services\ExpiryMonitor;
 use App\Services\ExpirySettings;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -22,16 +22,9 @@ class ExpirySettingController extends Controller
         ]);
     }
 
-    public function update(Request $request): RedirectResponse
+    public function update(UpdateExpirySettingRequest $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'default_return_days' => 'required|integer|min:0|max:'.ExpiryMonitor::MAX_RETURN_DAYS,
-        ], [
-            'default_return_days.required' => 'Default batas retur tidak boleh kosong.',
-            'default_return_days.integer' => 'Default batas retur harus berupa angka bulat.',
-            'default_return_days.min' => 'Default batas retur minimal 0 hari.',
-            'default_return_days.max' => 'Default batas retur maksimal '.ExpiryMonitor::MAX_RETURN_DAYS.' hari.',
-        ]);
+        $validated = $request->validated();
 
         $this->settings->saveDefaultReturnDays((int) $validated['default_return_days']);
 

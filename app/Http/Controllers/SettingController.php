@@ -3,11 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Enums\ReceiptPaperSize;
+use App\Http\Requests\Setting\UpdateReceiptSettingRequest;
+use App\Http\Requests\Setting\UpdateStoreSettingRequest;
 use App\Services\StoreSettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -31,27 +32,9 @@ class SettingController extends Controller
         ]);
     }
 
-    public function updateStore(Request $request): RedirectResponse
+    public function updateStore(UpdateStoreSettingRequest $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:100'],
-            'address' => ['required', 'string', 'max:255'],
-            'web_logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:1024'],
-            'remove_web_logo' => ['boolean'],
-            'favicon' => ['nullable', 'file', 'mimes:png,ico', 'max:512'],
-            'remove_favicon' => ['boolean'],
-        ], [
-            'name.required' => 'Nama toko tidak boleh kosong.',
-            'name.max' => 'Nama toko maksimal 100 karakter.',
-            'address.required' => 'Alamat tidak boleh kosong.',
-            'address.max' => 'Alamat maksimal 255 karakter.',
-            'web_logo.image' => 'Logo aplikasi harus berupa gambar.',
-            'web_logo.mimes' => 'Logo aplikasi harus berformat PNG, JPG, atau WEBP.',
-            'web_logo.max' => 'Ukuran logo aplikasi maksimal 1 MB.',
-            'favicon.file' => 'Favicon harus berupa file gambar.',
-            'favicon.mimes' => 'Favicon harus berformat PNG atau ICO.',
-            'favicon.max' => 'Ukuran favicon maksimal 512 KB.',
-        ]);
+        $validated = $request->validated();
 
         $this->settings->saveStore(trim($validated['name']), trim($validated['address']));
         $this->syncImages($request, ['web_logo', 'favicon']);
@@ -72,22 +55,9 @@ class SettingController extends Controller
         ]);
     }
 
-    public function updateReceipt(Request $request): RedirectResponse
+    public function updateReceipt(UpdateReceiptSettingRequest $request): RedirectResponse
     {
-        $validated = $request->validate([
-            // No WEBP: the receipt PDF (Dompdf) only reliably renders PNG and JPG.
-            'receipt_logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg', 'max:1024'],
-            'remove_receipt_logo' => ['boolean'],
-            'show_print_dialog' => ['required', 'boolean'],
-            'paper_size' => ['required', Rule::enum(ReceiptPaperSize::class)],
-        ], [
-            'receipt_logo.image' => 'Logo nota harus berupa gambar.',
-            'receipt_logo.mimes' => 'Logo nota harus berformat PNG atau JPG.',
-            'receipt_logo.max' => 'Ukuran logo nota maksimal 1 MB.',
-            'show_print_dialog.required' => 'Pilihan dialog cetak nota tidak boleh kosong.',
-            'paper_size.required' => 'Pilih jenis printer nota.',
-            'paper_size.enum' => 'Jenis printer nota tidak valid.',
-        ]);
+        $validated = $request->validated();
 
         $this->settings->saveReceipt(
             $request->boolean('show_print_dialog'),

@@ -24,6 +24,8 @@ const cards = [
     {
         key: 'units',
         label: 'Unit Terjual',
+        // Lines sold in a package count per package, as on the receipt.
+        hint: 'Per satuan jual di nota: 1 Box dihitung 1.',
         format: (value) => number.format(value),
     },
 ];
@@ -64,8 +66,16 @@ function SummaryCards({ summary, comparison }) {
                         key={card.key}
                         className="min-w-0 rounded-xl border border-zinc-200 p-4 dark:border-zinc-700"
                     >
-                        <dt className="text-sm text-zinc-500 dark:text-zinc-400">
+                        <dt
+                            className="text-sm text-zinc-500 dark:text-zinc-400"
+                            title={card.hint}
+                        >
                             {card.label}
+                            {card.hint && (
+                                <span className="block text-xs">
+                                    {card.hint}
+                                </span>
+                            )}
                         </dt>
                         <dd className="mt-1 break-words text-xl font-semibold tabular-nums text-zinc-950 dark:text-white sm:text-2xl">
                             {card.format(summary[card.key])}

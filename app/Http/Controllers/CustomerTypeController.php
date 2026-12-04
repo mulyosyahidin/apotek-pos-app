@@ -2,9 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\CustomerType\CustomerTypeRequest;
 use App\Models\CustomerType;
-use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
@@ -24,7 +23,7 @@ class CustomerTypeController extends Controller
     public function index()
     {
         $customerTypes = CustomerType::ordered()
-            ->withCount(['productPrices', 'transactions'])
+            ->withCount(['productPrices', 'productUnitPrices', 'transactions'])
             ->get();
 
         return Inertia::render('CustomerTypes/Index', [
@@ -46,9 +45,9 @@ class CustomerTypeController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request)
+    public function store(CustomerTypeRequest $request)
     {
-        $validated = $request->validate($this->rules(), $this->messages());
+        $validated = $request->validated();
 
         CustomerType::create([
             ...$validated,
@@ -72,9 +71,9 @@ class CustomerTypeController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, CustomerType $customerType)
+    public function update(CustomerTypeRequest $request, CustomerType $customerType)
     {
-        $validated = $request->validate($this->rules($customerType), $this->messages());
+        $validated = $request->validated();
 
         if ($customerType->is_default && ! $validated['is_active']) {
             throw ValidationException::withMessages([
@@ -98,7 +97,7 @@ class CustomerTypeController extends Controller
             ]);
         }
 
-        if ($customerType->transactions()->exists() || $customerType->productPrices()->exists()) {
+        if ($customerType->transactions()->exists() || $customerType->productPrices()->exists() || $customerType->productUnitPrices()->exists()) {
             throw ValidationException::withMessages([
                 'delete' => 'Tipe pembeli '.$customerType->name.' sudah dipakai di transaksi atau harga produk, jadi tidak bisa dihapus. Nonaktifkan saja.',
             ]);
@@ -107,43 +106,5 @@ class CustomerTypeController extends Controller
         $customerType->delete();
 
         return redirect()->route('customer-types.index')->with('success', 'Berhasil menghapus tipe pembeli');
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function rules(?CustomerType $customerType = null): array
-    {
-        return [
-            'name' => [
-                'required',
-                'string',
-                'max:50',
-                Rule::unique('customer_types', 'name')->ignore($customerType?->id),
-            ],
-            'is_active' => 'required|boolean',
-            'sort_order' => 'required|integer|min:0|max:65535',
-        ];
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    private function messages(): array
-    {
-        return [
-            'name.required' => 'Nama tidak boleh kosong',
-            'name.string' => 'Nama harus berupa teks',
-            'name.max' => 'Nama maksimal 50 karakter',
-            'name.unique' => 'Nama tipe pembeli sudah dipakai',
-
-            'is_active.required' => 'Status tidak boleh kosong',
-            'is_active.boolean' => 'Status tidak valid',
-
-            'sort_order.required' => 'Urutan tidak boleh kosong',
-            'sort_order.integer' => 'Urutan harus berupa angka bulat',
-            'sort_order.min' => 'Urutan minimal 0',
-            'sort_order.max' => 'Urutan maksimal 65535',
-        ];
     }
 }

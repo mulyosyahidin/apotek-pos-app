@@ -4,9 +4,9 @@ use App\Enums\StockTransactionType;
 use App\Enums\UserRole;
 use App\Models\CustomerType;
 use App\Models\Product;
-use App\Models\Product_group;
-use App\Models\Product_stock_history;
 use App\Models\ProductBatch;
+use App\Models\ProductGroup;
+use App\Models\ProductStockHistory;
 use App\Models\Supplier;
 use App\Models\TransactionItemBatch;
 use App\Models\User;
@@ -22,7 +22,7 @@ function batchProduct(array $attributes = []): Product
         'batch_number' => 'LAMA-1',
         'pbf_number' => 'PBF-BATCH',
         'stock' => 10,
-        'unit' => 'Botol',
+        'unit_id' => unitId(),
         'type' => 'obat',
         'status' => 'active',
         'expire_date' => today()->addMonths(6)->toDateString(),
@@ -61,7 +61,7 @@ function productEditForm(Product $product, array $overrides = []): array
         'batch_number' => $product->batch_number,
         'pbf_number' => $product->pbf_number,
         'name' => $product->name,
-        'unit' => $product->unit,
+        'unit_id' => $product->unit_id,
         'type' => $product->type,
         'expire_date' => $product->expire_date,
         'status' => $product->status,
@@ -77,7 +77,7 @@ beforeEach(function () {
 
 test('produk baru menyimpan stok awal di satu batch dan mencatatnya di riwayat stok', function () {
     $supplier = Supplier::create(['name' => 'PT Uji']);
-    $group = Product_group::create(['name' => 'Grup Uji', 'category' => 'obat']);
+    $group = ProductGroup::create(['name' => 'Grup Uji', 'category' => 'obat']);
 
     $this->actingAs($this->admin)
         ->post(route('products.store'), [
@@ -85,7 +85,7 @@ test('produk baru menyimpan stok awal di satu batch dan mencatatnya di riwayat s
             'pbf_number' => 'PBF-AWAL',
             'name' => 'Produk Awal',
             'stock' => 25,
-            'unit' => 'Botol',
+            'unit_id' => unitId(),
             'type' => 'obat',
             'expire_date' => today()->addYear()->toDateString(),
             'status' => 'active',
@@ -105,7 +105,7 @@ test('produk baru menyimpan stok awal di satu batch dan mencatatnya di riwayat s
         ->and((float) $batch->purchase_price)->toBe(1500.0)
         ->and($product->suppliers()->pluck('suppliers.id')->all())->toBe([$supplier->id]);
 
-    $history = Product_stock_history::sole();
+    $history = ProductStockHistory::sole();
     expect($history->transaction_type)->toBe(StockTransactionType::PRODUCT_CREATION->value)
         ->and($history->stock_before)->toBe(0)
         ->and($history->stock_after)->toBe(25)
@@ -154,7 +154,7 @@ test('penjualan ditolak dan tidak mengubah apa pun jika stok batch kurang', func
 
     expect($product->batches()->sole()->stock)->toBe(5)
         ->and(TransactionItemBatch::count())->toBe(0)
-        ->and(Product_stock_history::count())->toBe(0);
+        ->and(ProductStockHistory::count())->toBe(0);
 });
 
 test('form edit produk tidak bisa mengubah stok', function () {
@@ -167,7 +167,7 @@ test('form edit produk tidak bisa mengubah stok', function () {
     expect($product->fresh()->stock)->toBe(10)
         ->and($product->fresh()->name)->toBe('Nama Baru')
         ->and($product->batches()->sole()->stock)->toBe(10)
-        ->and(Product_stock_history::count())->toBe(0);
+        ->and(ProductStockHistory::count())->toBe(0);
 });
 
 test('produk dengan satu batch: batch, kedaluwarsa, dan harga beli di form ikut ke batch itu', function () {

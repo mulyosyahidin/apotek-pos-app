@@ -15,7 +15,9 @@ import {
     UserCircleIcon,
 } from '@heroicons/react/16/solid';
 import {
+    AcademicCapIcon,
     ArchiveBoxXMarkIcon,
+    BeakerIcon,
     ChartPieIcon,
     CircleStackIcon,
     ClockIcon,
@@ -27,6 +29,9 @@ import {
     HomeIcon,
     IdentificationIcon,
     InboxArrowDownIcon,
+    MapPinIcon,
+    ScaleIcon,
+    Squares2X2Icon,
     TagIcon,
     TruckIcon,
     UserGroupIcon,
@@ -45,13 +50,13 @@ import {
     SidebarBody,
     SidebarFooter,
     SidebarHeader,
-    SidebarHeading,
     SidebarItem,
     SidebarLabel,
     SidebarSection,
 } from '@/Components/Catalyst/sidebar';
 import { usePage } from '@inertiajs/react';
 import useCashierTour from '@/Layouts/Includes/useCashierTour';
+import SidebarMenuSection from '@/Layouts/Includes/SidebarMenuSection';
 
 function AccountDropdownMenu({
     anchor,
@@ -132,11 +137,25 @@ export default function AdminLayout({ children }) {
     const isAdmin = auth.user.role === 'admin';
     const [isDarkMode, setIsDarkMode] = useState(prefersDarkMode);
     const [showSidebar, setShowSidebar] = useState(false);
-    const startTour = useCashierTour(auth.user, setShowSidebar);
+    const { startTour, isTourRunning } = useCashierTour(
+        auth.user,
+        setShowSidebar,
+    );
 
     useEffect(() => {
         document.documentElement.classList.toggle('dark', isDarkMode);
     }, [isDarkMode]);
+
+    // The expiry counter, on its menu item and on the Stok heading while
+    // that section is collapsed.
+    const expiryBadge = expiryAttentionCount > 0 && (
+        <span
+            className="ml-auto rounded-full bg-red-600 px-1.5 text-xs/5 font-semibold tabular-nums text-white"
+            title={`${expiryAttentionCount} batch belum ditindaklanjuti`}
+        >
+            {expiryAttentionCount > 99 ? '99+' : expiryAttentionCount}
+        </span>
+    );
 
     const switchMode = () => {
         const nextMode = !isDarkMode;
@@ -210,8 +229,11 @@ export default function AdminLayout({ children }) {
                             </SidebarItem>
                         </SidebarSection>
 
-                        <SidebarSection>
-                            <SidebarHeading>Penjualan</SidebarHeading>
+                        <SidebarMenuSection
+                            id="sales"
+                            title="Penjualan"
+                            collapsible={false}
+                        >
                             {isAdmin ? (
                                 <SidebarItem
                                     href={route('reports.index')}
@@ -234,10 +256,13 @@ export default function AdminLayout({ children }) {
                                     <SidebarLabel>Transaksi Saya</SidebarLabel>
                                 </SidebarItem>
                             )}
-                        </SidebarSection>
+                        </SidebarMenuSection>
 
-                        <SidebarSection>
-                            <SidebarHeading>Produk</SidebarHeading>
+                        <SidebarMenuSection
+                            id="products"
+                            title="Produk"
+                            forceOpen={isTourRunning}
+                        >
                             <SidebarItem
                                 data-tour="menu-products"
                                 href={route('products.index')}
@@ -265,10 +290,58 @@ export default function AdminLayout({ children }) {
                                     <SidebarLabel>Supplier</SidebarLabel>
                                 </SidebarItem>
                             )}
-                        </SidebarSection>
 
-                        <SidebarSection>
-                            <SidebarHeading>Stok</SidebarHeading>
+                            {isAdmin && (
+                                <SidebarItem
+                                    href={route('drug-classes.index')}
+                                    current={pathname.startsWith(
+                                        '/drug-classes',
+                                    )}
+                                >
+                                    <BeakerIcon />
+                                    <SidebarLabel>Golongan Obat</SidebarLabel>
+                                </SidebarItem>
+                            )}
+
+                            {isAdmin && (
+                                <SidebarItem
+                                    href={route('drug-categories.index')}
+                                    current={pathname.startsWith(
+                                        '/drug-categories',
+                                    )}
+                                >
+                                    <Squares2X2Icon />
+                                    <SidebarLabel>Kategori Obat</SidebarLabel>
+                                </SidebarItem>
+                            )}
+
+                            {isAdmin && (
+                                <SidebarItem
+                                    href={route('units.index')}
+                                    current={pathname.startsWith('/units')}
+                                >
+                                    <ScaleIcon />
+                                    <SidebarLabel>Satuan</SidebarLabel>
+                                </SidebarItem>
+                            )}
+
+                            {isAdmin && (
+                                <SidebarItem
+                                    href={route('shelves.index')}
+                                    current={pathname.startsWith('/shelves')}
+                                >
+                                    <MapPinIcon />
+                                    <SidebarLabel>Etalase</SidebarLabel>
+                                </SidebarItem>
+                            )}
+                        </SidebarMenuSection>
+
+                        <SidebarMenuSection
+                            id="stock"
+                            title="Stok"
+                            forceOpen={isTourRunning}
+                            badge={expiryBadge}
+                        >
                             <SidebarItem
                                 data-tour="menu-stock-events"
                                 href={route('stock-events.index')}
@@ -294,16 +367,7 @@ export default function AdminLayout({ children }) {
                             >
                                 <ClockIcon />
                                 <SidebarLabel>Pantau Kedaluwarsa</SidebarLabel>
-                                {expiryAttentionCount > 0 && (
-                                    <span
-                                        className="ml-auto rounded-full bg-red-600 px-1.5 text-xs/5 font-semibold tabular-nums text-white"
-                                        title={`${expiryAttentionCount} batch belum ditindaklanjuti`}
-                                    >
-                                        {expiryAttentionCount > 99
-                                            ? '99+'
-                                            : expiryAttentionCount}
-                                    </span>
-                                )}
+                                {expiryBadge}
                             </SidebarItem>
 
                             <SidebarItem
@@ -314,13 +378,14 @@ export default function AdminLayout({ children }) {
                                 <ClipboardDocumentCheckIcon />
                                 <SidebarLabel>Stok Opname</SidebarLabel>
                             </SidebarItem>
-                        </SidebarSection>
+                        </SidebarMenuSection>
 
                         {isAdmin && (
-                            <SidebarSection>
-                                <SidebarHeading>
-                                    Pengaturan Penjualan
-                                </SidebarHeading>
+                            <SidebarMenuSection
+                                id="sales-settings"
+                                title="Pengaturan Penjualan"
+                                forceOpen={isTourRunning}
+                            >
                                 <SidebarItem
                                     href={route('customer-types.index')}
                                     current={pathname.startsWith(
@@ -341,18 +406,30 @@ export default function AdminLayout({ children }) {
                                         Metode Pembayaran
                                     </SidebarLabel>
                                 </SidebarItem>
-                            </SidebarSection>
+                            </SidebarMenuSection>
                         )}
 
                         {isAdmin && (
-                            <SidebarSection>
-                                <SidebarHeading>Administrasi</SidebarHeading>
+                            <SidebarMenuSection
+                                id="administration"
+                                title="Administrasi"
+                                forceOpen={isTourRunning}
+                            >
                                 <SidebarItem
                                     href={route('cashiers.index')}
                                     current={pathname.startsWith('/cashiers')}
                                 >
                                     <UserGroupIcon />
                                     <SidebarLabel>Pengguna Kasir</SidebarLabel>
+                                </SidebarItem>
+                                <SidebarItem
+                                    href={route('pharmacists.index')}
+                                    current={pathname.startsWith(
+                                        '/pharmacists',
+                                    )}
+                                >
+                                    <AcademicCapIcon />
+                                    <SidebarLabel>Apoteker</SidebarLabel>
                                 </SidebarItem>
                                 <SidebarItem
                                     href={route('backups.index')}
@@ -368,7 +445,7 @@ export default function AdminLayout({ children }) {
                                     <Cog6ToothIcon />
                                     <SidebarLabel>Pengaturan</SidebarLabel>
                                 </SidebarItem>
-                            </SidebarSection>
+                            </SidebarMenuSection>
                         )}
                     </SidebarBody>
 

@@ -28,6 +28,9 @@ class StockOpnameItem extends Model
         'counted_by',
     ];
 
+    /**
+     * @return array<string, string>
+     */
     protected function casts(): array
     {
         return [

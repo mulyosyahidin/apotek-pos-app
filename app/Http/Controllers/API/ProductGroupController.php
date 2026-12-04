@@ -3,25 +3,25 @@
 namespace App\Http\Controllers\API;
 
 use App\Http\Controllers\Controller;
-use App\Models\Product_group;
-use Illuminate\Http\Request;
+use App\Http\Requests\ProductGroup\SearchProductGroupRequest;
+use App\Models\ProductGroup;
 
 class ProductGroupController extends Controller
 {
-    public function search(Request $request)
+    public function search(SearchProductGroupRequest $request)
     {
-        $request->validate([
-            'search' => 'nullable|string|min:1|max:100',
-        ]);
-
         $search = $request->input('search');
 
         if (! $search) {
             return response()->json([]);
         }
 
-        $productGroups = Product_group::where('name', 'like', "%$search%")
+        // Names that start with the search come first, then by name, so the
+        // top result is the closest match rather than the oldest group.
+        $productGroups = ProductGroup::where('name', 'like', "%$search%")
             ->select(['id', 'name', 'category'])
+            ->orderByRaw('CASE WHEN name LIKE ? THEN 0 ELSE 1 END', [$search.'%'])
+            ->orderBy('name')
             ->limit(10)
             ->get();
 

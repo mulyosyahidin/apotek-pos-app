@@ -8,8 +8,8 @@ use App\Enums\StockOutReason;
 use App\Enums\StockTransactionType;
 use App\Enums\UserRole;
 use App\Models\Product;
-use App\Models\Product_stock_history;
 use App\Models\ProductBatch;
+use App\Models\ProductStockHistory;
 use App\Models\StockEvent;
 use App\Models\StockEventItem;
 use App\Models\User;
@@ -322,7 +322,7 @@ class StockOutService
 
                 $this->stock->refresh($product);
 
-                Product_stock_history::create([
+                ProductStockHistory::create([
                     'user_id' => $user->id,
                     'product_id' => $product->id,
                     'transaction_type' => StockTransactionType::STOCK_UPDATE->value,

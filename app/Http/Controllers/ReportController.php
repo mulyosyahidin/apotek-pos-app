@@ -3,8 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\FiltersTransactionsByPeriod;
+use App\Http\Requests\Report\UpdatePublicLinkRequest;
 use App\Models\CustomerType;
-use App\Models\Product_group;
+use App\Models\ProductGroup;
 use App\Models\Transaction;
 use App\Services\ReceiptRenderer;
 use App\Services\SalesReport;
@@ -229,7 +230,7 @@ class ReportController extends Controller
             ],
             'productTypes' => SalesReport::PRODUCT_TYPES,
             'sorts' => SalesReport::PRODUCT_SORTS,
-            'productGroups' => Product_group::orderBy('name')->get(['id', 'name']),
+            'productGroups' => ProductGroup::orderBy('name')->get(['id', 'name']),
             'customerTypes' => CustomerType::ordered()->get(['id', 'name']),
         ]);
     }
@@ -299,9 +300,9 @@ class ReportController extends Controller
      * or back on. The code stays the same, so a printed link works again
      * once it is turned back on.
      */
-    public function updatePublicLink(Request $request, Transaction $transaction): RedirectResponse
+    public function updatePublicLink(UpdatePublicLinkRequest $request, Transaction $transaction): RedirectResponse
     {
-        $active = $request->validate(['active' => ['required', 'boolean']])['active'];
+        $active = $request->validated()['active'];
 
         $transaction->ensurePublicCode();
         $transaction->forceFill([

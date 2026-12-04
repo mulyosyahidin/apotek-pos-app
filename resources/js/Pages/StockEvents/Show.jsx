@@ -13,6 +13,7 @@ import {
 } from '@/Components/Catalyst/dialog';
 import { Heading, Subheading } from '@/Components/Catalyst/heading';
 import { Input } from '@/Components/Catalyst/input';
+import { Select } from '@/Components/Catalyst/select';
 import { Textarea } from '@/Components/Catalyst/textarea';
 import {
     Table,
@@ -98,6 +99,9 @@ function Section({ title, children }) {
 const purchasePrice = (row) =>
     row.purchase_price ?? row.last_purchase_price ?? null;
 
+const roundPrice = (value) => Math.round(value * 100) / 100;
+const formatNumber = (value) => Number(value).toLocaleString('id-ID');
+
 export default function StockEventShow({
     event,
     isAdmin,
@@ -130,6 +134,8 @@ export default function StockEventShow({
 
     const item = useForm({
         product_id: '',
+        // A package of the product, or '' for its base unit.
+        product_unit_id: '',
         batch_number: '',
         expire_date: '',
         quantity: '',
@@ -220,6 +226,7 @@ export default function StockEventShow({
         item.clearErrors();
         item.setData({
             product_id: row.product_id,
+            product_unit_id: row.product_unit_id ?? '',
             batch_number: row.batch_number,
             expire_date: row.expire_date ?? '',
             quantity: row.quantity,
@@ -255,7 +262,8 @@ export default function StockEventShow({
             row.product
                 ? {
                       ...row.product,
-                      purchase_price: row.last_purchase_price,
+                      packages: row.packages,
+                      purchase_price: row.base_purchase_price,
                       general_sell_price: row.current_sell_price,
                       sell_prices: row.current_type_sell_prices,
                       own_sell_prices: row.own_type_sell_prices,
@@ -340,9 +348,50 @@ export default function StockEventShow({
         0,
     );
 
-    // Margin on the purchase price, using the new sell price when one is
-    // typed, else the product's current one.
-    const buy = Number(item.data.purchase_price);
+    // The unit the line is received in: a package of the product, else its
+    // base unit. Quantity and purchase price are per that unit.
+    const packages = selected?.packages ?? [];
+    const chosenPackage =
+        packages.find(
+            (option) => option.id === Number(item.data.product_unit_id),
+        ) ?? null;
+    const factor = chosenPackage?.factor ?? 1;
+    const baseUnit = selected?.unit ?? 'satuan dasar';
+    const lineUnit = chosenPackage?.unit ?? baseUnit;
+    // The latest purchase price per base unit, in the given number of base units.
+    const lastPurchasePrice = (units) =>
+        selected?.purchase_price !== null &&
+        selected?.purchase_price !== undefined
+            ? roundPrice(Number(selected.purchase_price) * units)
+            : null;
+    // Switching the unit rescales a purchase price that is still the
+    // prefilled latest one.
+    const setUnit = (value) => {
+        const next =
+            packages.find((option) => option.id === Number(value)) ?? null;
+
+        item.setData((data) => {
+            const prefilled = lastPurchasePrice(factor);
+            const untouched =
+                data.purchase_price === '' ||
+                (prefilled !== null &&
+                    Number(data.purchase_price) === prefilled);
+
+            return {
+                ...data,
+                product_unit_id: next ? next.id : '',
+                purchase_price:
+                    isAdmin && untouched && prefilled !== null
+                        ? lastPurchasePrice(next?.factor ?? 1)
+                        : data.purchase_price,
+            };
+        });
+    };
+
+    // Margin on the purchase price per base unit (the unit sell prices are
+    // in), using the new sell price when one is typed, else the product's
+    // current one.
+    const buy = Number(item.data.purchase_price) / factor;
     const typeSellPrice = (typeId) =>
         item.data.type_sell_prices?.[typeId] ?? '';
     // A type without a price of its own follows the general price, also the
@@ -653,6 +702,8 @@ export default function StockEventShow({
                                                                     product_id:
                                                                         product?.id ??
                                                                         '',
+                                                                    product_unit_id:
+                                                                        '',
                                                                     // Prefilled with the latest purchase price.
                                                                     purchase_price:
                                                                         isAdmin &&
@@ -720,8 +771,45 @@ export default function StockEventShow({
                                                 }
                                             />
                                         </Field>
+                                        {packages.length > 0 && (
+                                            <Field
+                                                label="Satuan"
+                                                htmlFor="product_unit_id"
+                                                error={
+                                                    item.errors.product_unit_id
+                                                }
+                                            >
+                                                <Select
+                                                    id="product_unit_id"
+                                                    value={
+                                                        item.data
+                                                            .product_unit_id
+                                                    }
+                                                    onChange={(e) =>
+                                                        setUnit(e.target.value)
+                                                    }
+                                                >
+                                                    <option value="">
+                                                        {baseUnit} (satuan
+                                                        dasar)
+                                                    </option>
+                                                    {packages.map((option) => (
+                                                        <option
+                                                            key={option.id}
+                                                            value={option.id}
+                                                        >
+                                                            {option.unit} (
+                                                            {formatNumber(
+                                                                option.factor,
+                                                            )}{' '}
+                                                            {baseUnit})
+                                                        </option>
+                                                    ))}
+                                                </Select>
+                                            </Field>
+                                        )}
                                         <Field
-                                            label="Jumlah"
+                                            label={`Jumlah (${lineUnit})`}
                                             htmlFor="quantity"
                                             required
                                             error={item.errors.quantity}
@@ -738,11 +826,25 @@ export default function StockEventShow({
                                                     )
                                                 }
                                             />
+                                            {factor > 1 &&
+                                                Number(item.data.quantity) >
+                                                    0 && (
+                                                    <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+                                                        ={' '}
+                                                        {formatNumber(
+                                                            Number(
+                                                                item.data
+                                                                    .quantity,
+                                                            ) * factor,
+                                                        )}{' '}
+                                                        {baseUnit} masuk ke stok
+                                                    </p>
+                                                )}
                                         </Field>
                                         {isAdmin && (
                                             <>
                                                 <Field
-                                                    label="Harga Beli (per satuan)"
+                                                    label={`Harga Beli (per ${lineUnit})`}
                                                     htmlFor="purchase_price"
                                                     required
                                                     error={
@@ -771,7 +873,17 @@ export default function StockEventShow({
                                                             Harga beli terakhir:{' '}
                                                             {formatRupiah(
                                                                 selected.purchase_price,
-                                                            )}
+                                                            )}{' '}
+                                                            per {baseUnit}
+                                                            {factor > 1 &&
+                                                                ` (${formatRupiah(lastPurchasePrice(factor))} per ${lineUnit})`}
+                                                        </p>
+                                                    )}
+                                                    {factor > 1 && buy > 0 && (
+                                                        <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                                                            ≈{' '}
+                                                            {formatRupiah(buy)}{' '}
+                                                            per {baseUnit}
                                                         </p>
                                                     )}
                                                 </Field>
@@ -782,7 +894,11 @@ export default function StockEventShow({
                                                             ? 'sm:col-start-1'
                                                             : ''
                                                     }
-                                                    label="Harga Jual"
+                                                    label={
+                                                        packages.length > 0
+                                                            ? `Harga Jual (per ${baseUnit})`
+                                                            : 'Harga Jual'
+                                                    }
                                                     htmlFor="sell_price"
                                                     error={
                                                         item.errors.sell_price
@@ -819,7 +935,11 @@ export default function StockEventShow({
                                                 {customerTypes.map((type) => (
                                                     <Field
                                                         key={type.id}
-                                                        label={`Harga Jual ${type.name}`}
+                                                        label={
+                                                            packages.length > 0
+                                                                ? `Harga Jual ${type.name} (per ${baseUnit})`
+                                                                : `Harga Jual ${type.name}`
+                                                        }
                                                         htmlFor={`type_sell_price_${type.id}`}
                                                         error={
                                                             item.errors[
@@ -971,8 +1091,26 @@ export default function StockEventShow({
                                                         : '-'}
                                                 </TableCell>
                                                 <TableCell className="text-right">
-                                                    {row.quantity}{' '}
-                                                    {row.product?.unit}
+                                                    {formatNumber(row.quantity)}{' '}
+                                                    {row.unit}
+                                                    {row.unit_factor > 1 && (
+                                                        <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                                                            ={' '}
+                                                            {formatNumber(
+                                                                row.quantity *
+                                                                    row.unit_factor,
+                                                            )}{' '}
+                                                            {row.product?.unit}
+                                                        </p>
+                                                    )}
+                                                    {row.missing_package && (
+                                                        <p className="mt-1 text-xs font-medium text-red-600 dark:text-red-400">
+                                                            Kemasan ini sudah
+                                                            dihapus dari produk;
+                                                            ubah satuan dan
+                                                            jumlahnya.
+                                                        </p>
+                                                    )}
                                                 </TableCell>
                                                 {isAdmin && isOpen && (
                                                     <>
@@ -1107,6 +1245,15 @@ export default function StockEventShow({
                                     </TableBody>
                                 </Table>
                             )}
+                            {isAdmin &&
+                                event.items.some(
+                                    (row) => row.unit_factor > 1,
+                                ) && (
+                                    <p className="mt-4 text-xs text-zinc-500 dark:text-zinc-400">
+                                        Harga beli per satuan di kolom Jumlah;
+                                        harga jual per satuan dasar produk.
+                                    </p>
+                                )}
                             {isAdmin && (
                                 <p className="mt-4 text-right text-sm font-semibold">
                                     Total nilai: {formatRupiah(total)}

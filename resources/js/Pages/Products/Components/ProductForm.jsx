@@ -7,10 +7,29 @@ import { Select } from '@/Components/Catalyst/select';
 import { Input } from '@/Components/Catalyst/input';
 import InputError from '@/Components/InputError';
 import { Button } from '@/Components/Catalyst/button';
+import { Checkbox, CheckboxField } from '@/Components/Catalyst/checkbox';
+import { Label } from '@/Components/Catalyst/fieldset';
 import ProductGroupSelect from '@/Pages/Products/Components/ProductGroupSelect';
 import PriceInput from '@/Pages/Products/Components/PriceInput';
 import SupplierSelect from '@/Pages/Products/Components/SupplierSelect';
 import SellPriceFields from '@/Pages/Products/Components/SellPriceFields';
+import PackageFields from '@/Pages/Products/Components/PackageFields';
+
+// Options of a master data select (unit, drug class, drug category); a
+// deactivated one is only listed when it is the product's current value.
+function masterDataOptions(options, placeholder) {
+    return (
+        <>
+            <option value="">{placeholder}</option>
+            {options.map((option) => (
+                <option key={option.id} value={option.id}>
+                    {option.name}
+                    {option.is_active ? '' : ' (nonaktif)'}
+                </option>
+            ))}
+        </>
+    );
+}
 
 function ProductSection({ title, children }) {
     return (
@@ -37,10 +56,13 @@ function selectOptions(options, placeholder) {
 export default function ProductForm({
     title,
     product,
-    productUnits,
+    units,
+    shelves = [],
     productTypes,
     productStatuses,
     customerTypes,
+    drugClasses = [],
+    drugCategories = [],
     success,
     form: { data, setData, processing, errors },
     onSubmit,
@@ -53,6 +75,10 @@ export default function ProductForm({
         setData((prevData) => ({
             ...prevData,
             [name]: value,
+            // Only drugs have a drug class.
+            ...(name === 'type' && value !== 'obat'
+                ? { drug_class_id: '', drug_category_id: '' }
+                : {}),
         }));
     };
 
@@ -102,6 +128,20 @@ export default function ProductForm({
         </div>
     );
 
+    const shelfIds = data.shelf_ids ?? [];
+    const toggleShelf = (id, checked) =>
+        setData(
+            'shelf_ids',
+            checked
+                ? [...shelfIds, id]
+                : shelfIds.filter((shelfId) => shelfId !== id),
+        );
+    const shelfError =
+        errors.shelf_ids ??
+        Object.entries(errors).find(([key]) =>
+            key.startsWith('shelf_ids.'),
+        )?.[1];
+
     return (
         <>
             <Head title={title} />
@@ -146,6 +186,34 @@ export default function ProductForm({
                                         'Pilih Status Jual',
                                     ),
                                 })}
+                                {data.type === 'obat' && (
+                                    <>
+                                        {field(
+                                            'drug_class_id',
+                                            'Golongan Obat',
+                                            Select,
+                                            {
+                                                hint: 'Kosongkan jika belum diketahui.',
+                                                children: masterDataOptions(
+                                                    drugClasses,
+                                                    'Belum ditentukan',
+                                                ),
+                                            },
+                                        )}
+                                        {field(
+                                            'drug_category_id',
+                                            'Kategori Obat',
+                                            Select,
+                                            {
+                                                hint: 'Kosongkan jika belum diketahui.',
+                                                children: masterDataOptions(
+                                                    drugCategories,
+                                                    'Belum ditentukan',
+                                                ),
+                                            },
+                                        )}
+                                    </>
+                                )}
                             </div>
                         </ProductSection>
 
@@ -178,10 +246,11 @@ export default function ProductForm({
                                         type: 'number',
                                     })
                                 )}
-                                {field('unit', 'Satuan', Select, {
+                                {field('unit_id', 'Satuan Dasar', Select, {
                                     mark: true,
-                                    children: selectOptions(
-                                        productUnits,
+                                    hint: 'Satuan terkecil yang dijual. Stok dihitung dalam satuan ini.',
+                                    children: masterDataOptions(
+                                        units,
                                         'Pilih Satuan',
                                     ),
                                 })}
@@ -194,6 +263,61 @@ export default function ProductForm({
                                     { type: 'date', ...batchLocked },
                                 )}
                             </div>
+                        </ProductSection>
+
+                        <ProductSection title="Kemasan">
+                            <PackageFields
+                                rows={data.packages}
+                                onChange={(rows) => setData('packages', rows)}
+                                errors={errors}
+                                units={units}
+                                baseUnitId={data.unit_id}
+                                baseSellPrice={data.general_sell_price}
+                                customerTypes={customerTypes}
+                            />
+                        </ProductSection>
+
+                        <ProductSection title="Lokasi Etalase">
+                            {shelves.length === 0 ? (
+                                <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                                    Belum ada etalase. Admin bisa menambahkannya
+                                    di menu Produk → Etalase.
+                                </p>
+                            ) : (
+                                <>
+                                    <p className="mb-4 text-xs text-zinc-500 dark:text-zinc-400">
+                                        Opsional. Tandai semua etalase tempat
+                                        produk ini dipajang, agar kasir mudah
+                                        menemukannya.
+                                    </p>
+                                    <div className="grid gap-x-5 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+                                        {shelves.map((shelf) => (
+                                            <CheckboxField key={shelf.id}>
+                                                <Checkbox
+                                                    name="shelf_ids"
+                                                    value={String(shelf.id)}
+                                                    checked={shelfIds.includes(
+                                                        shelf.id,
+                                                    )}
+                                                    onChange={(checked) =>
+                                                        toggleShelf(
+                                                            shelf.id,
+                                                            checked,
+                                                        )
+                                                    }
+                                                />
+                                                <Label>
+                                                    {shelf.name}
+                                                    {shelf.is_active
+                                                        ? ''
+                                                        : ' (nonaktif)'}
+                                                </Label>
+                                            </CheckboxField>
+                                        ))}
+                                    </div>
+                                </>
+                            )}
+                            <InputError message={shelfError} className="mt-2" />
                         </ProductSection>
 
                         <ProductSection title="Harga">
@@ -230,8 +354,11 @@ export default function ProductForm({
                                         className="mb-2 block text-sm font-medium text-zinc-900 dark:text-zinc-100"
                                     >
                                         Grup Produk
-                                        {!product && <RequiredMark />}
                                     </label>
+                                    <p className="mb-2 text-xs text-zinc-500 dark:text-zinc-400">
+                                        Opsional. Kosongkan jika tidak ada grup
+                                        yang benar-benar cocok.
+                                    </p>
                                     {product?.product_group?.name && (
                                         <p className="mb-2 break-words rounded-md bg-zinc-100 px-3 py-2 text-sm text-zinc-700 dark:bg-white/5 dark:text-zinc-300">
                                             {product.product_group.name}

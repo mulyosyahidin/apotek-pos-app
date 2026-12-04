@@ -37,6 +37,8 @@ class Supplier extends Model
 
     /**
      * Get the province that owns the Supplier
+     *
+     * @return BelongsTo<Province, $this>
      */
     public function province(): BelongsTo
     {
@@ -45,6 +47,8 @@ class Supplier extends Model
 
     /**
      * Get the regency that owns the Supplier
+     *
+     * @return BelongsTo<Regency, $this>
      */
     public function regency(): BelongsTo
     {
@@ -53,6 +57,8 @@ class Supplier extends Model
 
     /**
      * Products with this supplier as their main supplier.
+     *
+     * @return HasMany<Product, $this>
      */
     public function products(): HasMany
     {

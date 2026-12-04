@@ -5,7 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class Product_stock_history extends Model
+class ProductStockHistory extends Model
 {
     /**
      * The attributes that are mass assignable.
@@ -25,6 +25,8 @@ class Product_stock_history extends Model
 
     /**
      * Get the user that owns the product stock history.
+     *
+     * @return BelongsTo<User, $this>
      */
     public function user(): BelongsTo
     {

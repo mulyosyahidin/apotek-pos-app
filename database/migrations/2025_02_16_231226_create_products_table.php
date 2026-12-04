@@ -20,7 +20,8 @@ return new class extends Migration
             $table->string('barcode_content', 64)->nullable();
             $table->string('name', 64)->nullable();
             $table->unsignedSmallInteger('stock')->default(0);
-            $table->enum('unit', \App\Enums\ProductUnit::values());
+            // The fixed unit list of the time; units are master data since 2026_12_15.
+            $table->enum('unit', ['Ball', 'Botol', 'Box', 'Buah', 'Bungkus', 'Cup', 'Fls', 'Galon', 'Kg', 'Kit', 'Kotak', 'Lembar', 'Liter', 'Lusin', 'Pack', 'PCS', 'Pot', 'Psg', 'Rim', 'Roll', 'Sack', 'Set', 'Tabung', 'Tube', 'Vial', 'Tablet', 'Ampul', 'Kolf', 'Syringe', 'Pen', 'Blister', 'Sachet', 'Stp', 'Str']);
             $table->enum('type', \App\Enums\ProductType::values())->nullable();
             $table->date('expire_date')->nullable();
             $table->enum('status', \App\Enums\ProductStatus::values())->default(\App\Enums\ProductStatus::ACTIVE);

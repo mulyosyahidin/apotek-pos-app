@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -42,6 +43,20 @@ class CustomerType extends Model
     }
 
     /**
+     * The types that get their own price input: the active ones except the
+     * default, whose price is general_sell_price.
+     *
+     * @return Collection<int, CustomerType>
+     */
+    public static function withOwnPrice(): Collection
+    {
+        return static::active()
+            ->ordered()
+            ->where('is_default', false)
+            ->get(['id', 'name']);
+    }
+
+    /**
      * Only the types the cashier and the product form may offer.
      *
      * @param  Builder<CustomerType>  $query
@@ -69,6 +84,16 @@ class CustomerType extends Model
     public function productPrices(): HasMany
     {
         return $this->hasMany(ProductPrice::class);
+    }
+
+    /**
+     * Get the package (kemasan) prices set for this type.
+     *
+     * @return HasMany<ProductUnitPrice, $this>
+     */
+    public function productUnitPrices(): HasMany
+    {
+        return $this->hasMany(ProductUnitPrice::class);
     }
 
     /**

@@ -259,6 +259,7 @@ class SalesReport
             ->fromSub($sales, 'product_sales')
             ->leftJoin('products', 'products.id', '=', 'product_sales.product_id')
             ->leftJoin('product_groups', 'product_groups.id', '=', 'products.product_group_id')
+            ->leftJoin('units', 'units.id', '=', 'products.unit_id')
             ->when(in_array($type, ['obat', 'bhp'], true), fn (QueryBuilder $query) => $query->where('products.type', $type))
             ->when($type === 'none', fn (QueryBuilder $query) => $query->whereNull('products.type'))
             ->when($filters['group'] ?? null, fn (QueryBuilder $query, int $group) => $query->where('products.product_group_id', $group))
@@ -268,7 +269,7 @@ class SalesReport
                 'products.name',
                 'products.type',
                 'products.stock',
-                'products.unit as stock_unit',
+                'units.name as stock_unit',
                 'products.deleted_at',
                 'product_groups.name as group_name',
             ]);

@@ -41,7 +41,10 @@ expect()->extend('toBeOne', function () {
 |
 */
 
-function something()
+/**
+ * The id of the unit (satuan) with this name, created when missing.
+ */
+function unitId(string $name = 'Botol'): int
 {
-    // ..
+    return App\Models\Unit::firstOrCreate(['name' => $name])->id;
 }

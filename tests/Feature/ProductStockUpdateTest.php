@@ -2,7 +2,7 @@
 
 use App\Enums\UserRole;
 use App\Models\Product;
-use App\Models\Product_stock_history;
+use App\Models\ProductStockHistory;
 use App\Models\User;
 
 // Bug #3 (docs/BUG.md): editing a product must not overwrite stock changes
@@ -16,7 +16,7 @@ function editableProduct(array $attributes = []): Product
         'pbf_number' => 'PBF-UJI',
         'name' => 'Produk Uji',
         'stock' => 10,
-        'unit' => 'Botol',
+        'unit_id' => unitId(),
         'type' => 'obat',
         'status' => 'active',
         'purchase_price' => 20000,
@@ -34,7 +34,7 @@ function editForm(Product $product, int $stock, int $originalStock, array $overr
         'name' => $product->name,
         'stock' => $stock,
         'original_stock' => $originalStock,
-        'unit' => $product->unit,
+        'unit_id' => $product->unit_id,
         'type' => $product->type,
         'expire_date' => null,
         'status' => $product->status,
@@ -69,5 +69,5 @@ test('stok yang tidak diubah di form tidak menimpa penjualan yang terjadi saat f
         ->and($product->name)->toBe('Nama Baru');
 
     // Stock did not change, so no stock history is recorded (bug #12).
-    expect(Product_stock_history::count())->toBe(0);
+    expect(ProductStockHistory::count())->toBe(0);
 });

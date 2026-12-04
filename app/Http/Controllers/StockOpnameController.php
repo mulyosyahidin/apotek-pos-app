@@ -5,6 +5,12 @@ namespace App\Http\Controllers;
 use App\Enums\StockEventStatus;
 use App\Enums\StockEventType;
 use App\Enums\UserRole;
+use App\Http\Concerns\GuardsStockOpname;
+use App\Http\Requests\StockOpname\AddStockOpnameBatchRequest;
+use App\Http\Requests\StockOpname\AddStockOpnameProductsRequest;
+use App\Http\Requests\StockOpname\CountStockOpnameItemRequest;
+use App\Http\Requests\StockOpname\ReturnStockOpnameRequest;
+use App\Http\Requests\StockOpname\UpdateStockOpnameRequest;
 use App\Models\Product;
 use App\Models\StockEvent;
 use App\Models\StockOpnameItem;
@@ -33,6 +39,8 @@ use Inertia\Response;
  */
 class StockOpnameController extends Controller
 {
+    use GuardsStockOpname;
+
     public function index(Request $request): Response
     {
         $user = $request->user();
@@ -135,7 +143,7 @@ class StockOpnameController extends Controller
         $isAdmin = $request->user()->role === UserRole::ADMIN;
 
         $items = $stockEvent->opnameItems()
-            ->with(['product:id,name,unit,status', 'batch:id,stock,purchase_price', 'counter:id,name'])
+            ->with(['product:id,name,unit_id,status', 'product.unit:id,name', 'product.packages.unit:id,name', 'batch:id,stock,purchase_price', 'counter:id,name'])
             ->get()
             ->sortBy(fn (StockOpnameItem $item) => [
                 mb_strtolower((string) $item->product?->name),
@@ -172,19 +180,9 @@ class StockOpnameController extends Controller
     /**
      * Save the date and note of the draft.
      */
-    public function update(Request $request, StockEvent $stockEvent): RedirectResponse
+    public function update(UpdateStockOpnameRequest $request, StockEvent $stockEvent): RedirectResponse
     {
-        $this->ensureVisible($stockEvent, $request);
-
-        $data = $request->validate([
-            'event_date' => 'required|date|before_or_equal:today',
-            'note' => 'nullable|string|max:255',
-        ], [
-            'event_date.required' => 'Tanggal stok opname tidak boleh kosong',
-            'event_date.date' => 'Tanggal stok opname tidak valid',
-            'event_date.before_or_equal' => 'Tanggal stok opname tidak boleh di masa depan',
-            'note.max' => 'Catatan maksimal 255 karakter',
-        ]);
+        $data = $request->validated();
 
         DB::transaction(function () use ($request, $stockEvent, $data) {
             $locked = StockEvent::whereKey($stockEvent->id)->lockForUpdate()->firstOrFail();
@@ -199,20 +197,9 @@ class StockOpnameController extends Controller
      * Add products to count: one product, the active products of a supplier,
      * or every active product.
      */
-    public function addProducts(Request $request, StockEvent $stockEvent, StockOpnameService $service): RedirectResponse
+    public function addProducts(AddStockOpnameProductsRequest $request, StockEvent $stockEvent, StockOpnameService $service): RedirectResponse
     {
-        $this->ensureVisible($stockEvent, $request);
-
-        $data = $request->validate([
-            'scope' => 'required|in:product,supplier,all',
-            'product_id' => 'required_if:scope,product|nullable|integer|exists:products,id,deleted_at,NULL',
-            'supplier_id' => 'required_if:scope,supplier|nullable|integer|exists:suppliers,id,deleted_at,NULL',
-        ], [
-            'product_id.required_if' => 'Pilih produk terlebih dahulu',
-            'product_id.exists' => 'Produk tidak ditemukan',
-            'supplier_id.required_if' => 'Pilih supplier terlebih dahulu',
-            'supplier_id.exists' => 'Supplier tidak ditemukan',
-        ]);
+        $data = $request->validated();
 
         // scope is validated to product, supplier or all.
         $added = match ($data['scope']) {
@@ -239,33 +226,11 @@ class StockOpnameController extends Controller
      * price is the admin's to set; a cashier's line uses the product's latest
      * purchase price, which the admin sees and can correct by re-adding.
      */
-    public function addNewBatch(Request $request, StockEvent $stockEvent, StockOpnameService $service): RedirectResponse
+    public function addNewBatch(AddStockOpnameBatchRequest $request, StockEvent $stockEvent, StockOpnameService $service): RedirectResponse
     {
-        $this->ensureVisible($stockEvent, $request);
         $isAdmin = $request->user()->role === UserRole::ADMIN;
 
-        $data = $request->validate([
-            'product_id' => 'required|integer|exists:products,id,deleted_at,NULL',
-            'batch_number' => 'required|string|max:32',
-            'expire_date' => 'nullable|date',
-            'counted_stock' => 'required|integer|min:0|max:65535',
-            'purchase_price' => $isAdmin ? 'required|numeric|min:0|max:9999999999999' : 'prohibited',
-            'note' => 'nullable|string|max:255',
-        ], [
-            'product_id.required' => 'Pilih produk terlebih dahulu',
-            'product_id.exists' => 'Produk tidak ditemukan',
-            'batch_number.required' => 'Nomor batch tidak boleh kosong',
-            'batch_number.max' => 'Nomor batch maksimal 32 karakter',
-            'expire_date.date' => 'Tanggal kedaluwarsa tidak valid',
-            'counted_stock.required' => 'Jumlah fisik tidak boleh kosong',
-            'counted_stock.integer' => 'Jumlah fisik harus berupa angka bulat',
-            'counted_stock.min' => 'Jumlah fisik minimal 0',
-            'counted_stock.max' => 'Jumlah fisik maksimal 65.535',
-            'purchase_price.required' => 'Harga beli tidak boleh kosong',
-            'purchase_price.numeric' => 'Harga beli harus berupa angka',
-            'purchase_price.min' => 'Harga beli minimal 0',
-            'note.max' => 'Catatan maksimal 255 karakter',
-        ]);
+        $data = $request->validated();
 
         $product = Product::findOrFail($data['product_id']);
 
@@ -286,20 +251,9 @@ class StockOpnameController extends Controller
     /**
      * Record the physical count of one line.
      */
-    public function count(Request $request, StockEvent $stockEvent, StockOpnameItem $item, StockOpnameService $service): RedirectResponse
+    public function count(CountStockOpnameItemRequest $request, StockEvent $stockEvent, StockOpnameItem $item, StockOpnameService $service): RedirectResponse
     {
-        $this->ensureLine($stockEvent, $item, $request);
-
-        $data = $request->validate([
-            'counted_stock' => 'required|integer|min:0|max:65535',
-            'note' => 'nullable|string|max:255',
-        ], [
-            'counted_stock.required' => 'Jumlah fisik tidak boleh kosong',
-            'counted_stock.integer' => 'Jumlah fisik harus berupa angka bulat',
-            'counted_stock.min' => 'Jumlah fisik minimal 0',
-            'counted_stock.max' => 'Jumlah fisik maksimal 65.535',
-            'note.max' => 'Catatan maksimal 255 karakter',
-        ]);
+        $data = $request->validated();
 
         $service->count($item, (int) $data['counted_stock'], $request->user(), $data['note'] ?? null);
 
@@ -328,15 +282,9 @@ class StockOpnameController extends Controller
     /**
      * Admin only: send the opname in review back to the counters.
      */
-    public function returnToCounter(Request $request, StockEvent $stockEvent, StockOpnameService $service): RedirectResponse
+    public function returnToCounter(ReturnStockOpnameRequest $request, StockEvent $stockEvent, StockOpnameService $service): RedirectResponse
     {
-        $this->ensureOpname($stockEvent);
-
-        $data = $request->validate([
-            'review_note' => 'nullable|string|max:255',
-        ], [
-            'review_note.max' => 'Catatan maksimal 255 karakter',
-        ]);
+        $data = $request->validated();
 
         $service->returnToCounter($stockEvent, $request->user(), $data['review_note'] ?? null);
 
@@ -418,7 +366,9 @@ class StockOpnameController extends Controller
             'product_id' => $item->product_id,
             'product_name' => $item->product?->name,
             'product_status' => $item->product?->status,
-            'unit' => $item->product?->unit,
+            'unit' => $item->product?->unit?->name,
+            // The active packages, to count in them and to read the stock.
+            'packages' => $item->product?->packageList() ?? [],
             'is_new_batch' => $item->is_new_batch,
             'batch_number' => $item->batch_number,
             'expire_date' => $item->expire_date,
@@ -444,34 +394,6 @@ class StockOpnameController extends Controller
             'purchase_price' => $price,
             'difference_value' => $difference === null ? null : $difference * $price,
         ];
-    }
-
-    private function ensureOpname(StockEvent $stockEvent): void
-    {
-        abort_unless($stockEvent->type === StockEventType::STOCK_OPNAME->value, 404);
-    }
-
-    /**
-     * A cashier may only open their own opnames: another user's is "not
-     * found", so its existence is not revealed. An admin may open any.
-     */
-    private function ensureVisible(StockEvent $stockEvent, Request $request): void
-    {
-        $this->ensureOpname($stockEvent);
-        abort_unless($this->canSee($stockEvent, $request), 404);
-    }
-
-    private function canSee(StockEvent $stockEvent, Request $request): bool
-    {
-        $user = $request->user();
-
-        return $user->role === UserRole::ADMIN || $stockEvent->user_id === $user->id;
-    }
-
-    private function ensureLine(StockEvent $stockEvent, StockOpnameItem $item, Request $request): void
-    {
-        $this->ensureVisible($stockEvent, $request);
-        abort_unless($item->stock_event_id === $stockEvent->id, 404);
     }
 
     /**

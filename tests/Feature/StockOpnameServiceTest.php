@@ -5,8 +5,8 @@ use App\Enums\StockEventType;
 use App\Enums\StockTransactionType;
 use App\Enums\UserRole;
 use App\Models\Product;
-use App\Models\Product_stock_history;
 use App\Models\ProductBatch;
+use App\Models\ProductStockHistory;
 use App\Models\StockEvent;
 use App\Models\StockOpnameItem;
 use App\Models\Supplier;
@@ -25,7 +25,7 @@ function opnameProduct(array $attributes = []): Product
         'name' => 'Produk Opname',
         'batch_number' => 'A',
         'stock' => 10,
-        'unit' => 'Botol',
+        'unit_id' => unitId(),
         'type' => 'obat',
         'status' => 'active',
         'expire_date' => today()->addMonths(3)->toDateString(),
@@ -132,7 +132,7 @@ test('menyelesaikan opname menerapkan selisih per batch dan mencatat riwayat sto
         ->and($second->fresh()->stock)->toBe(4)
         ->and($product->fresh()->stock)->toBe(12);
 
-    $history = Product_stock_history::sole();
+    $history = ProductStockHistory::sole();
     expect($history->transaction_type)->toBe(StockTransactionType::STOCK_UPDATE->value)
         ->and($history->action_id)->toBe($event->id)
         ->and($history->stock_before)->toBe(15)
@@ -214,7 +214,7 @@ test('opname tidak bisa diselesaikan selama ada batch yang belum dihitung', func
     $this->service->complete($event, $this->admin);
 
     expect($product->fresh()->stock)->toBe(15)
-        ->and(Product_stock_history::count())->toBe(0);
+        ->and(ProductStockHistory::count())->toBe(0);
 });
 
 test('ringkasan menghitung selisih lebih, kurang, dan nilainya', function () {

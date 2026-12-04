@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-class Transaction_item extends Model
+class TransactionItem extends Model
 {
     /**
      * The attributes that are mass assignable.
@@ -20,6 +20,7 @@ class Transaction_item extends Model
         'price',
         'quantity',
         'unit',
+        'unit_factor',
     ];
 
     /**
@@ -30,7 +31,9 @@ class Transaction_item extends Model
     public $timestamps = false;
 
     /**
-     * Get the transaction that owns the Transaction_item
+     * Get the product sold on this line
+     *
+     * @return BelongsTo<Product, $this>
      */
     public function product(): BelongsTo
     {
@@ -44,16 +47,18 @@ class Transaction_item extends Model
      */
     public function batches(): HasMany
     {
-        return $this->hasMany(TransactionItemBatch::class, 'transaction_item_id');
+        return $this->hasMany(TransactionItemBatch::class);
     }
 
     /**
      * Get sub-total attribute
+     *
+     * @return Attribute<int|float, never>
      */
-    public function subTotal(): Attribute
+    protected function subTotal(): Attribute
     {
         return Attribute::make(
-            get: fn ($value) => $this->price * $this->quantity,
+            get: fn () => $this->price * $this->quantity,
         );
     }
 }
