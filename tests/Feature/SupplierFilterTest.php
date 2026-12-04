@@ -9,7 +9,7 @@ test('daftar supplier menggabungkan filter status dengan pencarian dan paginasi'
     $this->withoutVite();
     $admin = User::factory()->create(['role' => UserRole::ADMIN->value]);
 
-    for ($index = 1; $index <= 16; $index++) {
+    for ($index = 1; $index <= 11; $index++) {
         Supplier::create(['name' => "Supplier Uji $index", 'status' => 'inactive']);
     }
     Supplier::create(['name' => 'Supplier Uji Aktif', 'status' => 'active']);
@@ -26,7 +26,7 @@ test('daftar supplier menggabungkan filter status dengan pencarian dan paginasi'
             ->where('status', 'inactive')
             ->where('searchQuery', 'Supplier Uji')
             ->where('meta.current_page', 2)
-            ->where('meta.total_items', 16)
+            ->where('meta.total_items', 11)
             ->has('items', 1)
-            ->where('items.0.name', 'Supplier Uji 16'));
+            ->where('items.0.name', 'Supplier Uji 11'));
 });

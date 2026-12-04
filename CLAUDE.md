@@ -23,6 +23,14 @@ Setiap membuat atau mengubah form, field yang **required** wajib diberi asterisk
 - Field yang required hanya pada kondisi tertentu (misal hanya saat tambah, atau tidak sedang terkunci/disabled) diberi asterisk hanya pada kondisi itu.
 - Pengecualian: halaman auth (`resources/js/Pages/Auth/`) **tidak** diberi asterisk.
 
+## Paginasi
+
+Setiap tabel yang perlu paging, terutama di halaman index, menampilkan **10 item per halaman** secara default.
+
+- Di controller pakai `$this->perPage()` (default 10, maksimum 100, dibaca dari `?per_page`). Jangan memanggil `->paginate()` tanpa argumen karena default Laravel 15.
+- Tabel kedua di halaman detail (misal riwayat stok, daftar produk per supplier) juga 10 per halaman.
+- Pilihan jumlah per halaman di UI (jika ada) dimulai dari 10.
+
 ## Pemeriksaan setelah perubahan (WAJIB)
 
 Setelah mengubah kode, jalankan pemeriksaan yang sama dengan CI (`.github/workflows/pipeline.yml`) sebelum menyatakan pekerjaan selesai, dan pastikan semuanya lolos:

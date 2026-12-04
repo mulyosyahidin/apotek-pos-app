@@ -36,7 +36,7 @@ class SupplierController extends Controller
             })
             ->when($status, fn ($query) => $query->where('status', $status))
             ->orderBy('id')
-            ->paginate();
+            ->paginate($this->perPage());
 
         return Inertia::render('Suppliers/Index', [
             'items' => $suppliers->items(),

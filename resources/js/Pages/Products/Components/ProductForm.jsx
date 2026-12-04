@@ -355,10 +355,6 @@ export default function ProductForm({
                                     >
                                         Grup Produk
                                     </label>
-                                    <p className="mb-2 text-xs text-zinc-500 dark:text-zinc-400">
-                                        Opsional. Kosongkan jika tidak ada grup
-                                        yang benar-benar cocok.
-                                    </p>
                                     {product?.product_group?.name && (
                                         <p className="mb-2 break-words rounded-md bg-zinc-100 px-3 py-2 text-sm text-zinc-700 dark:bg-white/5 dark:text-zinc-300">
                                             {product.product_group.name}
@@ -377,6 +373,10 @@ export default function ProductForm({
                                             setData('product_group_id', id)
                                         }
                                     />
+                                    <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+                                        Opsional. Kosongkan jika tidak ada grup
+                                        yang benar-benar cocok.
+                                    </p>
                                     <InputError
                                         message={errors.product_group_id}
                                         className="mt-2"

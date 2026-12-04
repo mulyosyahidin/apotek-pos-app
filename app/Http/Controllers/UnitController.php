@@ -27,10 +27,16 @@ class UnitController extends Controller
                 'products as used_count' => fn ($query) => $query->withTrashed(),
                 'packages',
             ])
-            ->get();
+            ->paginate($this->perPage());
 
         return Inertia::render('Units/Index', [
-            'items' => $units,
+            'items' => $units->items(),
+            'meta' => [
+                'current_page' => $units->currentPage(),
+                'total_pages' => $units->lastPage(),
+                'per_page' => $units->perPage(),
+                'total_items' => $units->total(),
+            ],
             'success' => session('success'),
         ]);
     }

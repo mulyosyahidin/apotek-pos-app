@@ -26,10 +26,16 @@ class DrugCategoryController extends Controller
                 'products',
                 'products as used_count' => fn ($query) => $query->withTrashed(),
             ])
-            ->get();
+            ->paginate($this->perPage());
 
         return Inertia::render('DrugCategories/Index', [
-            'items' => $drugCategories,
+            'items' => $drugCategories->items(),
+            'meta' => [
+                'current_page' => $drugCategories->currentPage(),
+                'total_pages' => $drugCategories->lastPage(),
+                'per_page' => $drugCategories->perPage(),
+                'total_items' => $drugCategories->total(),
+            ],
             'success' => session('success'),
         ]);
     }
