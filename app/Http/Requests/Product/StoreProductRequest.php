@@ -6,6 +6,7 @@ use App\Enums\ProductStatus;
 use App\Enums\ProductType;
 use App\Http\Requests\Product\Concerns\ValidatesDrugDetails;
 use App\Http\Requests\Product\Concerns\ValidatesProductPrices;
+use App\Http\Requests\Product\Concerns\ValidatesShelves;
 use App\Http\Requests\Product\Concerns\ValidatesUnit;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -13,6 +14,7 @@ class StoreProductRequest extends FormRequest
 {
     use ValidatesDrugDetails;
     use ValidatesProductPrices;
+    use ValidatesShelves;
     use ValidatesUnit;
 
     public function authorize(): bool
@@ -42,6 +44,7 @@ class StoreProductRequest extends FormRequest
             // Optional: a required group made users pick any search result to save.
             'product_group_id' => 'nullable|exists:product_groups,id,deleted_at,NULL',
             ...$this->drugDetailRules(),
+            ...$this->shelfRules(),
         ];
     }
 
@@ -100,6 +103,7 @@ class StoreProductRequest extends FormRequest
 
             ...$this->drugDetailMessages(),
             ...$this->unitMessages(),
+            ...$this->shelfMessages(),
         ];
     }
 }

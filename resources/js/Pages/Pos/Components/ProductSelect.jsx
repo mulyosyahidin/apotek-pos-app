@@ -163,6 +163,8 @@ const ProductSelect = forwardRef(
                                     ) : (
                                         '-'
                                     )}
+                                    {item.shelves?.length > 0 &&
+                                        ` | Etalase: ${item.shelves.join(', ')}`}
                                 </li>
                             ))
                         ) : (

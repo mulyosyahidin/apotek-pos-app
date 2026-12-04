@@ -4,6 +4,7 @@ import ProductForm from '@/Pages/Products/Components/ProductForm';
 export default function ProductEdit({
     product,
     units,
+    shelves,
     productTypes,
     productStatuses,
     customerTypes,
@@ -38,6 +39,7 @@ export default function ProductEdit({
         product_group_id: product.product_group_id,
         drug_category_id: product.drug_category_id ?? '',
         drug_class_id: product.drug_class_id ?? '',
+        shelf_ids: product.shelves.map((shelf) => shelf.id),
     });
 
     const submit = (e) => {
@@ -62,6 +64,7 @@ export default function ProductEdit({
             title="Edit Produk"
             product={product}
             units={units}
+            shelves={shelves}
             productTypes={productTypes}
             productStatuses={productStatuses}
             customerTypes={customerTypes}

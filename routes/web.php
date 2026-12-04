@@ -203,6 +203,7 @@ Route::group(['middleware' => ['auth']], function () {
         Route::resource('drug-classes', \App\Http\Controllers\DrugClassController::class)->except('show');
         Route::resource('drug-categories', \App\Http\Controllers\DrugCategoryController::class)->except('show');
         Route::resource('units', \App\Http\Controllers\UnitController::class)->except('show');
+        Route::resource('shelves', \App\Http\Controllers\ShelfController::class)->except('show');
         Route::resource('customer-types', \App\Http\Controllers\CustomerTypeController::class)->except('show');
         Route::resource('payment-methods', \App\Http\Controllers\PaymentMethodController::class)->except('show');
     });

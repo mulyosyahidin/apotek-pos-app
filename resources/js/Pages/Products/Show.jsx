@@ -279,6 +279,15 @@ export default function ProductShow({
                             )}
                         </DetailValue>
                     </DetailSection>
+                    <DetailSection title="Lokasi">
+                        <DetailValue label="Etalase">
+                            {product.shelves.length === 0
+                                ? 'Belum ditandai'
+                                : product.shelves
+                                      .map((shelf) => shelf.name)
+                                      .join(', ')}
+                        </DetailValue>
+                    </DetailSection>
                     <DetailSection title="Kode Produk">
                         <DetailValue label="No. Batch Terakhir">
                             {product.batch_number || '—'}

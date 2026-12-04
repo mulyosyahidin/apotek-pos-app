@@ -7,6 +7,8 @@ import { Select } from '@/Components/Catalyst/select';
 import { Input } from '@/Components/Catalyst/input';
 import InputError from '@/Components/InputError';
 import { Button } from '@/Components/Catalyst/button';
+import { Checkbox, CheckboxField } from '@/Components/Catalyst/checkbox';
+import { Label } from '@/Components/Catalyst/fieldset';
 import ProductGroupSelect from '@/Pages/Products/Components/ProductGroupSelect';
 import PriceInput from '@/Pages/Products/Components/PriceInput';
 import SupplierSelect from '@/Pages/Products/Components/SupplierSelect';
@@ -54,6 +56,7 @@ export default function ProductForm({
     title,
     product,
     units,
+    shelves = [],
     productTypes,
     productStatuses,
     customerTypes,
@@ -123,6 +126,20 @@ export default function ProductForm({
             />
         </div>
     );
+
+    const shelfIds = data.shelf_ids ?? [];
+    const toggleShelf = (id, checked) =>
+        setData(
+            'shelf_ids',
+            checked
+                ? [...shelfIds, id]
+                : shelfIds.filter((shelfId) => shelfId !== id),
+        );
+    const shelfError =
+        errors.shelf_ids ??
+        Object.entries(errors).find(([key]) =>
+            key.startsWith('shelf_ids.'),
+        )?.[1];
 
     return (
         <>
@@ -244,6 +261,49 @@ export default function ProductForm({
                                     { type: 'date', ...batchLocked },
                                 )}
                             </div>
+                        </ProductSection>
+
+                        <ProductSection title="Lokasi Etalase">
+                            {shelves.length === 0 ? (
+                                <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                                    Belum ada etalase. Admin bisa menambahkannya
+                                    di menu Produk → Etalase.
+                                </p>
+                            ) : (
+                                <>
+                                    <p className="mb-4 text-xs text-zinc-500 dark:text-zinc-400">
+                                        Opsional. Tandai semua etalase tempat
+                                        produk ini dipajang, agar kasir mudah
+                                        menemukannya.
+                                    </p>
+                                    <div className="grid gap-x-5 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+                                        {shelves.map((shelf) => (
+                                            <CheckboxField key={shelf.id}>
+                                                <Checkbox
+                                                    name="shelf_ids"
+                                                    value={String(shelf.id)}
+                                                    checked={shelfIds.includes(
+                                                        shelf.id,
+                                                    )}
+                                                    onChange={(checked) =>
+                                                        toggleShelf(
+                                                            shelf.id,
+                                                            checked,
+                                                        )
+                                                    }
+                                                />
+                                                <Label>
+                                                    {shelf.name}
+                                                    {shelf.is_active
+                                                        ? ''
+                                                        : ' (nonaktif)'}
+                                                </Label>
+                                            </CheckboxField>
+                                        ))}
+                                    </div>
+                                </>
+                            )}
+                            <InputError message={shelfError} className="mt-2" />
                         </ProductSection>
 
                         <ProductSection title="Harga">

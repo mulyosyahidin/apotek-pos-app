@@ -29,6 +29,7 @@ import {
     HomeIcon,
     IdentificationIcon,
     InboxArrowDownIcon,
+    MapPinIcon,
     ScaleIcon,
     Squares2X2Icon,
     TagIcon,
@@ -321,6 +322,16 @@ export default function AdminLayout({ children }) {
                                 >
                                     <ScaleIcon />
                                     <SidebarLabel>Satuan</SidebarLabel>
+                                </SidebarItem>
+                            )}
+
+                            {isAdmin && (
+                                <SidebarItem
+                                    href={route('shelves.index')}
+                                    current={pathname.startsWith('/shelves')}
+                                >
+                                    <MapPinIcon />
+                                    <SidebarLabel>Etalase</SidebarLabel>
                                 </SidebarItem>
                             )}
                         </SidebarMenuSection>

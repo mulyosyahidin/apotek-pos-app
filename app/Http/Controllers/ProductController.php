@@ -13,6 +13,7 @@ use App\Models\DrugCategory;
 use App\Models\DrugClass;
 use App\Models\Product;
 use App\Models\ProductStockHistory;
+use App\Models\Shelf;
 use App\Models\Supplier;
 use App\Models\Unit;
 use Illuminate\Database\Eloquent\Collection;
@@ -37,6 +38,8 @@ class ProductController extends Controller
         $drugCategories = DrugCategory::ordered()->get(['id', 'name', 'is_active']);
         $drugClass = $this->optionFilter(request('drug_class'), $drugClasses);
         $drugCategory = $this->optionFilter(request('drug_category'), $drugCategories);
+        $shelves = Shelf::ordered()->get(['id', 'name', 'is_active']);
+        $shelf = $this->optionFilter(request('shelf'), $shelves);
         $suppliers = Supplier::orderBy('name')->orderBy('id')->get(['id', 'name']);
         $status = in_array($status, ProductStatus::values(), true) ? $status : null;
         $stock = in_array($stock, ['available', 'empty'], true) ? $stock : null;
@@ -65,6 +68,9 @@ class ProductController extends Controller
                 : $query->whereHas('suppliers', fn ($q) => $q->whereKey($supplier)))
             ->when($drugClass, fn ($query) => $this->filterDrugDetail($query, 'drug_class_id', $drugClass))
             ->when($drugCategory, fn ($query) => $this->filterDrugDetail($query, 'drug_category_id', $drugCategory))
+            ->when($shelf, fn ($query) => $shelf === 'none'
+                ? $query->whereDoesntHave('shelves')
+                : $query->whereHas('shelves', fn ($q) => $q->whereKey($shelf)))
             ->with('productGroup', 'supplier', 'prices')
             ->orderBy('id')
             ->paginate($perPage);
@@ -84,11 +90,12 @@ class ProductController extends Controller
             ],
             'success' => session('success'),
             'searchQuery' => $searchQuery,
-            'filters' => ['status' => $status, 'stock' => $stock, 'expiry' => $expiry, 'supplier' => $supplier, 'drug_class' => $drugClass, 'drug_category' => $drugCategory],
+            'filters' => ['status' => $status, 'stock' => $stock, 'expiry' => $expiry, 'supplier' => $supplier, 'drug_class' => $drugClass, 'drug_category' => $drugCategory, 'shelf' => $shelf],
             'statuses' => ProductStatus::labels(),
             'suppliers' => $suppliers,
             'drugClasses' => $drugClasses,
             'drugCategories' => $drugCategories,
+            'shelves' => $shelves,
             'customerTypes' => CustomerType::withOwnPrice(),
         ]);
     }
@@ -106,6 +113,7 @@ class ProductController extends Controller
             'suppliers' => $suppliers,
             ...$this->drugDetailOptions(),
             'units' => $this->unitOptions(),
+            'shelves' => $this->shelfOptions(),
             'productTypes' => $productTypes,
             'productStatuses' => $productStatuses,
             'customerTypes' => CustomerType::withOwnPrice(),
@@ -124,9 +132,10 @@ class ProductController extends Controller
             // The initial stock goes into the product's first batch (Product::booted).
             // It is allowed for pharmacies that start using the app with stock on
             // hand; afterwards stock only changes through sales and stock events.
-            $product = Product::create($request->except('prices'));
+            $product = Product::create($request->except('prices', 'shelf_ids'));
 
             $this->syncPrices($product, $request, $customerTypes);
+            $this->syncShelves($product, $request);
 
             if ((int) $product->stock > 0) {
                 ProductStockHistory::create([
@@ -153,6 +162,7 @@ class ProductController extends Controller
             'supplier',
             'productGroup',
             'unit',
+            'shelves:id,name',
             'drugClass',
             'drugCategory',
             'prices',
@@ -217,7 +227,7 @@ class ProductController extends Controller
      */
     public function edit(Product $product)
     {
-        $product->load('supplier', 'productGroup', 'unit', 'drugClass', 'drugCategory', 'prices');
+        $product->load('supplier', 'productGroup', 'unit', 'shelves:id', 'drugClass', 'drugCategory', 'prices');
         // With more than one batch, batch number, expiry and purchase price are
         // managed per batch (stock events) and are read-only in the form.
         $product->loadCount('batches');
@@ -231,6 +241,7 @@ class ProductController extends Controller
             'suppliers' => $suppliers,
             ...$this->drugDetailOptions($product),
             'units' => $this->unitOptions($product),
+            'shelves' => $this->shelfOptions($product),
             'productTypes' => $productTypes,
             'productStatuses' => $productStatuses,
             'customerTypes' => CustomerType::withOwnPrice(),
@@ -246,7 +257,7 @@ class ProductController extends Controller
         $customerTypes = $request->priceCustomerTypes();
 
         // Stock is not editable here: it only changes through sales and stock events.
-        $data = $request->except('prices', 'stock', 'original_stock');
+        $data = $request->except('prices', 'shelf_ids', 'stock', 'original_stock');
 
         $data['supplier_id'] = $data['supplier_id'] ?? $product->supplier_id;
         $data['product_group_id'] = $data['product_group_id'] ?? $product->product_group_id;
@@ -273,6 +284,7 @@ class ProductController extends Controller
             $locked->update($data);
 
             $this->syncPrices($locked, $request, $customerTypes);
+            $this->syncShelves($locked, $request);
         });
 
         \Cache::forget('product-'.$product->id);
@@ -291,10 +303,11 @@ class ProductController extends Controller
     }
 
     /**
-     * A product list filter on a drug detail: an id among the options,
-     * "none", or null when the value is missing or unknown.
+     * A product list filter on a master data option (drug class, drug
+     * category, shelf): an id among the options, "none", or null when the
+     * value is missing or unknown.
      *
-     * @param  Collection<int, DrugClass>|Collection<int, DrugCategory>  $options
+     * @param  Collection<int, DrugClass>|Collection<int, DrugCategory>|Collection<int, Shelf>  $options
      */
     private function optionFilter(mixed $value, Collection $options): ?string
     {
@@ -354,6 +367,36 @@ class ProductController extends Controller
             ->where(fn ($query) => $query->where('is_active', true)->when($currentId, fn ($q) => $q->orWhere('id', $currentId)))
             ->ordered()
             ->get(['id', 'name', 'is_active']);
+    }
+
+    /**
+     * The shelves the product form offers: the active ones, plus those the
+     * product is on if deactivated since.
+     *
+     * @return Collection<int, Shelf>
+     */
+    private function shelfOptions(?Product $product = null): Collection
+    {
+        $currentIds = $product?->shelves->pluck('id')->all() ?? [];
+
+        return Shelf::query()
+            ->where(fn ($query) => $query->where('is_active', true)->orWhereIn('id', $currentIds))
+            ->ordered()
+            ->get(['id', 'name', 'is_active']);
+    }
+
+    /**
+     * Put the product on the shelves sent by the form. Nothing changes when
+     * the request has no shelf_ids field, so a client that does not know
+     * about shelves cannot clear them.
+     */
+    private function syncShelves(Product $product, Request $request): void
+    {
+        if (! $request->exists('shelf_ids')) {
+            return;
+        }
+
+        $product->shelves()->sync($request->input('shelf_ids') ?? []);
     }
 
     /**

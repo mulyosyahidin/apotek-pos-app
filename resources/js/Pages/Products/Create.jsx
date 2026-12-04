@@ -4,6 +4,7 @@ import { useRef } from 'react';
 
 export default function ProductCreate({
     units,
+    shelves,
     productTypes,
     productStatuses,
     customerTypes,
@@ -29,6 +30,7 @@ export default function ProductCreate({
         product_group_id: '',
         drug_category_id: '',
         drug_class_id: '',
+        shelf_ids: [],
     });
 
     const supplierSelectRef = useRef(null);
@@ -58,6 +60,7 @@ export default function ProductCreate({
             productGroupSelectRef={productGroupSelectRef}
             supplierSelectRef={supplierSelectRef}
             units={units}
+            shelves={shelves}
             productTypes={productTypes}
             productStatuses={productStatuses}
             customerTypes={customerTypes}

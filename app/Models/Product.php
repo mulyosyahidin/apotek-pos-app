@@ -130,6 +130,18 @@ class Product extends Model
     }
 
     /**
+     * Get the shelves (etalase) the Product is displayed on, in their set order
+     *
+     * @return BelongsToMany<Shelf, $this>
+     */
+    public function shelves(): BelongsToMany
+    {
+        return $this->belongsToMany(Shelf::class)
+            ->orderBy('shelves.sort_order')
+            ->orderBy('shelves.name');
+    }
+
+    /**
      * Get all of the stock histories for the Product
      *
      * @return HasMany<ProductStockHistory, $this>

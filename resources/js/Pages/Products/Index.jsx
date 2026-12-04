@@ -47,6 +47,7 @@ export default function ProductsIndex({
     suppliers,
     drugClasses,
     drugCategories,
+    shelves,
     customerTypes,
 }) {
     const { auth } = usePage().props;
@@ -138,7 +139,7 @@ export default function ProductsIndex({
                         performSearch();
                     }}
                 >
-                    <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
+                    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                         <label className="min-w-0 text-sm text-zinc-600 dark:text-zinc-300">
                             Status Jual
                             <Select
@@ -250,6 +251,27 @@ export default function ProductsIndex({
                                         {drugCategory.is_active
                                             ? ''
                                             : ' (nonaktif)'}
+                                    </option>
+                                ))}
+                            </Select>
+                        </label>
+                        <label className="col-span-2 min-w-0 text-sm text-zinc-600 dark:text-zinc-300 sm:col-span-1">
+                            Etalase
+                            <Select
+                                className="mt-1"
+                                value={filters.shelf ?? ''}
+                                onChange={(event) =>
+                                    performSearch({
+                                        shelf: event.target.value || undefined,
+                                    })
+                                }
+                            >
+                                <option value="">Semua etalase</option>
+                                <option value="none">Belum ada etalase</option>
+                                {shelves.map((shelf) => (
+                                    <option key={shelf.id} value={shelf.id}>
+                                        {shelf.name}
+                                        {shelf.is_active ? '' : ' (nonaktif)'}
                                     </option>
                                 ))}
                             </Select>
