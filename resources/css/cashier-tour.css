@@ -1,0 +1,58 @@
+/* Popover of the cashier menu tour (driver.js). The extra class keeps these
+   rules ahead of the library's stylesheet. */
+.driver-popover.cashier-tour {
+    @apply max-w-[min(20rem,calc(100vw-2rem))] rounded-xl bg-white font-sans text-zinc-950 dark:bg-zinc-800 dark:text-white dark:ring-1 dark:ring-white/10;
+}
+
+.driver-popover.cashier-tour .driver-popover-title {
+    @apply pr-6 text-base font-semibold;
+}
+
+.driver-popover.cashier-tour .driver-popover-description {
+    @apply text-sm text-zinc-600 dark:text-zinc-300;
+}
+
+.driver-popover.cashier-tour .driver-popover-progress-text {
+    @apply whitespace-nowrap pr-3 text-xs text-zinc-500 dark:text-zinc-400;
+}
+
+.driver-popover.cashier-tour .driver-popover-navigation-btns {
+    @apply gap-1.5;
+}
+
+.driver-popover.cashier-tour .driver-popover-navigation-btns button {
+    @apply m-0 rounded-lg border-zinc-300 bg-white px-2.5 py-1.5 text-xs text-zinc-950 hover:bg-zinc-100 dark:border-white/15 dark:bg-zinc-800 dark:text-white dark:hover:bg-zinc-700;
+    text-shadow: none;
+}
+
+.driver-popover.cashier-tour
+    .driver-popover-navigation-btns
+    .driver-popover-next-btn {
+    @apply border-zinc-900 bg-zinc-900 text-white hover:bg-zinc-700 dark:border-white dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200;
+}
+
+.driver-popover.cashier-tour
+    .driver-popover-navigation-btns
+    .cashier-tour-skip {
+    @apply border-transparent text-zinc-500 dark:border-transparent dark:text-zinc-400;
+}
+
+.driver-popover.cashier-tour .driver-popover-close-btn {
+    @apply right-1 top-1 text-zinc-400 hover:text-zinc-950 dark:hover:text-white;
+}
+
+.driver-popover.cashier-tour .driver-popover-arrow-side-left {
+    @apply border-l-white dark:border-l-zinc-800;
+}
+
+.driver-popover.cashier-tour .driver-popover-arrow-side-right {
+    @apply border-r-white dark:border-r-zinc-800;
+}
+
+.driver-popover.cashier-tour .driver-popover-arrow-side-top {
+    @apply border-t-white dark:border-t-zinc-800;
+}
+
+.driver-popover.cashier-tour .driver-popover-arrow-side-bottom {
+    @apply border-b-white dark:border-b-zinc-800;
+}

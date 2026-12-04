@@ -69,10 +69,12 @@ class CashierUserController extends Controller
             'password.confirmed' => 'Konfirmasi password tidak sesuai',
         ]);
 
-        User::create([
+        // The admin vouches for the account, so its email counts as verified.
+        // forceFill: email_verified_at is not mass assignable.
+        (new User([
             ...$validated,
             'role' => UserRole::CASHIER,
-        ]);
+        ]))->forceFill(['email_verified_at' => now()])->save();
 
         return redirect()->route('cashiers.create')->with('success', 'Berhasil menambah data kasir');
     }

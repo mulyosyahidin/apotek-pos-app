@@ -123,6 +123,11 @@ Route::group(['middleware' => ['auth']], function () {
             });
     });
 
+    // The cashier skipped or finished the menu tour.
+    Route::post('/menu-tour/seen', [\App\Http\Controllers\MenuTourController::class, 'store'])
+        ->middleware('role:cashier')
+        ->name('menu-tour.seen');
+
     Route::middleware('role:admin')->group(function () {
         Route::patch('/expiry/follow-up', [\App\Http\Controllers\ExpiryController::class, 'followUp'])->name('expiry.follow-up');
 
