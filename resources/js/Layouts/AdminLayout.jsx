@@ -10,6 +10,7 @@ import {
     ArrowRightStartOnRectangleIcon,
     ChevronUpIcon,
     MoonIcon,
+    QuestionMarkCircleIcon,
     SunIcon,
     UserCircleIcon,
 } from '@heroicons/react/16/solid';
@@ -50,8 +51,14 @@ import {
     SidebarSection,
 } from '@/Components/Catalyst/sidebar';
 import { usePage } from '@inertiajs/react';
+import useCashierTour from '@/Layouts/Includes/useCashierTour';
 
-function AccountDropdownMenu({ anchor, isDarkMode, onSwitchMode }) {
+function AccountDropdownMenu({
+    anchor,
+    isDarkMode,
+    onSwitchMode,
+    onStartTour,
+}) {
     return (
         <DropdownMenu className="min-w-64" anchor={anchor}>
             <DropdownItem href={route('profile.edit')}>
@@ -62,6 +69,12 @@ function AccountDropdownMenu({ anchor, isDarkMode, onSwitchMode }) {
                 {isDarkMode ? <SunIcon /> : <MoonIcon />}
                 <DropdownLabel>Switch Mode</DropdownLabel>
             </DropdownItem>
+            {onStartTour && (
+                <DropdownItem onClick={onStartTour}>
+                    <QuestionMarkCircleIcon />
+                    <DropdownLabel>Tur Pengenalan</DropdownLabel>
+                </DropdownItem>
+            )}
             <DropdownItem href={route('logout')} as={'button'} method={'post'}>
                 <ArrowRightStartOnRectangleIcon />
                 <DropdownLabel>Keluar</DropdownLabel>
@@ -118,6 +131,8 @@ export default function AdminLayout({ children }) {
     const { auth, store, expiryAttentionCount } = usePage().props;
     const isAdmin = auth.user.role === 'admin';
     const [isDarkMode, setIsDarkMode] = useState(prefersDarkMode);
+    const [showSidebar, setShowSidebar] = useState(false);
+    const startTour = useCashierTour(auth.user, setShowSidebar);
 
     useEffect(() => {
         document.documentElement.classList.toggle('dark', isDarkMode);
@@ -132,12 +147,14 @@ export default function AdminLayout({ children }) {
 
     return (
         <SidebarLayout
+            showSidebar={showSidebar}
+            setShowSidebar={setShowSidebar}
             navbar={
                 <Navbar>
                     <NavbarSpacer />
                     <NavbarSection>
                         <Dropdown>
-                            <DropdownButton as={NavbarItem}>
+                            <DropdownButton as={NavbarItem} data-tour="account">
                                 <Avatar
                                     src={'/assets/images/user-1.jpg'}
                                     square
@@ -147,6 +164,7 @@ export default function AdminLayout({ children }) {
                                 anchor="bottom end"
                                 isDarkMode={isDarkMode}
                                 onSwitchMode={switchMode}
+                                onStartTour={startTour}
                             />
                         </Dropdown>
                     </NavbarSection>
@@ -183,6 +201,7 @@ export default function AdminLayout({ children }) {
                             items are all admin-only are hidden for cashiers. */}
                         <SidebarSection>
                             <SidebarItem
+                                data-tour="menu-pos"
                                 href={route('pos')}
                                 current={pathname === '/pos'}
                             >
@@ -205,6 +224,7 @@ export default function AdminLayout({ children }) {
                                 </SidebarItem>
                             ) : (
                                 <SidebarItem
+                                    data-tour="menu-my-transactions"
                                     href={route('my-transactions.index')}
                                     current={pathname.startsWith(
                                         '/my-transactions',
@@ -219,6 +239,7 @@ export default function AdminLayout({ children }) {
                         <SidebarSection>
                             <SidebarHeading>Produk</SidebarHeading>
                             <SidebarItem
+                                data-tour="menu-products"
                                 href={route('products.index')}
                                 current={pathname.startsWith('/products')}
                             >
@@ -227,6 +248,7 @@ export default function AdminLayout({ children }) {
                             </SidebarItem>
 
                             <SidebarItem
+                                data-tour="menu-product-groups"
                                 href={route('product-groups.index')}
                                 current={pathname.startsWith('/product-groups')}
                             >
@@ -248,6 +270,7 @@ export default function AdminLayout({ children }) {
                         <SidebarSection>
                             <SidebarHeading>Stok</SidebarHeading>
                             <SidebarItem
+                                data-tour="menu-stock-events"
                                 href={route('stock-events.index')}
                                 current={pathname.startsWith('/stock-events')}
                             >
@@ -256,6 +279,7 @@ export default function AdminLayout({ children }) {
                             </SidebarItem>
 
                             <SidebarItem
+                                data-tour="menu-stock-outs"
                                 href={route('stock-outs.index')}
                                 current={pathname.startsWith('/stock-outs')}
                             >
@@ -264,6 +288,7 @@ export default function AdminLayout({ children }) {
                             </SidebarItem>
 
                             <SidebarItem
+                                data-tour="menu-expiry"
                                 href={route('expiry.index')}
                                 current={pathname.startsWith('/expiry')}
                             >
@@ -282,6 +307,7 @@ export default function AdminLayout({ children }) {
                             </SidebarItem>
 
                             <SidebarItem
+                                data-tour="menu-stock-opnames"
                                 href={route('stock-opnames.index')}
                                 current={pathname.startsWith('/stock-opnames')}
                             >
@@ -348,7 +374,10 @@ export default function AdminLayout({ children }) {
 
                     <SidebarFooter className="max-lg:hidden">
                         <Dropdown>
-                            <DropdownButton as={SidebarItem}>
+                            <DropdownButton
+                                as={SidebarItem}
+                                data-tour="account"
+                            >
                                 <span className="flex min-w-0 items-center gap-3">
                                     <Avatar
                                         src={'/assets/images/user-1.jpg'}
@@ -371,6 +400,7 @@ export default function AdminLayout({ children }) {
                                 anchor="top start"
                                 isDarkMode={isDarkMode}
                                 onSwitchMode={switchMode}
+                                onStartTour={startTour}
                             />
                         </Dropdown>
                     </SidebarFooter>

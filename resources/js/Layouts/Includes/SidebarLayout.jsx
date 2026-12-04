@@ -1,5 +1,4 @@
 import * as Headless from '@headlessui/react';
-import { useState } from 'react';
 import { NavbarItem } from '@/Components/Catalyst/navbar';
 
 function OpenMenuIcon() {
@@ -45,9 +44,13 @@ function MobileSidebar({ open, close, children }) {
     );
 }
 
-export function SidebarLayout({ navbar, sidebar, children }) {
-    let [showSidebar, setShowSidebar] = useState(false);
-
+export function SidebarLayout({
+    navbar,
+    sidebar,
+    showSidebar,
+    setShowSidebar,
+    children,
+}) {
     return (
         <div className="relative isolate flex min-h-svh w-full bg-white dark:bg-zinc-900 max-lg:flex-col lg:bg-zinc-100 dark:lg:bg-zinc-950">
             {/* Sidebar on desktop */}
@@ -69,6 +72,7 @@ export function SidebarLayout({ navbar, sidebar, children }) {
                     <NavbarItem
                         onClick={() => setShowSidebar(true)}
                         aria-label="Open navigation"
+                        data-tour="menu-button"
                     >
                         <OpenMenuIcon />
                     </NavbarItem>
