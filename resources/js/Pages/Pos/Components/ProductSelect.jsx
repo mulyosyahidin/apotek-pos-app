@@ -6,7 +6,12 @@ import {
     useImperativeHandle,
 } from 'react';
 import { Input } from '@/Components/Catalyst/input.jsx';
-import { formatDate, formatRupiah, isExpired } from '@/utils.js';
+import {
+    formatDate,
+    formatRupiah,
+    formatStockBreakdown,
+    isExpired,
+} from '@/utils.js';
 
 // includeInactive: also list inactive products (goods receipt form, admin only).
 // hideStock: leave the stock out of the list (blind count in a stock opname).
@@ -146,8 +151,17 @@ const ProductSelect = forwardRef(
                                             )}{' '}
                                         </span>
                                     ))}
-                                    {!hideStock && `| Stok: ${item.stock} `}|
-                                    Expire:{' '}
+                                    {!hideStock &&
+                                        `| Stok: ${item.stock} ${item.unit}${
+                                            formatStockBreakdown(
+                                                item.stock,
+                                                item.unit,
+                                                item.packages,
+                                            )
+                                                ? ` (${formatStockBreakdown(item.stock, item.unit, item.packages)})`
+                                                : ''
+                                        } `}
+                                    | Expire:{' '}
                                     {item.expire_date ? (
                                         <span
                                             className={

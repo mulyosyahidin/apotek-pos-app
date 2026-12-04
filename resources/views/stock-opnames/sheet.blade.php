@@ -32,6 +32,7 @@
         .box { border: 1px solid #8fa8a0; height: 13pt; }
         .expired { color: #b42318; font-weight: bold; }
         .tag { font-size: 6.5pt; color: #1d4ed8; }
+        .pack { font-size: 6.5pt; color: #4d665f; }
         .signatures { margin-top: 24pt; table-layout: fixed; page-break-inside: avoid; }
         .signatures td { padding: 0 10pt; text-align: center; }
         .signatures .line { border-top: 1px solid #4d665f; margin-top: 42pt; padding-top: 3pt; }
@@ -114,7 +115,13 @@
                 <tr class="{{ $firstOfProduct ? 'first' : '' }}">
                     <td>{{ $index + 1 }}</td>
                     {{-- The product name only on its first batch, so batches read as a group. --}}
-                    <td>{{ $firstOfProduct ? ($line->product?->name ?: 'Produk tidak tersedia') : '' }}</td>
+                    <td>
+                        {{ $firstOfProduct ? ($line->product?->name ?: 'Produk tidak tersedia') : '' }}
+                        {{-- Count in the base unit; the packages help convert. --}}
+                        @if ($firstOfProduct && $line->product?->packageList())
+                            <br><span class="pack">{{ collect($line->product->packageList())->map(fn ($package) => '1 '.$package['unit'].' = '.number_format($package['factor'], 0, ',', '.').' '.$line->product->unit?->name)->implode(', ') }}</span>
+                        @endif
+                    </td>
                     <td>{{ $firstOfProduct ? $line->product?->unit?->name : '' }}</td>
                     <td>
                         {{ $line->batch_number ?: '-' }}

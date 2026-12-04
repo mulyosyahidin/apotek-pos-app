@@ -148,6 +148,23 @@ class Product extends Model
      * 3 Tablet"; null when the product has no active package. Load unit and
      * packages.unit first.
      */
+    /**
+     * The active packages as the pages show them, largest first, e.g.
+     * [['unit' => 'Box', 'factor' => 100], ['unit' => 'Strip', 'factor' => 10]].
+     * Needs packages.unit loaded.
+     *
+     * @return list<array{unit: string, factor: int}>
+     */
+    public function packageList(): array
+    {
+        return $this->packages
+            ->where('is_active', true)
+            ->sortByDesc('factor')
+            ->map(fn (ProductUnit $package) => ['unit' => $package->unit->name, 'factor' => (int) $package->factor])
+            ->values()
+            ->all();
+    }
+
     public function stockBreakdown(): ?string
     {
         $packages = $this->packages->where('is_active', true)->sortByDesc('factor');

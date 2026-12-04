@@ -35,6 +35,7 @@ import {
     formatDateWithTime,
     formatRupiah,
     isExpired,
+    formatStockBreakdown,
 } from '@/utils.js';
 import { ArrowDownTrayIcon, PrinterIcon } from '@heroicons/react/16/solid';
 
@@ -127,6 +128,20 @@ function Difference({ value }) {
     );
 }
 
+// A count in the base unit spelled out in the product's packages.
+function Breakdown({ item, quantity }) {
+    const text =
+        quantity === '' || quantity === null || quantity === undefined
+            ? null
+            : formatStockBreakdown(quantity, item.unit, item.packages);
+
+    return text ? (
+        <span className="mt-1 block text-xs font-normal text-zinc-500 dark:text-zinc-400">
+            = {text}
+        </span>
+    ) : null;
+}
+
 /**
  * One batch to count. Saves on Enter (then moves to the next row) or when the
  * field loses focus with a changed value.
@@ -210,6 +225,7 @@ function CountRow({ event, item, index, isAdmin, isDraft, onRemove }) {
             {isAdmin && (
                 <TableCell className="text-right tabular-nums">
                     {shownSystem ?? '—'}
+                    <Breakdown item={item} quantity={shownSystem} />
                 </TableCell>
             )}
             <TableCell className="w-32">
@@ -236,6 +252,7 @@ function CountRow({ event, item, index, isAdmin, isDraft, onRemove }) {
                         {item.counted_stock ?? '—'}
                     </span>
                 )}
+                <Breakdown item={item} quantity={counted} />
             </TableCell>
             <TableCell className="min-w-40">
                 {isDraft ? (
@@ -491,6 +508,7 @@ export default function StockOpnameShow({
                         id: item.product_id,
                         name: item.product_name,
                         unit: item.unit,
+                        packages: item.packages,
                         status: item.product_status,
                     },
                     items: [item],
@@ -1358,6 +1376,13 @@ function FragmentGroup({ group, columns, isDraft, onRemoveProduct, children }) {
                             {group.product.name}
                             <span className="ml-2 text-xs font-normal text-zinc-500 dark:text-zinc-400">
                                 {group.product.unit}
+                                {group.product.packages?.length > 0 &&
+                                    ` · hitung dalam ${group.product.unit}; ${group.product.packages
+                                        .map(
+                                            (pkg) =>
+                                                `1 ${pkg.unit} = ${pkg.factor.toLocaleString('id-ID')} ${group.product.unit}`,
+                                        )
+                                        .join(', ')}`}
                             </span>
                             {group.product.status === 'inactive' && (
                                 <span className="ml-2 text-xs font-medium text-yellow-700 dark:text-yellow-300">

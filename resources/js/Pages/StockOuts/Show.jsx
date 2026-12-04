@@ -35,6 +35,7 @@ import {
     formatDate,
     formatDateWithTime,
     formatRupiah,
+    formatStockBreakdown,
     isExpired,
 } from '@/utils.js';
 import { badgeClass, statusClass } from './status.js';
@@ -71,6 +72,24 @@ function Field({
             <InputError message={error} className="mt-2" />
         </div>
     );
+}
+
+// A line's quantity in the base unit spelled out in the product's packages.
+function RowBreakdown({ row, quantity }) {
+    const text =
+        quantity === null || quantity === undefined || !row.product
+            ? null
+            : formatStockBreakdown(
+                  quantity,
+                  row.product.unit,
+                  row.product.packages,
+              );
+
+    return text ? (
+        <span className="mt-1 block text-xs text-zinc-500 dark:text-zinc-400">
+            = {text}
+        </span>
+    ) : null;
 }
 
 function Section({ title, children }) {
@@ -915,6 +934,12 @@ export default function StockOutShow({
                                                     Stok saat ini:{' '}
                                                     {product.stock}{' '}
                                                     {product.unit}
+                                                    {formatStockBreakdown(
+                                                        product.stock,
+                                                        product.unit,
+                                                        product.packages,
+                                                    ) &&
+                                                        ` (= ${formatStockBreakdown(product.stock, product.unit, product.packages)})`}
                                                 </p>
                                             )}
                                         </Field>
@@ -976,7 +1001,11 @@ export default function StockOutShow({
                                             </Select>
                                         </Field>
                                         <Field
-                                            label="Jumlah"
+                                            label={
+                                                product
+                                                    ? `Jumlah (${product.unit})`
+                                                    : 'Jumlah'
+                                            }
                                             htmlFor="quantity"
                                             error={item.errors.quantity}
                                         >
@@ -998,6 +1027,23 @@ export default function StockOutShow({
                                                     )
                                                 }
                                             />
+                                            {product &&
+                                                Number(item.data.quantity) >
+                                                    0 &&
+                                                formatStockBreakdown(
+                                                    item.data.quantity,
+                                                    product.unit,
+                                                    product.packages,
+                                                ) && (
+                                                    <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                                                        ={' '}
+                                                        {formatStockBreakdown(
+                                                            item.data.quantity,
+                                                            product.unit,
+                                                            product.packages,
+                                                        )}
+                                                    </p>
+                                                )}
                                             <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                                                 Kosongkan untuk mengeluarkan
                                                 seluruh stok batch.
@@ -1118,6 +1164,12 @@ export default function StockOutShow({
                                                     {isOpen && (
                                                         <TableCell className="text-right">
                                                             {row.batch_stock}
+                                                            <RowBreakdown
+                                                                row={row}
+                                                                quantity={
+                                                                    row.batch_stock
+                                                                }
+                                                            />
                                                         </TableCell>
                                                     )}
                                                     <TableCell className="text-right">
@@ -1159,6 +1211,12 @@ export default function StockOutShow({
                                                                     row.product
                                                                         ?.unit
                                                                 }
+                                                                <RowBreakdown
+                                                                    row={row}
+                                                                    quantity={
+                                                                        row.quantity
+                                                                    }
+                                                                />
                                                                 {short && (
                                                                     <p className="mt-1 text-xs font-medium text-red-600 dark:text-red-400">
                                                                         Melebihi

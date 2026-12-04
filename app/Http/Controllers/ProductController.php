@@ -76,7 +76,14 @@ class ProductController extends Controller
             ->when($shelf, fn ($query) => $shelf === 'none'
                 ? $query->whereDoesntHave('shelves')
                 : $query->whereHas('shelves', fn ($q) => $q->whereKey($shelf)))
-            ->with('productGroup', 'supplier', 'prices')
+            ->with([
+                'productGroup',
+                'supplier',
+                'prices',
+                'unit:id,name',
+                // To spell the stock out in packages, e.g. "6 Box, 5 Strip".
+                'packages' => fn ($query) => $query->where('is_active', true)->with('unit:id,name'),
+            ])
             ->orderBy('id')
             ->paginate($perPage);
 

@@ -22,7 +22,12 @@ import {
     TableHeader,
     TableRow,
 } from '@/Components/Catalyst/table';
-import { formatDate, formatRupiah, limitText } from '@/utils.js';
+import {
+    formatDate,
+    formatRupiah,
+    formatStockBreakdown,
+    limitText,
+} from '@/utils.js';
 import {
     Dialog,
     DialogActions,
@@ -386,7 +391,24 @@ export default function ProductsIndex({
                                                 )}
                                             </TableCell>
                                             <TableCell className="text-zinc-500 dark:text-zinc-400">
-                                                {item.stock}
+                                                {item.stock} {item.unit?.name}
+                                                {item.packages?.length > 0 && (
+                                                    <span className="mt-1 block text-xs">
+                                                        ={' '}
+                                                        {formatStockBreakdown(
+                                                            item.stock,
+                                                            item.unit?.name,
+                                                            item.packages.map(
+                                                                (pkg) => ({
+                                                                    unit: pkg
+                                                                        .unit
+                                                                        ?.name,
+                                                                    factor: pkg.factor,
+                                                                }),
+                                                            ),
+                                                        )}
+                                                    </span>
+                                                )}
                                             </TableCell>
                                             {isAdmin && (
                                                 <TableCell className="text-zinc-500 dark:text-zinc-400">
