@@ -35,7 +35,7 @@ export default function UpdateProfileInformation({ className = '' }) {
 
             <form onSubmit={submit} className="mt-6 space-y-6">
                 <div>
-                    <InputLabel htmlFor="name" value="Nama" />
+                    <InputLabel htmlFor="name" value="Nama" required />
 
                     <TextInput
                         id="name"
@@ -51,7 +51,7 @@ export default function UpdateProfileInformation({ className = '' }) {
                 </div>
 
                 <div>
-                    <InputLabel htmlFor="email" value="Email" />
+                    <InputLabel htmlFor="email" value="Email" required />
 
                     <TextInput
                         id="email"

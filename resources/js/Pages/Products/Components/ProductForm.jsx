@@ -1,3 +1,4 @@
+import RequiredMark from '@/Components/RequiredMark';
 import { Head } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import BackButton from '@/Components/BackButton';
@@ -65,13 +66,19 @@ export default function ProductForm({
           }
         : {};
 
-    const field = (name, label, Control = Input, { hint, ...props } = {}) => (
+    const field = (
+        name,
+        label,
+        Control = Input,
+        { hint, mark = false, ...props } = {},
+    ) => (
         <div className="min-w-0">
             <label
                 htmlFor={name}
                 className="mb-2 block text-sm font-medium text-zinc-900 dark:text-zinc-100"
             >
                 {label}
+                {mark && <RequiredMark />}
             </label>
             <Control
                 id={name}
@@ -126,12 +133,14 @@ export default function ProductForm({
                                     {field('name', 'Nama Barang')}
                                 </div>
                                 {field('type', 'Jenis', Select, {
+                                    mark: true,
                                     children: selectOptions(
                                         productTypes,
                                         'Pilih Jenis',
                                     ),
                                 })}
                                 {field('status', 'Status Jual', Select, {
+                                    mark: true,
                                     children: selectOptions(
                                         productStatuses,
                                         'Pilih Status Jual',
@@ -165,10 +174,12 @@ export default function ProductForm({
                                     </div>
                                 ) : (
                                     field('stock', 'Stok', Input, {
+                                        mark: true,
                                         type: 'number',
                                     })
                                 )}
                                 {field('unit', 'Satuan', Select, {
+                                    mark: true,
                                     children: selectOptions(
                                         productUnits,
                                         'Pilih Satuan',
@@ -193,7 +204,7 @@ export default function ProductForm({
                                         ? 'Harga Beli Terakhir'
                                         : 'Harga Beli',
                                     PriceInput,
-                                    batchLocked,
+                                    { ...batchLocked, mark: !multiBatch },
                                 )}
                             </div>
                             <SellPriceFields
@@ -204,14 +215,9 @@ export default function ProductForm({
                                 generalPrice={data.general_sell_price}
                                 generalField={field(
                                     'general_sell_price',
-                                    <>
-                                        Harga Jual Umum{' '}
-                                        <span className="font-bold text-red-500">
-                                            *
-                                        </span>
-                                    </>,
+                                    'Harga Jual Umum',
                                     PriceInput,
-                                    { required: true },
+                                    { mark: true, required: true },
                                 )}
                             />
                         </ProductSection>
@@ -224,6 +230,7 @@ export default function ProductForm({
                                         className="mb-2 block text-sm font-medium text-zinc-900 dark:text-zinc-100"
                                     >
                                         Grup Produk
+                                        {!product && <RequiredMark />}
                                     </label>
                                     {product?.product_group?.name && (
                                         <p className="mb-2 break-words rounded-md bg-zinc-100 px-3 py-2 text-sm text-zinc-700 dark:bg-white/5 dark:text-zinc-300">
@@ -254,6 +261,7 @@ export default function ProductForm({
                                         className="mb-2 block text-sm font-medium text-zinc-900 dark:text-zinc-100"
                                     >
                                         Supplier
+                                        {!product && <RequiredMark />}
                                     </label>
                                     {product?.supplier?.name && (
                                         <p className="mb-2 break-words rounded-md bg-zinc-100 px-3 py-2 text-sm text-zinc-700 dark:bg-white/5 dark:text-zinc-300">
@@ -289,9 +297,11 @@ export default function ProductForm({
                                         ? 'No. Batch Terakhir'
                                         : 'Nomor Batch',
                                     Input,
-                                    batchLocked,
+                                    { ...batchLocked, mark: !multiBatch },
                                 )}
-                                {field('pbf_number', 'Nomor PBF')}
+                                {field('pbf_number', 'Nomor PBF', Input, {
+                                    mark: true,
+                                })}
                                 {field('barcode_content', 'Barcode')}
                             </div>
                         </ProductSection>

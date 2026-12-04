@@ -1,3 +1,4 @@
+import RequiredMark from '@/Components/RequiredMark';
 import { Head, useForm } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import BackButton from '@/Components/BackButton';
@@ -58,10 +59,7 @@ export default function ProductGroupsEdit({
                         <section className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
                             <div className="space-y-1">
                                 <Subheading>
-                                    Nama{' '}
-                                    <span className="font-bold text-red-500">
-                                        *
-                                    </span>
+                                    Nama <RequiredMark />
                                 </Subheading>
                             </div>
                             <div>

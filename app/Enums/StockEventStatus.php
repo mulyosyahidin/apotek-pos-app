@@ -9,8 +9,8 @@ enum StockEventStatus: string
     use EnumToArray;
 
     case DRAFT = 'draft';
-    // Goods receipt only: entered by a cashier, waiting for an admin to fill in
-    // the purchase prices and approve it.
+    // Goods receipt and stock out: entered by a cashier, waiting for an admin
+    // to approve it (for a receipt, after filling in the purchase prices).
     case WAITING_APPROVAL = 'waiting_approval';
     // Stock opname only: counted and waiting for an admin to review it.
     case IN_REVIEW = 'in_review';

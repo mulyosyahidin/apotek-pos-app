@@ -4,11 +4,15 @@ namespace App\Models;
 
 use App\Enums\StockEventStatus;
 use App\Enums\StockEventType;
+use App\Enums\StockOutReason;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * @property array<string, mixed>|null $disposal Cast by casts().
+ */
 class StockEvent extends Model
 {
     /**
@@ -17,6 +21,7 @@ class StockEvent extends Model
     protected $fillable = [
         'number',
         'type',
+        'reason',
         'status',
         'draft_type',
         'user_id',
@@ -24,6 +29,7 @@ class StockEvent extends Model
         'reference_number',
         'event_date',
         'note',
+        'disposal',
         'completed_at',
         'review_requested_at',
         'review_requested_by',
@@ -34,6 +40,9 @@ class StockEvent extends Model
     {
         return [
             'review_requested_at' => 'datetime',
+            // Stock out with reason disposal: {method, place, pharmacist_name,
+            // pharmacist_license, witnesses: [{name, position}]}.
+            'disposal' => 'array',
         ];
     }
 
@@ -53,17 +62,52 @@ class StockEvent extends Model
 
     /**
      * The draft_type value that keeps a user to one open event of a type.
-     * Goods receipts are per user (each cashier works on their own); other
-     * types allow one open event for the whole store.
+     * Goods receipts and stock outs are per user (each cashier works on their
+     * own); a stock opname is one open event for the whole store.
      */
     public static function draftKey(StockEventType $type, int $userId): string
     {
         // Every type must say how its drafts are scoped (a new type fails here).
         return match ($type) {
-            StockEventType::RECEIPT => $type->value.':'.$userId,
+            StockEventType::RECEIPT, StockEventType::STOCK_OUT => $type->value.':'.$userId,
             // One stock opname at a time for the whole store (sales are held for it).
             StockEventType::STOCK_OPNAME => $type->value,
         };
+    }
+
+    /**
+     * The reason of a stock out, null while a draft has none yet.
+     */
+    public function stockOutReason(): ?StockOutReason
+    {
+        return $this->reason === null ? null : StockOutReason::tryFrom($this->reason);
+    }
+
+    /**
+     * What a destruction report still lacks before it can be printed: the
+     * place, the responsible pharmacist and at least one witness. The
+     * destruction itself may be completed without them.
+     *
+     * @return list<string>
+     */
+    public function disposalReportMissing(): array
+    {
+        $disposal = $this->disposal ?? [];
+        $missing = [];
+
+        if (blank($disposal['place'] ?? null)) {
+            $missing[] = 'tempat pemusnahan';
+        }
+
+        if (blank($disposal['pharmacist_name'] ?? null)) {
+            $missing[] = 'apoteker penanggung jawab';
+        }
+
+        if (! collect($disposal['witnesses'] ?? [])->contains(fn ($witness) => filled($witness['name'] ?? null))) {
+            $missing[] = 'saksi';
+        }
+
+        return $missing;
     }
 
     public function isDraft(): bool
@@ -72,7 +116,8 @@ class StockEvent extends Model
     }
 
     /**
-     * Goods receipt submitted by a cashier, waiting for an admin's approval.
+     * Goods receipt or stock out submitted by a cashier, waiting for an
+     * admin's approval.
      */
     public function isWaitingApproval(): bool
     {
@@ -88,8 +133,8 @@ class StockEvent extends Model
     }
 
     /**
-     * Not completed or cancelled yet: a draft, a goods receipt waiting for
-     * approval, or a stock opname in review.
+     * Not completed or cancelled yet: a draft, a goods receipt or stock out
+     * waiting for approval, or a stock opname in review.
      */
     public function isOpen(): bool
     {

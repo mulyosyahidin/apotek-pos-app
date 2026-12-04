@@ -1,3 +1,4 @@
+import RequiredMark from '@/Components/RequiredMark';
 import clsx from 'clsx';
 import { useEffect, useMemo, useRef } from 'react';
 import { PhotoIcon } from '@heroicons/react/24/outline';
@@ -12,9 +13,7 @@ export function SettingRow({ title, required = false, description, children }) {
             <div className="space-y-1">
                 <Subheading>
                     {title}
-                    {required && (
-                        <span className="font-bold text-red-500"> *</span>
-                    )}
+                    {required && <RequiredMark />}
                 </Subheading>
                 <Text>{description}</Text>
             </div>

@@ -4,8 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Enums\BatchReturnStatus;
 use App\Enums\ExpiryGroup;
+use App\Enums\StockEventStatus;
+use App\Enums\StockEventType;
 use App\Enums\UserRole;
 use App\Models\ProductBatch;
+use App\Models\StockEventItem;
 use App\Models\Supplier;
 use App\Services\ExpiryMonitor;
 use App\Services\ExpirySettings;
@@ -64,6 +67,28 @@ class ExpiryController extends Controller
         $page = min(max(1, (int) $request->query('page', '1')), $totalPages);
 
         $items = $rows->forPage($page, $perPage)->values();
+
+        // Batches already in an open stock out (e.g. put up for destruction),
+        // so they are not added twice. A cashier can only open their own.
+        $openStockOuts = StockEventItem::query()
+            ->join('stock_events', 'stock_events.id', '=', 'stock_event_items.stock_event_id')
+            ->where('stock_events.type', StockEventType::STOCK_OUT->value)
+            ->whereIn('stock_events.status', [StockEventStatus::DRAFT->value, StockEventStatus::WAITING_APPROVAL->value])
+            ->whereIn('stock_event_items.product_batch_id', $items->pluck('id'))
+            // Plain rows: the columns come from both tables.
+            ->toBase()
+            ->get(['stock_event_items.product_batch_id', 'stock_events.id', 'stock_events.number', 'stock_events.user_id'])
+            ->keyBy('product_batch_id');
+
+        $items = $items->map(function (array $row) use ($openStockOuts, $isAdmin, $request) {
+            $stockOut = $openStockOuts->get($row['id']);
+
+            return $row + ['stock_out' => $stockOut ? [
+                'id' => $stockOut->id,
+                'number' => $stockOut->number,
+                'can_open' => $isAdmin || $stockOut->user_id === $request->user()->id,
+            ] : null];
+        });
 
         // Purchase prices and the money at risk are for admins only.
         if (! $isAdmin) {

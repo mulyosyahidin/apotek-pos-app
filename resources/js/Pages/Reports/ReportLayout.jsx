@@ -1,3 +1,4 @@
+import RequiredMark from '@/Components/RequiredMark';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { ArrowDownTrayIcon, FunnelIcon } from '@heroicons/react/24/outline';
@@ -197,6 +198,7 @@ export default function ReportLayout({
                                         className="block text-sm font-medium text-gray-700 dark:text-zinc-300"
                                     >
                                         Tanggal Mulai
+                                        <RequiredMark />
                                     </label>
                                     <input
                                         type="date"
@@ -215,6 +217,7 @@ export default function ReportLayout({
                                         className="block text-sm font-medium text-gray-700 dark:text-zinc-300"
                                     >
                                         Tanggal Akhir
+                                        <RequiredMark />
                                     </label>
                                     <input
                                         type="date"

@@ -27,3 +27,4 @@ yarn-error.log
 
 # Brand assets (logo files), kept locally
 /docs/branding/
+.DS_Store
