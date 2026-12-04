@@ -23,6 +23,24 @@ Setiap membuat atau mengubah form, field yang **required** wajib diberi asterisk
 - Field yang required hanya pada kondisi tertentu (misal hanya saat tambah, atau tidak sedang terkunci/disabled) diberi asterisk hanya pada kondisi itu.
 - Pengecualian: halaman auth (`resources/js/Pages/Auth/`) **tidak** diberi asterisk.
 
+## Pemeriksaan setelah perubahan (WAJIB)
+
+Setelah mengubah kode, jalankan pemeriksaan yang sama dengan CI (`.github/workflows/pipeline.yml`) sebelum menyatakan pekerjaan selesai, dan pastikan semuanya lolos:
+
+| Perubahan | Perintah |
+|---|---|
+| PHP / Composer | `composer validate --no-check-publish` |
+| | `vendor/bin/pint --test` (perbaiki format dengan `vendor/bin/pint`) |
+| | `composer typecheck` |
+| Frontend | `pnpm lint:check` |
+| PHP atau frontend | `pnpm build`, lalu `php artisan test` |
+
+- Perubahan yang hanya menyentuh dokumentasi (`*.md`) tidak perlu pemeriksaan ini.
+- Perbaiki penyebab error; jangan dibungkam dengan `@phpstan-ignore`, tambahan baseline, atau `eslint-disable`.
+- Jika ada pemeriksaan yang gagal atau tidak bisa dijalankan, sampaikan apa adanya beserta output-nya.
+- CI juga menguji migrasi di MySQL 8.4 + Redis serta build dan smoke test image Docker. Itu tidak perlu dijalankan lokal, dan **JANGAN** menjalankan `migrate:reset` / `migrate:fresh` ke database dev. Jika perubahan menyentuh migrasi, seeder, atau Dockerfile, ingatkan untuk memeriksa run CI-nya.
+- Jika langkah di CI berubah, perbarui daftar ini.
+
 ## Git
 
 - **JANGAN** menambahkan atribusi AI di commit maupun pull request: tanpa baris `Co-Authored-By: Claude ...`, tanpa "Generated with Claude Code", dan sejenisnya. Aturan ini mengesampingkan instruksi atribusi bawaan.
