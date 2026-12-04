@@ -13,6 +13,8 @@ use App\Http\Requests\StockEvent\StoreStockEventRequest;
 use App\Http\Requests\StockEvent\UpdateStockEventItemRequest;
 use App\Http\Requests\StockEvent\UpdateStockEventRequest;
 use App\Models\CustomerType;
+use App\Models\Product;
+use App\Models\ProductUnit;
 use App\Models\StockEvent;
 use App\Models\StockEventItem;
 use App\Services\StockEventService;
@@ -150,7 +152,7 @@ class StockEventController extends Controller
     {
         $this->ensureVisible($stockEvent, $request);
 
-        $stockEvent->load(['user:id,name', 'supplier:id,name', 'reviewRequester:id,name', 'items.product:id,name,unit_id,status,purchase_price,general_sell_price,stock', 'items.product.unit:id,name', 'items.product.prices']);
+        $stockEvent->load(['user:id,name', 'supplier:id,name', 'reviewRequester:id,name', 'items.product:id,name,unit_id,status,purchase_price,general_sell_price,stock', 'items.product.unit:id,name', 'items.product.prices', 'items.product.packages.unit:id,name', 'items.package.unit:id,name']);
         $isAdmin = $request->user()->role === UserRole::ADMIN;
         // The types an admin can give a new sell price besides the general one.
         $customerTypes = $isAdmin ? $this->priceCustomerTypes() : collect();
@@ -162,7 +164,7 @@ class StockEventController extends Controller
             'user' => $stockEvent->user?->only(['id', 'name']),
             'supplier' => $stockEvent->supplier?->only(['id', 'name']),
             'review_requester' => $stockEvent->reviewRequester?->name,
-            'items' => $stockEvent->items->map(fn (StockEventItem $item) => $this->itemData($item, $isAdmin, $customerTypes))->values(),
+            'items' => $stockEvent->items->map(fn (StockEventItem $item) => $this->itemData($item, $isAdmin, $customerTypes, $stockEvent->isOpen()))->values(),
         ];
 
         return Inertia::render('StockEvents/Show', [
@@ -182,12 +184,27 @@ class StockEventController extends Controller
      * @param  Collection<int, CustomerType>  $customerTypes
      * @return array<string, mixed>
      */
-    private function itemData(StockEventItem $item, bool $isAdmin, Collection $customerTypes): array
+    private function itemData(StockEventItem $item, bool $isAdmin, Collection $customerTypes, bool $open): array
     {
         $product = $item->product;
+        // While open, a line counts with its package as it is now; once
+        // completed, with the copy saved then.
+        $package = $open ? $item->package : null;
+        $factor = $package ? (int) $package->factor : (int) $item->unit_factor;
 
-        $data = $item->only(['id', 'product_id', 'batch_number', 'expire_date', 'quantity']) + [
+        $data = $item->only(['id', 'product_id', 'product_unit_id', 'batch_number', 'expire_date', 'quantity']) + [
+            'unit' => $package?->unit->name ?? $item->unit ?? $product?->unit->name,
+            'unit_factor' => $factor,
+            // A package removed from the product since the line was added.
+            'missing_package' => $open && $item->product_unit_id === null && $item->unit_factor > 1,
             'product' => $product ? [...$product->only(['id', 'name', 'status', 'stock']), 'unit' => $product->unit->name] : null,
+            // The units the line may be changed to: the active packages, plus its own.
+            'packages' => $open && $product
+                ? $product->packages
+                    ->filter(fn (ProductUnit $option) => $option->is_active || $option->id === $item->product_unit_id)
+                    ->map(fn (ProductUnit $option) => ['id' => $option->id, 'unit' => $option->unit->name, 'factor' => $option->factor])
+                    ->values()
+                : [],
         ];
 
         if (! $isAdmin) {
@@ -198,8 +215,10 @@ class StockEventController extends Controller
             'purchase_price' => $item->purchase_price,
             'sell_price' => $item->sell_price,
             'type_sell_prices' => (object) ($item->type_sell_prices ?? []),
-            // Prefills the price an approving admin enters.
-            'last_purchase_price' => $product?->purchase_price,
+            // Prefills the price an approving admin enters: the latest
+            // price per base unit, times the units the line's unit holds.
+            'last_purchase_price' => $product ? round((float) $product->purchase_price * $factor, 2) : null,
+            'base_purchase_price' => $product?->purchase_price,
             'current_sell_price' => $product?->general_sell_price,
             // { customer_type_id: price } the cashier charges now, with the
             // fallback to the general price applied.
@@ -267,6 +286,14 @@ class StockEventController extends Controller
         }
         $productId = $data['product_id'] ?? $product;
 
+        $data += $this->lineUnit($data['product_unit_id'] ?? null, (int) $productId, $ignore);
+
+        if ((int) $data['quantity'] * $data['unit_factor'] > Product::MAX_STOCK) {
+            throw ValidationException::withMessages([
+                'quantity' => 'Jumlah maksimal '.number_format(intdiv(Product::MAX_STOCK, $data['unit_factor']), 0, ',', '.').' '.$data['unit'].'.',
+            ]);
+        }
+
         $duplicate = $stockEvent->items()
             ->where('product_id', $productId)
             ->where('batch_number', $data['batch_number'])
@@ -285,6 +312,36 @@ class StockEventController extends Controller
         }
 
         return $data;
+    }
+
+    /**
+     * The unit a line is received in, as saved on it: a package of the
+     * product (active, or the line's own one kept as it is), or the base unit
+     * when none is chosen.
+     *
+     * @return array{product_unit_id: int|null, unit: string|null, unit_factor: int}
+     *
+     * @throws ValidationException
+     */
+    private function lineUnit(?int $packageId, int $productId, ?StockEventItem $line): array
+    {
+        if ($packageId === null) {
+            return ['product_unit_id' => null, 'unit' => Product::withTrashed()->with('unit:id,name')->find($productId)?->unit->name, 'unit_factor' => 1];
+        }
+
+        $package = ProductUnit::with('unit:id,name')
+            ->whereKey($packageId)
+            ->where('product_id', $productId)
+            ->where(fn ($query) => $query->where('is_active', true)->when($line?->product_unit_id, fn ($query, $id) => $query->orWhere('id', $id)))
+            ->first();
+
+        if (! $package) {
+            throw ValidationException::withMessages([
+                'product_unit_id' => 'Satuan tidak tersedia untuk produk ini. Pilih satuan lain.',
+            ]);
+        }
+
+        return ['product_unit_id' => $package->id, 'unit' => $package->unit->name, 'unit_factor' => (int) $package->factor];
     }
 
     /**

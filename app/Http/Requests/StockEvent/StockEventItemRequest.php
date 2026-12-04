@@ -43,6 +43,9 @@ abstract class StockEventItemRequest extends FormRequest
         $isAdmin = $this->user()->role === UserRole::ADMIN;
 
         return [
+            // A package of the product, or empty for its base unit; checked
+            // against the product by the controller.
+            'product_unit_id' => 'nullable|integer',
             'batch_number' => 'required|string|max:32',
             'expire_date' => 'nullable|date|after:today',
             'quantity' => 'required|integer|min:1|max:'.Product::MAX_STOCK,
@@ -64,6 +67,7 @@ abstract class StockEventItemRequest extends FormRequest
             'sell_price.prohibited' => 'Harga jual diatur oleh admin',
             'product_id.required' => 'Pilih produk terlebih dahulu',
             'product_id.exists' => 'Produk tidak ditemukan',
+            'product_unit_id.integer' => 'Satuan tidak valid',
             'batch_number.required' => 'Nomor batch tidak boleh kosong',
             'batch_number.max' => 'Nomor batch maksimal 32 karakter',
             'expire_date.date' => 'Tanggal kedaluwarsa tidak valid',

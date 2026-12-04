@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\ProductBatch;
 use App\Models\ProductStockHistory;
 use App\Models\StockEvent;
+use App\Models\StockEventItem;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -71,7 +72,7 @@ class StockEventService
                 throw ValidationException::withMessages(['event' => 'Event ini sudah selesai atau dibatalkan.']);
             }
 
-            $items = $event->items()->orderBy('product_id')->orderBy('id')->get();
+            $items = $event->items()->with('package.unit:id,name', 'product:id,name')->orderBy('product_id')->orderBy('id')->get();
 
             if ($items->isEmpty()) {
                 throw ValidationException::withMessages(['event' => 'Tambahkan minimal satu barang sebelum menyelesaikan penerimaan.']);
@@ -88,10 +89,24 @@ class StockEventService
                     $changes['sell_price'] = $sellPrices[$item->id] === '' ? null : $sellPrices[$item->id];
                 }
 
+                // A line in a package counts with the package as it is now; a
+                // package removed from the product since leaves it unknown.
+                if ($item->package) {
+                    $changes['unit'] = $item->package->unit->name;
+                    $changes['unit_factor'] = $item->package->factor;
+                } elseif ($item->unit_factor > 1) {
+                    throw ValidationException::withMessages(['event' => 'Kemasan '.$item->unit.' produk '.$item->product?->name.' sudah dihapus dari produknya. Ubah satuan barisnya.']);
+                }
+
                 if ($changes) {
                     $item->update($changes);
                 }
             }
+
+            // A line's quantity and purchase price are per its unit; stock and
+            // batch prices are per base unit.
+            $baseQuantity = fn (StockEventItem $line): int => $line->quantity * $line->unit_factor;
+            $basePrice = fn (StockEventItem $line): float => round((float) $line->purchase_price / $line->unit_factor, 2);
 
             $unpriced = $items->whereNull('purchase_price')->count();
             if ($unpriced > 0) {
@@ -113,7 +128,7 @@ class StockEventService
 
                 $stockBefore = (int) $product->stock;
 
-                if ($stockBefore + $lines->sum('quantity') > Product::MAX_STOCK) {
+                if ($stockBefore + $lines->sum($baseQuantity) > Product::MAX_STOCK) {
                     throw ValidationException::withMessages(['event' => 'Stok produk '.$product->name.' akan melebihi '.number_format(Product::MAX_STOCK, 0, ',', '.').' setelah penerimaan ini.']);
                 }
 
@@ -133,16 +148,16 @@ class StockEventService
                     if ($batch) {
                         // Newly received goods need their own return follow-up.
                         $batch->update([
-                            'stock' => $batch->stock + $line->quantity,
-                            'purchase_price' => $line->purchase_price,
+                            'stock' => $batch->stock + $baseQuantity($line),
+                            'purchase_price' => $basePrice($line),
                         ] + ProductBatch::NO_RETURN_FOLLOW_UP);
                     } else {
                         $batch = ProductBatch::create([
                             'product_id' => $product->id,
                             'batch_number' => $line->batch_number,
                             'expire_date' => $line->expire_date,
-                            'stock' => $line->quantity,
-                            'purchase_price' => $line->purchase_price,
+                            'stock' => $baseQuantity($line),
+                            'purchase_price' => $basePrice($line),
                         ]);
                         $newBatchLines->push($line);
                     }
@@ -156,10 +171,10 @@ class StockEventService
                 // one, and among those the highest purchase price (so margins are
                 // never overstated); on a tie the later line.
                 $main = ($newBatchLines->isNotEmpty() ? $newBatchLines : $lines)->reduce(
-                    fn ($best, $line) => $best === null || (float) $line->purchase_price >= (float) $best->purchase_price ? $line : $best,
+                    fn ($best, $line) => $best === null || $basePrice($line) >= $basePrice($best) ? $line : $best,
                 );
                 $product->batch_number = $main->batch_number;
-                $product->purchase_price = $main->purchase_price;
+                $product->purchase_price = $basePrice($main);
 
                 $sellPrice = $lines->last(fn ($line) => $line->sell_price !== null)?->sell_price;
                 if ($sellPrice !== null) {

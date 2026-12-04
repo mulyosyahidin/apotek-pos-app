@@ -17,6 +17,9 @@ class StockEventItem extends Model
         'stock_event_id',
         'product_id',
         'product_batch_id',
+        'product_unit_id',
+        'unit',
+        'unit_factor',
         'batch_number',
         'expire_date',
         'quantity',
@@ -54,6 +57,17 @@ class StockEventItem extends Model
     public function batch(): BelongsTo
     {
         return $this->belongsTo(ProductBatch::class, 'product_batch_id');
+    }
+
+    /**
+     * The package the line is received in; null for the base unit, or when
+     * the package was removed from the product since (unit_factor tells).
+     *
+     * @return BelongsTo<ProductUnit, $this>
+     */
+    public function package(): BelongsTo
+    {
+        return $this->belongsTo(ProductUnit::class, 'product_unit_id');
     }
 
     /**
