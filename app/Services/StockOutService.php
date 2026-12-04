@@ -153,14 +153,14 @@ class StockOutService
                 $event->update(['reason' => StockOutReason::DISPOSAL->value]);
             }
 
-            $taken = $event->items()->pluck('product_batch_id')->filter()->flip();
+            $taken = $event->items()->pluck('product_batch_id')->filter();
             $batches = ProductBatch::with('product:id')->whereIn('id', $batchIds)->get()->keyBy('id');
             $added = 0;
 
             foreach ($batchIds as $id) {
                 $batch = $batches->get($id);
 
-                if (! $batch || $batch->product === null || (int) $batch->stock <= 0 || $taken->has($id)) {
+                if (! $batch || $batch->product === null || (int) $batch->stock <= 0 || $taken->contains($id)) {
                     continue;
                 }
 
@@ -172,7 +172,7 @@ class StockOutService
                     'quantity' => (int) $batch->stock,
                     'purchase_price' => null,
                 ]);
-                $taken->put($id, true);
+                $taken->push($id);
                 $added++;
             }
 

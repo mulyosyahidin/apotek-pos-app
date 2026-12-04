@@ -82,9 +82,9 @@ class StockOutController extends Controller
             'items' => collect($events->items())->map(fn (StockEvent $event) => $event->only([
                 'id', 'number', 'reason', 'status', 'event_date', 'items_count',
             ]) + [
-                'quantity' => (int) $event->quantity,
+                'quantity' => (int) $event->getAttribute('quantity'),
                 'user' => $event->user?->only(['id', 'name']),
-                ...($isAdmin ? ['loss_value' => (float) $event->loss_value] : []),
+                ...($isAdmin ? ['loss_value' => (float) $event->getAttribute('loss_value')] : []),
             ])->values(),
             'meta' => [
                 'current_page' => $events->currentPage(),
@@ -358,7 +358,7 @@ class StockOutController extends Controller
 
         $service->returnToSubmitter($stockEvent, $request->user(), $note);
 
-        return redirect()->back()->with('success', 'Barang keluar dikembalikan ke '.($stockEvent->user?->name ?? 'kasir'));
+        return redirect()->back()->with('success', 'Barang keluar dikembalikan ke '.($stockEvent->user->name ?? 'kasir'));
     }
 
     /**

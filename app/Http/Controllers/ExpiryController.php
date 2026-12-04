@@ -75,6 +75,8 @@ class ExpiryController extends Controller
             ->where('stock_events.type', StockEventType::STOCK_OUT->value)
             ->whereIn('stock_events.status', [StockEventStatus::DRAFT->value, StockEventStatus::WAITING_APPROVAL->value])
             ->whereIn('stock_event_items.product_batch_id', $items->pluck('id'))
+            // Plain rows: the columns come from both tables.
+            ->toBase()
             ->get(['stock_event_items.product_batch_id', 'stock_events.id', 'stock_events.number', 'stock_events.user_id'])
             ->keyBy('product_batch_id');
 
