@@ -18,13 +18,17 @@ class DatabaseBackupController extends Controller
     {
         DatabaseBackup::failStaleBackups();
 
-        $backups = DatabaseBackup::query()
+        $page = DatabaseBackup::query()
             ->latest()
-            ->get()
+            ->paginate($this->perPage());
+        // Numbered over all pages, newest first.
+        $first = ($page->currentPage() - 1) * $page->perPage();
+
+        $backups = collect($page->items())
             ->values()
             ->map(fn (DatabaseBackup $backup, int $index) => [
                 'id' => $backup->id,
-                'number' => $index + 1,
+                'number' => $first + $index + 1,
                 'filename' => $backup->filename,
                 'file_size' => $backup->file_size,
                 'file_size_label' => $backup->file_size !== null
@@ -38,12 +42,17 @@ class DatabaseBackupController extends Controller
 
         return Inertia::render('Backups/Index', [
             'items' => $backups,
-            'hasInProgress' => $backups->contains(
-                fn (array $backup) => in_array($backup['status'], [
-                    DatabaseBackupStatus::Pending->value,
-                    DatabaseBackupStatus::Processing->value,
-                ], true)
-            ),
+            'meta' => [
+                'current_page' => $page->currentPage(),
+                'total_pages' => $page->lastPage(),
+                'per_page' => $page->perPage(),
+                'total_items' => $page->total(),
+            ],
+            // Over all backups, not only this page, so the page keeps polling.
+            'hasInProgress' => DatabaseBackup::whereIn('status', [
+                DatabaseBackupStatus::Pending->value,
+                DatabaseBackupStatus::Processing->value,
+            ])->exists(),
             'success' => session('success'),
             'error' => session('error'),
         ]);

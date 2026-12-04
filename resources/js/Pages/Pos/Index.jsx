@@ -50,6 +50,10 @@ export default function PosIndex({
     const showAlert = (props) => {
         setSwalProps({
             ...props,
+            // Follow the app's light/dark mode (the class on <html>).
+            theme: document.documentElement.classList.contains('dark')
+                ? 'dark'
+                : 'light',
             show: true,
             onResolve: () => setSwalProps({ show: false }),
         });

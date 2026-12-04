@@ -1,5 +1,6 @@
 import { Head, Link, router } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
+import TablePagination from '@/Components/TablePagination';
 import { Button } from '@/Components/Catalyst/button';
 import { Heading } from '@/Components/Catalyst/heading';
 import { Text } from '@/Components/Catalyst/text';
@@ -26,7 +27,7 @@ import {
 const badgeClass =
     'inline-flex items-center rounded-md px-2 py-1 text-xs font-medium ring-1 ring-inset';
 
-export default function DrugCategoriesIndex({ items, success }) {
+export default function DrugCategoriesIndex({ items, meta, success }) {
     const [deleteItem, setDeleteItem] = useState(null);
     const [deleteError, setDeleteError] = useState(null);
 
@@ -187,6 +188,13 @@ export default function DrugCategoriesIndex({ items, success }) {
                         ))}
                     </TableBody>
                 </Table>
+
+                <TablePagination
+                    meta={meta}
+                    pageHref={(page) =>
+                        route('drug-categories.index', { page })
+                    }
+                />
             </AdminLayout>
 
             <Dialog open={deleteItem !== null} onClose={closeDeleteDialog}>

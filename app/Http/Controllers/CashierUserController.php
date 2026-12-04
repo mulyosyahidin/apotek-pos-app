@@ -26,7 +26,7 @@ class CashierUserController extends Controller
                 });
             })
             ->latest()
-            ->paginate();
+            ->paginate($this->perPage());
 
         return Inertia::render('Cashiers/Index', [
             'items' => $cashiers->items(),

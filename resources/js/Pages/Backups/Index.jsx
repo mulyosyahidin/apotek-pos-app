@@ -5,6 +5,7 @@ import {
     ExclamationTriangleIcon,
 } from '@heroicons/react/24/outline';
 import { Button } from '@/Components/Catalyst/button';
+import TablePagination from '@/Components/TablePagination';
 import {
     Table,
     TableBody,
@@ -29,7 +30,13 @@ const statusClassName = (status) => {
     }
 };
 
-export default function BackupsIndex({ items, hasInProgress, success, error }) {
+export default function BackupsIndex({
+    items,
+    meta,
+    hasInProgress,
+    success,
+    error,
+}) {
     useEffect(() => {
         if (!hasInProgress) {
             return undefined;
@@ -37,7 +44,7 @@ export default function BackupsIndex({ items, hasInProgress, success, error }) {
 
         const intervalId = setInterval(() => {
             router.reload({
-                only: ['items', 'hasInProgress', 'success', 'error'],
+                only: ['items', 'meta', 'hasInProgress', 'success', 'error'],
             });
         }, 3000);
 
@@ -71,63 +78,75 @@ export default function BackupsIndex({ items, hasInProgress, success, error }) {
                 </p>
 
                 {items.length > 0 ? (
-                    <Table className="mt-6 [--gutter:theme(spacing.6)] lg:[--gutter:theme(spacing.10)]">
-                        <TableHead>
-                            <TableRow>
-                                <TableHeader>#</TableHeader>
-                                <TableHeader>Tanggal</TableHeader>
-                                <TableHeader>Nama File</TableHeader>
-                                <TableHeader>Ukuran File</TableHeader>
-                                <TableHeader>Status</TableHeader>
-                                <TableHeader className="text-right">
-                                    Download
-                                </TableHeader>
-                            </TableRow>
-                        </TableHead>
-                        <TableBody>
-                            {items.map((item) => (
-                                <TableRow key={item.id}>
-                                    <TableCell>{item.number}</TableCell>
-                                    <TableCell className="text-zinc-500 dark:text-zinc-400">
-                                        {formatDateWithTime(item.created_at)}
-                                    </TableCell>
-                                    <TableCell className="text-zinc-500 dark:text-zinc-400">
-                                        {item.filename}
-                                    </TableCell>
-                                    <TableCell className="text-zinc-500 dark:text-zinc-400">
-                                        {item.file_size_label ?? '-'}
-                                    </TableCell>
-                                    <TableCell
-                                        className={statusClassName(item.status)}
-                                    >
-                                        {item.status_label}
-                                    </TableCell>
-                                    <TableCell className="text-right">
-                                        {item.can_download ? (
-                                            <Button
-                                                outline
-                                                className="cursor-pointer"
-                                                onClick={() => {
-                                                    window.location.href =
-                                                        route(
-                                                            'backups.download',
-                                                            item.id,
-                                                        );
-                                                }}
-                                            >
-                                                <ArrowDownTrayIcon />
-                                                Download
-                                            </Button>
-                                        ) : (
-                                            <span className="text-sm text-zinc-400 dark:text-zinc-500">
-                                                -
-                                            </span>
-                                        )}
-                                    </TableCell>
+                    <>
+                        <Table className="mt-6 [--gutter:theme(spacing.6)] lg:[--gutter:theme(spacing.10)]">
+                            <TableHead>
+                                <TableRow>
+                                    <TableHeader>#</TableHeader>
+                                    <TableHeader>Tanggal</TableHeader>
+                                    <TableHeader>Nama File</TableHeader>
+                                    <TableHeader>Ukuran File</TableHeader>
+                                    <TableHeader>Status</TableHeader>
+                                    <TableHeader className="text-right">
+                                        Download
+                                    </TableHeader>
                                 </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
+                            </TableHead>
+                            <TableBody>
+                                {items.map((item) => (
+                                    <TableRow key={item.id}>
+                                        <TableCell>{item.number}</TableCell>
+                                        <TableCell className="text-zinc-500 dark:text-zinc-400">
+                                            {formatDateWithTime(
+                                                item.created_at,
+                                            )}
+                                        </TableCell>
+                                        <TableCell className="text-zinc-500 dark:text-zinc-400">
+                                            {item.filename}
+                                        </TableCell>
+                                        <TableCell className="text-zinc-500 dark:text-zinc-400">
+                                            {item.file_size_label ?? '-'}
+                                        </TableCell>
+                                        <TableCell
+                                            className={statusClassName(
+                                                item.status,
+                                            )}
+                                        >
+                                            {item.status_label}
+                                        </TableCell>
+                                        <TableCell className="text-right">
+                                            {item.can_download ? (
+                                                <Button
+                                                    outline
+                                                    className="cursor-pointer"
+                                                    onClick={() => {
+                                                        window.location.href =
+                                                            route(
+                                                                'backups.download',
+                                                                item.id,
+                                                            );
+                                                    }}
+                                                >
+                                                    <ArrowDownTrayIcon />
+                                                    Download
+                                                </Button>
+                                            ) : (
+                                                <span className="text-sm text-zinc-400 dark:text-zinc-500">
+                                                    -
+                                                </span>
+                                            )}
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                        <TablePagination
+                            meta={meta}
+                            pageHref={(page) =>
+                                route('backups.index', { page })
+                            }
+                        />
+                    </>
                 ) : (
                     <div className="mt-6 border-l-4 border-yellow-400 bg-yellow-50 p-4 dark:bg-yellow-950/40">
                         <div className="flex">

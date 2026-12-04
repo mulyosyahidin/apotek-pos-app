@@ -109,7 +109,7 @@ function Details({ rows }) {
                     <dt className="text-zinc-500 dark:text-zinc-400">
                         {label}
                     </dt>
-                    <dd className="whitespace-pre-line font-medium">
+                    <dd className="whitespace-pre-line font-medium text-zinc-950 dark:text-white">
                         {value || '-'}
                     </dd>
                 </div>

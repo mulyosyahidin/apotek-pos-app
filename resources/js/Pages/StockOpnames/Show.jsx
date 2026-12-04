@@ -692,7 +692,7 @@ export default function StockOpnameShow({
                                             <dt className="text-zinc-500 dark:text-zinc-400">
                                                 {label}
                                             </dt>
-                                            <dd className="whitespace-pre-line font-medium">
+                                            <dd className="whitespace-pre-line font-medium text-zinc-950 dark:text-white">
                                                 {value || '-'}
                                             </dd>
                                         </div>
@@ -1047,7 +1047,7 @@ export default function StockOpnameShow({
                                         <label className="flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400">
                                             <input
                                                 type="checkbox"
-                                                className="rounded border-zinc-300"
+                                                className="rounded border-zinc-300 dark:border-zinc-600 dark:bg-zinc-800"
                                                 checked={sheetUncounted}
                                                 onChange={(e) =>
                                                     setSheetUncounted(
