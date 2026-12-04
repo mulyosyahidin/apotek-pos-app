@@ -103,7 +103,7 @@
                     <td>{{ $line->product?->name ?: 'Produk tidak tersedia' }}</td>
                     <td>{{ $line->batch_number ?: '-' }}</td>
                     <td>{{ $line->expire_date ? \Illuminate\Support\Carbon::parse($line->expire_date)->format('d/m/Y') : '-' }}</td>
-                    <td class="right">{{ $number($line->quantity) }} {{ $line->product?->unit }}</td>
+                    <td class="right">{{ $number($line->quantity) }} {{ $line->product?->unit?->name }}</td>
                     <td>{{ $line->note }}</td>
                 </tr>
             @empty

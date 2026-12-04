@@ -15,14 +15,14 @@ test('detail grup hanya menampilkan produk dalam grup dan membatasi halaman ke 1
     for ($index = 1; $index <= 11; $index++) {
         $group->products()->create([
             'name' => sprintf('Vitamin %02d', $index),
-            'unit' => 'Botol',
+            'unit_id' => unitId(),
         ]);
     }
 
-    $group->products()->create(['name' => 'Produk terhapus', 'unit' => 'Botol'])->delete();
+    $group->products()->create(['name' => 'Produk terhapus', 'unit_id' => unitId()])->delete();
     Product::create([
         'name' => 'Perban elastis',
-        'unit' => 'Botol',
+        'unit_id' => unitId(),
         'product_group_id' => $otherGroup->id,
     ]);
 
@@ -51,7 +51,7 @@ test('hapus grup dari detail kembali ke daftar dan mempertahankan produk', funct
     $admin = User::factory()->create(['role' => UserRole::ADMIN->value]);
     $cashier = User::factory()->create(['role' => UserRole::CASHIER->value]);
     $group = ProductGroup::create(['name' => 'Vitamin']);
-    $product = $group->products()->create(['name' => 'Vitamin C', 'unit' => 'Botol']);
+    $product = $group->products()->create(['name' => 'Vitamin C', 'unit_id' => unitId()]);
     $deleteUrl = route('product-groups.destroy', $group);
 
     $this->actingAs($cashier)->delete($deleteUrl, ['from_detail' => true])->assertForbidden();

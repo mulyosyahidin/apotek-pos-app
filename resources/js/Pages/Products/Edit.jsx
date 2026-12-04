@@ -3,7 +3,7 @@ import ProductForm from '@/Pages/Products/Components/ProductForm';
 
 export default function ProductEdit({
     product,
-    productUnits,
+    units,
     productTypes,
     productStatuses,
     customerTypes,
@@ -17,7 +17,7 @@ export default function ProductEdit({
         barcode_content: product.barcode_content,
         name: product.name,
         stock: product.stock,
-        unit: product.unit,
+        unit_id: product.unit_id,
         type: product.type,
         expire_date: product.expire_date,
         status: product.status,
@@ -61,7 +61,7 @@ export default function ProductEdit({
         <ProductForm
             title="Edit Produk"
             product={product}
-            productUnits={productUnits}
+            units={units}
             productTypes={productTypes}
             productStatuses={productStatuses}
             customerTypes={customerTypes}

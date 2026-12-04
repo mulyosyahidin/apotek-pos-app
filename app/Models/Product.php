@@ -27,7 +27,7 @@ class Product extends Model
         'barcode_content',
         'name',
         'stock',
-        'unit',
+        'unit_id',
         'type',
         'expire_date',
         'status',
@@ -117,6 +117,16 @@ class Product extends Model
     public function drugCategory(): BelongsTo
     {
         return $this->belongsTo(DrugCategory::class);
+    }
+
+    /**
+     * Get the unit (satuan) the Product is stocked and sold in
+     *
+     * @return BelongsTo<Unit, $this>
+     */
+    public function unit(): BelongsTo
+    {
+        return $this->belongsTo(Unit::class);
     }
 
     /**

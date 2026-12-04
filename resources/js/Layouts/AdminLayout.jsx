@@ -29,6 +29,7 @@ import {
     HomeIcon,
     IdentificationIcon,
     InboxArrowDownIcon,
+    ScaleIcon,
     Squares2X2Icon,
     TagIcon,
     TruckIcon,
@@ -310,6 +311,16 @@ export default function AdminLayout({ children }) {
                                 >
                                     <Squares2X2Icon />
                                     <SidebarLabel>Kategori Obat</SidebarLabel>
+                                </SidebarItem>
+                            )}
+
+                            {isAdmin && (
+                                <SidebarItem
+                                    href={route('units.index')}
+                                    current={pathname.startsWith('/units')}
+                                >
+                                    <ScaleIcon />
+                                    <SidebarLabel>Satuan</SidebarLabel>
                                 </SidebarItem>
                             )}
                         </SidebarMenuSection>

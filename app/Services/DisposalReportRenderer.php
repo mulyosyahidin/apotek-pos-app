@@ -73,7 +73,7 @@ class DisposalReportRenderer
     private function lines(StockEvent $event): Collection
     {
         return $event->items()
-            ->with('product:id,name,unit')
+            ->with('product:id,name,unit_id', 'product.unit:id,name')
             ->get()
             ->sortBy(fn (StockEventItem $item) => [
                 mb_strtolower((string) $item->product?->name),

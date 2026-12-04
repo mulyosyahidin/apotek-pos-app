@@ -61,7 +61,7 @@ class StockOpnameSheetRenderer
     private function lines(StockEvent $event, bool $onlyUncounted): Collection
     {
         return $event->opnameItems()
-            ->with('product:id,name,unit')
+            ->with('product:id,name,unit_id', 'product.unit:id,name')
             ->when($onlyUncounted, fn ($query) => $query->whereNull('counted_stock'))
             ->get()
             ->sortBy(fn (StockOpnameItem $item) => [

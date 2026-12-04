@@ -150,7 +150,7 @@ class StockEventController extends Controller
     {
         $this->ensureVisible($stockEvent, $request);
 
-        $stockEvent->load(['user:id,name', 'supplier:id,name', 'reviewRequester:id,name', 'items.product:id,name,unit,status,purchase_price,general_sell_price,stock', 'items.product.prices']);
+        $stockEvent->load(['user:id,name', 'supplier:id,name', 'reviewRequester:id,name', 'items.product:id,name,unit_id,status,purchase_price,general_sell_price,stock', 'items.product.unit:id,name', 'items.product.prices']);
         $isAdmin = $request->user()->role === UserRole::ADMIN;
         // The types an admin can give a new sell price besides the general one.
         $customerTypes = $isAdmin ? $this->priceCustomerTypes() : collect();
@@ -187,7 +187,7 @@ class StockEventController extends Controller
         $product = $item->product;
 
         $data = $item->only(['id', 'product_id', 'batch_number', 'expire_date', 'quantity']) + [
-            'product' => $product?->only(['id', 'name', 'unit', 'status', 'stock']),
+            'product' => $product ? [...$product->only(['id', 'name', 'status', 'stock']), 'unit' => $product->unit->name] : null,
         ];
 
         if (! $isAdmin) {

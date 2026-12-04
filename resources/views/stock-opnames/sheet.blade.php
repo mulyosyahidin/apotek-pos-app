@@ -115,7 +115,7 @@
                     <td>{{ $index + 1 }}</td>
                     {{-- The product name only on its first batch, so batches read as a group. --}}
                     <td>{{ $firstOfProduct ? ($line->product?->name ?: 'Produk tidak tersedia') : '' }}</td>
-                    <td>{{ $firstOfProduct ? $line->product?->unit : '' }}</td>
+                    <td>{{ $firstOfProduct ? $line->product?->unit?->name : '' }}</td>
                     <td>
                         {{ $line->batch_number ?: '-' }}
                         @if ($line->is_new_batch)<br><span class="tag">batch baru</span>@endif

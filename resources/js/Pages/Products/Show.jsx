@@ -202,7 +202,7 @@ export default function ProductShow({
                 >
                     <DetailValue label="Stok" prominent>
                         {product.stock}
-                        {product.unit && ` ${product.unit}`}
+                        {product.unit && ` ${product.unit.name}`}
                     </DetailValue>
                     <DetailValue label="Tanggal Kedaluwarsa" prominent>
                         <span
@@ -359,7 +359,7 @@ export default function ProductShow({
                                             <TableCell className="text-right tabular-nums">
                                                 {batch.stock}
                                                 {product.unit &&
-                                                    ` ${product.unit}`}
+                                                    ` ${product.unit.name}`}
                                             </TableCell>
                                             {isAdmin && (
                                                 <TableCell className="text-right tabular-nums">

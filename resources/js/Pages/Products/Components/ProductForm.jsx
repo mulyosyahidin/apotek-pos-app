@@ -12,12 +12,12 @@ import PriceInput from '@/Pages/Products/Components/PriceInput';
 import SupplierSelect from '@/Pages/Products/Components/SupplierSelect';
 import SellPriceFields from '@/Pages/Products/Components/SellPriceFields';
 
-// Options of a drug class or category select; a deactivated one is only
-// listed when it is the product's current value.
-function drugDetailOptions(options) {
+// Options of a master data select (unit, drug class, drug category); a
+// deactivated one is only listed when it is the product's current value.
+function masterDataOptions(options, placeholder) {
     return (
         <>
-            <option value="">Belum ditentukan</option>
+            <option value="">{placeholder}</option>
             {options.map((option) => (
                 <option key={option.id} value={option.id}>
                     {option.name}
@@ -53,7 +53,7 @@ function selectOptions(options, placeholder) {
 export default function ProductForm({
     title,
     product,
-    productUnits,
+    units,
     productTypes,
     productStatuses,
     customerTypes,
@@ -176,10 +176,10 @@ export default function ProductForm({
                                             Select,
                                             {
                                                 hint: 'Kosongkan jika belum diketahui.',
-                                                children:
-                                                    drugDetailOptions(
-                                                        drugClasses,
-                                                    ),
+                                                children: masterDataOptions(
+                                                    drugClasses,
+                                                    'Belum ditentukan',
+                                                ),
                                             },
                                         )}
                                         {field(
@@ -188,10 +188,10 @@ export default function ProductForm({
                                             Select,
                                             {
                                                 hint: 'Kosongkan jika belum diketahui.',
-                                                children:
-                                                    drugDetailOptions(
-                                                        drugCategories,
-                                                    ),
+                                                children: masterDataOptions(
+                                                    drugCategories,
+                                                    'Belum ditentukan',
+                                                ),
                                             },
                                         )}
                                     </>
@@ -228,10 +228,10 @@ export default function ProductForm({
                                         type: 'number',
                                     })
                                 )}
-                                {field('unit', 'Satuan', Select, {
+                                {field('unit_id', 'Satuan', Select, {
                                     mark: true,
-                                    children: selectOptions(
-                                        productUnits,
+                                    children: masterDataOptions(
+                                        units,
                                         'Pilih Satuan',
                                     ),
                                 })}

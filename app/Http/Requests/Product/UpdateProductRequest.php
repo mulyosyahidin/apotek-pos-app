@@ -4,9 +4,9 @@ namespace App\Http\Requests\Product;
 
 use App\Enums\ProductStatus;
 use App\Enums\ProductType;
-use App\Enums\ProductUnit;
 use App\Http\Requests\Product\Concerns\ValidatesDrugDetails;
 use App\Http\Requests\Product\Concerns\ValidatesProductPrices;
+use App\Http\Requests\Product\Concerns\ValidatesUnit;
 use App\Models\Product;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -15,6 +15,7 @@ class UpdateProductRequest extends FormRequest
 {
     use ValidatesDrugDetails;
     use ValidatesProductPrices;
+    use ValidatesUnit;
 
     public function authorize(): bool
     {
@@ -42,7 +43,7 @@ class UpdateProductRequest extends FormRequest
             'pbf_number' => 'required|string|max:64|unique:products,pbf_number,'.$product->id,
             'barcode_content' => 'nullable|string|max:64|unique:products,barcode_content,'.$product->id,
             'name' => 'nullable|string|max:64',
-            'unit' => 'required|string|in:'.implode(',', ProductUnit::values()),
+            ...$this->unitRules($product),
             'type' => 'required|string|in:'.implode(',', ProductType::values()),
             // An unchanged expiry date is accepted even if it has passed, so expired
             // products can still be edited (e.g. deactivated); a new date must be in the future.
@@ -84,10 +85,6 @@ class UpdateProductRequest extends FormRequest
             'name.string' => 'Nama produk harus berupa teks',
             'name.max' => 'Nama produk maksimal 64 karakter',
 
-            'unit.required' => 'Satuan produk tidak boleh kosong',
-            'unit.string' => 'Satuan produk harus berupa teks',
-            'unit.in' => 'Satuan produk tidak valid',
-
             'type.required' => 'Tipe produk tidak boleh kosong',
             'type.string' => 'Tipe produk harus berupa teks',
             'type.in' => 'Tipe produk tidak valid',
@@ -113,6 +110,7 @@ class UpdateProductRequest extends FormRequest
             'product_group_id.exists' => 'Grup produk tidak ditemukan',
 
             ...$this->drugDetailMessages(),
+            ...$this->unitMessages(),
         ];
     }
 }

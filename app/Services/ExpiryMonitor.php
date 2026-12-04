@@ -45,12 +45,13 @@ class ExpiryMonitor
         $horizon = $today->addDays(self::UPCOMING_DAYS + $maxDays);
 
         $batches = $this->stockedBatches()
+            ->join('units', 'units.id', '=', 'products.unit_id')
             ->where('product_batches.expire_date', '<=', $horizon->toDateString())
             ->when($onlyNotFollowedUp, fn ($query) => $query->whereNull('product_batches.return_status'))
             ->select([
                 'product_batches.*',
                 'products.name as product_name',
-                'products.unit as product_unit',
+                'units.name as product_unit',
                 'products.supplier_id as main_supplier_id',
             ])
             ->selectSub(

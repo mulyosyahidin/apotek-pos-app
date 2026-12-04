@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Enums\ProductStatus;
 use App\Enums\ProductType;
-use App\Enums\ProductUnit;
 use App\Enums\StockTransactionType;
 use App\Enums\UserRole;
 use App\Http\Requests\Product\StoreProductRequest;
@@ -15,6 +14,7 @@ use App\Models\DrugClass;
 use App\Models\Product;
 use App\Models\ProductStockHistory;
 use App\Models\Supplier;
+use App\Models\Unit;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -101,14 +101,13 @@ class ProductController extends Controller
         $suppliers = Supplier::all();
         $productTypes = ProductType::array();
         $productStatuses = ProductStatus::labels();
-        $productUnits = ProductUnit::array();
 
         return Inertia::render('Products/Create', [
             'suppliers' => $suppliers,
             ...$this->drugDetailOptions(),
+            'units' => $this->unitOptions(),
             'productTypes' => $productTypes,
             'productStatuses' => $productStatuses,
-            'productUnits' => $productUnits,
             'customerTypes' => CustomerType::withOwnPrice(),
             'success' => session('success'),
         ]);
@@ -153,6 +152,7 @@ class ProductController extends Controller
         $product->load([
             'supplier',
             'productGroup',
+            'unit',
             'drugClass',
             'drugCategory',
             'prices',
@@ -217,7 +217,7 @@ class ProductController extends Controller
      */
     public function edit(Product $product)
     {
-        $product->load('supplier', 'productGroup', 'drugClass', 'drugCategory', 'prices');
+        $product->load('supplier', 'productGroup', 'unit', 'drugClass', 'drugCategory', 'prices');
         // With more than one batch, batch number, expiry and purchase price are
         // managed per batch (stock events) and are read-only in the form.
         $product->loadCount('batches');
@@ -225,15 +225,14 @@ class ProductController extends Controller
         $suppliers = Supplier::all();
         $productTypes = ProductType::array();
         $productStatuses = ProductStatus::labels();
-        $productUnits = ProductUnit::array();
 
         return Inertia::render('Products/Edit', [
             'product' => $product,
             'suppliers' => $suppliers,
             ...$this->drugDetailOptions($product),
+            'units' => $this->unitOptions($product),
             'productTypes' => $productTypes,
             'productStatuses' => $productStatuses,
-            'productUnits' => $productUnits,
             'customerTypes' => CustomerType::withOwnPrice(),
             'success' => session('success'),
         ]);
@@ -339,6 +338,22 @@ class ProductController extends Controller
             'drugClasses' => $options(DrugClass::class, $product?->drug_class_id),
             'drugCategories' => $options(DrugCategory::class, $product?->drug_category_id),
         ];
+    }
+
+    /**
+     * The units the product form offers: the active ones, plus the product's
+     * own if it has been deactivated since.
+     *
+     * @return Collection<int, Unit>
+     */
+    private function unitOptions(?Product $product = null): Collection
+    {
+        $currentId = $product?->unit_id;
+
+        return Unit::query()
+            ->where(fn ($query) => $query->where('is_active', true)->when($currentId, fn ($q) => $q->orWhere('id', $currentId)))
+            ->ordered()
+            ->get(['id', 'name', 'is_active']);
     }
 
     /**

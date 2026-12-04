@@ -129,7 +129,8 @@ class StockOutController extends Controller
         $stockEvent->load([
             'user:id,name',
             'reviewRequester:id,name',
-            'items.product:id,name,unit,status',
+            'items.product:id,name,unit_id,status',
+            'items.product.unit:id,name',
             'items.batch:id,stock,purchase_price',
         ]);
         $open = $stockEvent->isOpen();
@@ -138,7 +139,7 @@ class StockOutController extends Controller
             ->sortBy(fn (StockEventItem $item) => [mb_strtolower((string) $item->product?->name), $item->expire_date ?? '9999-12-31', $item->id])
             ->map(function (StockEventItem $item) use ($isAdmin, $open) {
                 $data = $item->only(['id', 'product_id', 'product_batch_id', 'batch_number', 'expire_date', 'quantity', 'note']) + [
-                    'product' => $item->product?->only(['id', 'name', 'unit', 'status']),
+                    'product' => $item->product ? [...$item->product->only(['id', 'name', 'status']), 'unit' => $item->product->unit->name] : null,
                     // The batch's stock now, while the event can still change.
                     'batch_stock' => $open ? (int) ($item->batch->stock ?? 0) : null,
                 ];

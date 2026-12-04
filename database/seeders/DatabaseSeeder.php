@@ -18,6 +18,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             DrugClassSeeder::class,
             DrugCategorySeeder::class,
+            UnitSeeder::class,
         ]);
 
         // The production entrypoint runs this seeder on every container start, so it

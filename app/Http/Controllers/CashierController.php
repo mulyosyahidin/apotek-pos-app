@@ -37,7 +37,7 @@ class CashierController extends Controller
 
         $failure = DB::transaction(function () use ($request, $quantities, $user, $customerType, $paymentMethod, $stock, $opnameGuard) {
             $products = Product::whereIn('id', $quantities->keys())
-                ->with(['prices' => fn ($query) => $query->where('customer_type_id', $customerType->id)])
+                ->with(['unit:id,name', 'prices' => fn ($query) => $query->where('customer_type_id', $customerType->id)])
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->get()
@@ -113,7 +113,8 @@ class CashierController extends Controller
                     'product_id' => $product->id,
                     'price' => $priceOf($product),
                     'quantity' => $quantity,
-                    'unit' => $product->unit,
+                    // The name is copied so renaming the unit later does not change this sale.
+                    'unit' => $product->unit->name,
                 ]);
 
                 $beforeStock = $product->stock;

@@ -81,7 +81,9 @@ class ProductGroupController extends Controller
         $products = $productGroup->products()
             ->orderBy('name')
             ->orderBy('id')
-            ->paginate(10, ['id', 'name', 'status', 'stock', 'unit', 'general_sell_price']);
+            ->with('unit:id,name')
+            ->paginate(10, ['id', 'name', 'status', 'stock', 'unit_id', 'general_sell_price'])
+            ->through(fn ($product) => [...$product->only(['id', 'name', 'status', 'stock', 'general_sell_price']), 'unit' => $product->unit->name]);
 
         return Inertia::render('ProductGroups/Show', [
             'productGroup' => $productGroup->only('id', 'name', 'category', 'status'),

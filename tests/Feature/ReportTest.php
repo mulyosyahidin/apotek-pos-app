@@ -88,8 +88,8 @@ test('grafik merangkum seluruh transaksi pada periode laporan', function () {
     $this->withoutVite();
     $this->travelTo(now()->setDate(2026, 11, 1)->setTime(12, 0));
     $admin = User::factory()->create(['role' => UserRole::ADMIN->value]);
-    $product = Product::create(['name' => 'Vitamin C', 'unit' => 'Botol']);
-    $otherProduct = Product::create(['name' => 'Kapas', 'unit' => 'Pack']);
+    $product = Product::create(['name' => 'Vitamin C', 'unit_id' => unitId()]);
+    $otherProduct = Product::create(['name' => 'Kapas', 'unit_id' => unitId('Pack')]);
 
     foreach ([
         [now()->setTime(9, 15), $product, 2, 5000],
@@ -108,7 +108,7 @@ test('grafik merangkum seluruh transaksi pada periode laporan', function () {
             'product_id' => $soldProduct->id,
             'quantity' => $quantity,
             'price' => $price,
-            'unit' => $soldProduct->unit,
+            'unit' => $soldProduct->unit->name,
         ]);
     }
     $product->delete();
@@ -142,7 +142,7 @@ test('grafik merangkum seluruh transaksi pada periode laporan', function () {
 test('admin dapat mengunduh nota transaksi sebagai PDF', function () {
     $admin = User::factory()->create(['role' => UserRole::ADMIN->value]);
     $cashier = User::factory()->create(['role' => UserRole::CASHIER->value]);
-    $product = Product::create(['name' => 'Vitamin C', 'unit' => 'Botol']);
+    $product = Product::create(['name' => 'Vitamin C', 'unit_id' => unitId()]);
     $sale = Transaction::create([
         'user_id' => $cashier->id,
         ...reportCustomerType(),

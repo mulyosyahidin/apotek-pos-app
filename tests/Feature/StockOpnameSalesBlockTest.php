@@ -21,7 +21,7 @@ function blockProduct(string $name): Product
         'name' => $name,
         'batch_number' => 'BLK-'.$name,
         'stock' => 10,
-        'unit' => 'Botol',
+        'unit_id' => unitId(),
         'type' => 'obat',
         'status' => 'active',
         'purchase_price' => 1000,

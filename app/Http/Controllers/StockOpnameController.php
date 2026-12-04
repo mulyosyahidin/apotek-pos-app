@@ -143,7 +143,7 @@ class StockOpnameController extends Controller
         $isAdmin = $request->user()->role === UserRole::ADMIN;
 
         $items = $stockEvent->opnameItems()
-            ->with(['product:id,name,unit,status', 'batch:id,stock,purchase_price', 'counter:id,name'])
+            ->with(['product:id,name,unit_id,status', 'product.unit:id,name', 'batch:id,stock,purchase_price', 'counter:id,name'])
             ->get()
             ->sortBy(fn (StockOpnameItem $item) => [
                 mb_strtolower((string) $item->product?->name),
@@ -366,7 +366,7 @@ class StockOpnameController extends Controller
             'product_id' => $item->product_id,
             'product_name' => $item->product?->name,
             'product_status' => $item->product?->status,
-            'unit' => $item->product?->unit,
+            'unit' => $item->product?->unit?->name,
             'is_new_batch' => $item->is_new_batch,
             'batch_number' => $item->batch_number,
             'expire_date' => $item->expire_date,

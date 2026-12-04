@@ -16,7 +16,7 @@ function cashierProduct(array $attributes = []): Product
     return Product::create(array_merge([
         'name' => 'Produk Uji',
         'stock' => 10,
-        'unit' => 'Botol',
+        'unit_id' => unitId(),
         'type' => 'obat',
         'status' => 'active',
         'purchase_price' => 20000,

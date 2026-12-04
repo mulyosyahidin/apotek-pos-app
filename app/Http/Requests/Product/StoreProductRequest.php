@@ -4,15 +4,16 @@ namespace App\Http\Requests\Product;
 
 use App\Enums\ProductStatus;
 use App\Enums\ProductType;
-use App\Enums\ProductUnit;
 use App\Http\Requests\Product\Concerns\ValidatesDrugDetails;
 use App\Http\Requests\Product\Concerns\ValidatesProductPrices;
+use App\Http\Requests\Product\Concerns\ValidatesUnit;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreProductRequest extends FormRequest
 {
     use ValidatesDrugDetails;
     use ValidatesProductPrices;
+    use ValidatesUnit;
 
     public function authorize(): bool
     {
@@ -30,7 +31,7 @@ class StoreProductRequest extends FormRequest
             'barcode_content' => 'nullable|string|max:64|unique:products,barcode_content',
             'name' => 'nullable|string|max:64',
             'stock' => 'required|integer|min:0',
-            'unit' => 'required|string|in:'.implode(',', ProductUnit::values()),
+            ...$this->unitRules(),
             'type' => 'required|string|in:'.implode(',', ProductType::values()),
             'expire_date' => 'nullable|date|after:today',
             'status' => 'required|string|in:'.implode(',', ProductStatus::values()),
@@ -71,10 +72,6 @@ class StoreProductRequest extends FormRequest
             'stock.integer' => 'Stok harus berupa angka bulat',
             'stock.min' => 'Stok minimal 0',
 
-            'unit.required' => 'Satuan produk tidak boleh kosong',
-            'unit.string' => 'Satuan produk harus berupa teks',
-            'unit.in' => 'Satuan produk tidak valid',
-
             'type.required' => 'Tipe produk tidak boleh kosong',
             'type.string' => 'Tipe produk harus berupa teks',
             'type.in' => 'Tipe produk tidak valid',
@@ -102,6 +99,7 @@ class StoreProductRequest extends FormRequest
             'product_group_id.exists' => 'Grup produk tidak ditemukan di database',
 
             ...$this->drugDetailMessages(),
+            ...$this->unitMessages(),
         ];
     }
 }

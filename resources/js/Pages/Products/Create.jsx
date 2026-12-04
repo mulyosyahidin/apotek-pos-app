@@ -3,7 +3,7 @@ import ProductForm from '@/Pages/Products/Components/ProductForm';
 import { useRef } from 'react';
 
 export default function ProductCreate({
-    productUnits,
+    units,
     productTypes,
     productStatuses,
     customerTypes,
@@ -17,7 +17,7 @@ export default function ProductCreate({
         barcode_content: '',
         name: '',
         stock: 0,
-        unit: '',
+        unit_id: '',
         type: '',
         expire_date: '',
         status: 'active',
@@ -57,7 +57,7 @@ export default function ProductCreate({
             title="Tambah Produk Baru"
             productGroupSelectRef={productGroupSelectRef}
             supplierSelectRef={supplierSelectRef}
-            productUnits={productUnits}
+            units={units}
             productTypes={productTypes}
             productStatuses={productStatuses}
             customerTypes={customerTypes}

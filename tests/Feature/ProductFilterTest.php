@@ -25,7 +25,7 @@ test('daftar produk menggabungkan filter dan membedakan tanggal kedaluwarsa', fu
     ] as [$name, $status, $stock, $date, $supplierId]) {
         Product::create([
             'name' => $name,
-            'unit' => 'Botol',
+            'unit_id' => unitId(),
             'status' => $status,
             'stock' => $stock,
             'expire_date' => $date,

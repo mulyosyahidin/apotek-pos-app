@@ -22,9 +22,9 @@ test('detail supplier menampilkan kontak dan produknya untuk admin', function ()
         'regency_id' => $regency->id,
     ]);
 
-    $supplier->products()->create(['name' => 'Vitamin', 'unit' => 'Botol']);
-    $supplier->products()->create(['name' => 'Produk terhapus', 'unit' => 'Botol'])->delete();
-    Product::create(['name' => 'Produk tanpa supplier', 'unit' => 'Botol']);
+    $supplier->products()->create(['name' => 'Vitamin', 'unit_id' => unitId()]);
+    $supplier->products()->create(['name' => 'Produk terhapus', 'unit_id' => unitId()])->delete();
+    Product::create(['name' => 'Produk tanpa supplier', 'unit_id' => unitId()]);
 
     $url = route('suppliers.show', $supplier);
 

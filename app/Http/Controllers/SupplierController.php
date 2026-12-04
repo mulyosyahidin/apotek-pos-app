@@ -89,7 +89,9 @@ class SupplierController extends Controller
         $products = $supplier->suppliedProducts()
             ->orderBy('name')
             ->orderBy('id')
-            ->paginate(10, ['products.id', 'name', 'status', 'stock', 'unit', 'general_sell_price']);
+            ->with('unit:id,name')
+            ->paginate(10, ['products.id', 'name', 'status', 'stock', 'unit_id', 'general_sell_price'])
+            ->through(fn ($product) => [...$product->only(['id', 'name', 'status', 'stock', 'general_sell_price']), 'unit' => $product->unit->name]);
 
         return Inertia::render('Suppliers/Show', [
             'defaultReturnDays' => app(ExpirySettings::class)->defaultReturnDays(),

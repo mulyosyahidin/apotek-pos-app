@@ -30,8 +30,8 @@ class ProductController extends Controller
 
         $products = Product::where('name', 'like', "$search%")
             ->when(! $includeInactive, fn ($query) => $query->where('status', ProductStatus::ACTIVE->value))
-            ->with('prices')
-            ->select(['id', 'name', 'unit', 'status', 'general_sell_price', 'purchase_price', 'stock', 'expire_date'])
+            ->with('prices', 'unit:id,name')
+            ->select(['id', 'name', 'unit_id', 'status', 'general_sell_price', 'purchase_price', 'stock', 'expire_date'])
             ->orderBy('name')
             ->limit(25)
             ->get();
@@ -40,7 +40,8 @@ class ProductController extends Controller
         // fallback to the general price already applied, so the cashier page
         // shows exactly the price the server will charge.
         return response()->json($products->map(fn (Product $product) => [
-            ...$product->only(['id', 'name', 'unit', 'status', 'general_sell_price', 'stock', 'expire_date']),
+            ...$product->only(['id', 'name', 'status', 'general_sell_price', 'stock', 'expire_date']),
+            'unit' => $product->unit->name,
             // The purchase price is for admins only (the goods receipt form shows the last one).
             ...($isAdmin ? ['purchase_price' => $product->purchase_price] : []),
             // { customer_type_id: price } of the types with a price of their own

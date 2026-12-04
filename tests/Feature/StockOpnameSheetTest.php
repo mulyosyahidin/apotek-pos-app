@@ -20,7 +20,7 @@ beforeEach(function () {
         'name' => 'Sirup Lembar',
         'batch_number' => 'LBR-PERTAMA',
         'stock' => 4371,
-        'unit' => 'Botol',
+        'unit_id' => unitId(),
         'type' => 'obat',
         'status' => 'active',
         'expire_date' => today()->addMonths(5)->toDateString(),
