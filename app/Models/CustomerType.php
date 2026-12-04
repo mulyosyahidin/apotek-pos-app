@@ -87,6 +87,16 @@ class CustomerType extends Model
     }
 
     /**
+     * Get the package (kemasan) prices set for this type.
+     *
+     * @return HasMany<ProductUnitPrice, $this>
+     */
+    public function productUnitPrices(): HasMany
+    {
+        return $this->hasMany(ProductUnitPrice::class);
+    }
+
+    /**
      * Get the transactions sold with this type.
      *
      * @return HasMany<Transaction, $this>

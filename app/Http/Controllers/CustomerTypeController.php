@@ -23,7 +23,7 @@ class CustomerTypeController extends Controller
     public function index()
     {
         $customerTypes = CustomerType::ordered()
-            ->withCount(['productPrices', 'transactions'])
+            ->withCount(['productPrices', 'productUnitPrices', 'transactions'])
             ->get();
 
         return Inertia::render('CustomerTypes/Index', [
@@ -97,7 +97,7 @@ class CustomerTypeController extends Controller
             ]);
         }
 
-        if ($customerType->transactions()->exists() || $customerType->productPrices()->exists()) {
+        if ($customerType->transactions()->exists() || $customerType->productPrices()->exists() || $customerType->productUnitPrices()->exists()) {
             throw ValidationException::withMessages([
                 'delete' => 'Tipe pembeli '.$customerType->name.' sudah dipakai di transaksi atau harga produk, jadi tidak bisa dihapus. Nonaktifkan saja.',
             ]);

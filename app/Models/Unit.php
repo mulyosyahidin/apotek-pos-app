@@ -64,4 +64,14 @@ class Unit extends Model
     {
         return $this->hasMany(Product::class);
     }
+
+    /**
+     * Get the product packages (kemasan) named after this unit.
+     *
+     * @return HasMany<ProductUnit, $this>
+     */
+    public function packages(): HasMany
+    {
+        return $this->hasMany(ProductUnit::class);
+    }
 }

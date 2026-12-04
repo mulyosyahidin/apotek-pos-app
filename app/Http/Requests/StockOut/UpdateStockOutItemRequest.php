@@ -3,6 +3,7 @@
 namespace App\Http\Requests\StockOut;
 
 use App\Http\Concerns\GuardsStockOut;
+use App\Models\Product;
 use App\Models\StockEvent;
 use App\Models\StockEventItem;
 use Illuminate\Foundation\Http\FormRequest;
@@ -36,7 +37,7 @@ class UpdateStockOutItemRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'quantity' => 'required|integer|min:1|max:65535',
+            'quantity' => 'required|integer|min:1|max:'.Product::MAX_STOCK,
             'note' => 'nullable|string|max:255',
         ];
     }
@@ -50,7 +51,7 @@ class UpdateStockOutItemRequest extends FormRequest
             'quantity.required' => 'Jumlah tidak boleh kosong',
             'quantity.integer' => 'Jumlah harus berupa angka bulat',
             'quantity.min' => 'Jumlah minimal 1',
-            'quantity.max' => 'Jumlah maksimal 65.535',
+            'quantity.max' => 'Jumlah maksimal '.number_format(Product::MAX_STOCK, 0, ',', '.'),
             'note.max' => 'Catatan maksimal 255 karakter',
         ];
     }

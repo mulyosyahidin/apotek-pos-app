@@ -236,7 +236,7 @@ test('penerimaan kosong atau yang membuat stok melebihi batas ditolak tanpa meng
         ->post(route('stock-events.complete', $draft))
         ->assertSessionHasErrors('event');
 
-    $this->actingAs($this->admin)->post(route('stock-events.items.store', $draft), receiptLine($product, ['quantity' => 65535]));
+    $this->actingAs($this->admin)->post(route('stock-events.items.store', $draft), receiptLine($product, ['quantity' => Product::MAX_STOCK]));
     $this->actingAs($this->admin)
         ->post(route('stock-events.complete', $draft))
         ->assertSessionHasErrors('event');

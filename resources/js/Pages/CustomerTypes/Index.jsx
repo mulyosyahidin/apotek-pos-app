@@ -47,7 +47,8 @@ export default function CustomerTypesIndex({ items, success }) {
     const canDelete = (item) =>
         !item.is_default &&
         item.transactions_count === 0 &&
-        item.product_prices_count === 0;
+        item.product_prices_count === 0 &&
+        item.product_unit_prices_count === 0;
 
     return (
         <>

@@ -13,6 +13,7 @@ import ProductGroupSelect from '@/Pages/Products/Components/ProductGroupSelect';
 import PriceInput from '@/Pages/Products/Components/PriceInput';
 import SupplierSelect from '@/Pages/Products/Components/SupplierSelect';
 import SellPriceFields from '@/Pages/Products/Components/SellPriceFields';
+import PackageFields from '@/Pages/Products/Components/PackageFields';
 
 // Options of a master data select (unit, drug class, drug category); a
 // deactivated one is only listed when it is the product's current value.
@@ -245,8 +246,9 @@ export default function ProductForm({
                                         type: 'number',
                                     })
                                 )}
-                                {field('unit_id', 'Satuan', Select, {
+                                {field('unit_id', 'Satuan Dasar', Select, {
                                     mark: true,
+                                    hint: 'Satuan terkecil yang dijual. Stok dihitung dalam satuan ini.',
                                     children: masterDataOptions(
                                         units,
                                         'Pilih Satuan',
@@ -261,6 +263,18 @@ export default function ProductForm({
                                     { type: 'date', ...batchLocked },
                                 )}
                             </div>
+                        </ProductSection>
+
+                        <ProductSection title="Kemasan">
+                            <PackageFields
+                                rows={data.packages}
+                                onChange={(rows) => setData('packages', rows)}
+                                errors={errors}
+                                units={units}
+                                baseUnitId={data.unit_id}
+                                baseSellPrice={data.general_sell_price}
+                                customerTypes={customerTypes}
+                            />
                         </ProductSection>
 
                         <ProductSection title="Lokasi Etalase">

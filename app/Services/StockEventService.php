@@ -16,8 +16,6 @@ use Illuminate\Validation\ValidationException;
 class StockEventService
 {
     /** products.stock is an unsigned smallint. */
-    private const MAX_PRODUCT_STOCK = 65535;
-
     public function __construct(private ProductStockService $stock) {}
 
     /**
@@ -115,8 +113,8 @@ class StockEventService
 
                 $stockBefore = (int) $product->stock;
 
-                if ($stockBefore + $lines->sum('quantity') > self::MAX_PRODUCT_STOCK) {
-                    throw ValidationException::withMessages(['event' => 'Stok produk '.$product->name.' akan melebihi '.self::MAX_PRODUCT_STOCK.' setelah penerimaan ini.']);
+                if ($stockBefore + $lines->sum('quantity') > Product::MAX_STOCK) {
+                    throw ValidationException::withMessages(['event' => 'Stok produk '.$product->name.' akan melebihi '.number_format(Product::MAX_STOCK, 0, ',', '.').' setelah penerimaan ini.']);
                 }
 
                 $newBatchLines = collect();

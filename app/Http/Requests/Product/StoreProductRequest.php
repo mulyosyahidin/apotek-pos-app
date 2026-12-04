@@ -5,14 +5,17 @@ namespace App\Http\Requests\Product;
 use App\Enums\ProductStatus;
 use App\Enums\ProductType;
 use App\Http\Requests\Product\Concerns\ValidatesDrugDetails;
+use App\Http\Requests\Product\Concerns\ValidatesPackages;
 use App\Http\Requests\Product\Concerns\ValidatesProductPrices;
 use App\Http\Requests\Product\Concerns\ValidatesShelves;
 use App\Http\Requests\Product\Concerns\ValidatesUnit;
+use App\Models\Product;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreProductRequest extends FormRequest
 {
     use ValidatesDrugDetails;
+    use ValidatesPackages;
     use ValidatesProductPrices;
     use ValidatesShelves;
     use ValidatesUnit;
@@ -32,7 +35,7 @@ class StoreProductRequest extends FormRequest
             'pbf_number' => 'required|string|max:64|unique:products,pbf_number',
             'barcode_content' => 'nullable|string|max:64|unique:products,barcode_content',
             'name' => 'nullable|string|max:64',
-            'stock' => 'required|integer|min:0',
+            'stock' => 'required|integer|min:0|max:'.Product::MAX_STOCK,
             ...$this->unitRules(),
             'type' => 'required|string|in:'.implode(',', ProductType::values()),
             'expire_date' => 'nullable|date|after:today',
@@ -45,6 +48,7 @@ class StoreProductRequest extends FormRequest
             'product_group_id' => 'nullable|exists:product_groups,id,deleted_at,NULL',
             ...$this->drugDetailRules(),
             ...$this->shelfRules(),
+            ...$this->packageRules(),
         ];
     }
 
@@ -74,6 +78,7 @@ class StoreProductRequest extends FormRequest
             'stock.required' => 'Stok tidak boleh kosong',
             'stock.integer' => 'Stok harus berupa angka bulat',
             'stock.min' => 'Stok minimal 0',
+            'stock.max' => 'Stok maksimal '.number_format(Product::MAX_STOCK, 0, ',', '.'),
 
             'type.required' => 'Tipe produk tidak boleh kosong',
             'type.string' => 'Tipe produk harus berupa teks',
@@ -104,6 +109,7 @@ class StoreProductRequest extends FormRequest
             ...$this->drugDetailMessages(),
             ...$this->unitMessages(),
             ...$this->shelfMessages(),
+            ...$this->packageMessages(),
         ];
     }
 }

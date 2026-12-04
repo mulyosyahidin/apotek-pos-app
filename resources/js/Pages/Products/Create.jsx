@@ -31,6 +31,8 @@ export default function ProductCreate({
         drug_category_id: '',
         drug_class_id: '',
         shelf_ids: [],
+        // Packages (kemasan): [{ id, unit_id, factor, general_sell_price, is_active, prices }].
+        packages: [],
     });
 
     const supplierSelectRef = useRef(null);

@@ -44,7 +44,8 @@ export default function UnitsIndex({ items, success }) {
     };
 
     // A unit used by any product (deleted ones too) can only be deactivated.
-    const canDelete = (item) => item.used_count === 0;
+    const canDelete = (item) =>
+        item.used_count === 0 && item.packages_count === 0;
 
     return (
         <>
@@ -149,7 +150,7 @@ export default function UnitsIndex({ items, success }) {
                                             title={
                                                 canDelete(item)
                                                     ? 'Hapus satuan'
-                                                    : 'Sudah dipakai produk: nonaktifkan lewat Edit'
+                                                    : 'Sudah dipakai produk atau kemasan: nonaktifkan lewat Edit'
                                             }
                                             onClick={() => setDeleteItem(item)}
                                         >

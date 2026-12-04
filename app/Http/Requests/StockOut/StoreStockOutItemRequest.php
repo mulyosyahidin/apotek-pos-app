@@ -3,6 +3,7 @@
 namespace App\Http\Requests\StockOut;
 
 use App\Http\Concerns\GuardsStockOut;
+use App\Models\Product;
 use App\Models\StockEvent;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -33,7 +34,7 @@ class StoreStockOutItemRequest extends FormRequest
     {
         return [
             'product_batch_id' => 'required|integer|exists:product_batches,id',
-            'quantity' => 'nullable|integer|min:1|max:65535',
+            'quantity' => 'nullable|integer|min:1|max:'.Product::MAX_STOCK,
             'note' => 'nullable|string|max:255',
         ];
     }
@@ -48,7 +49,7 @@ class StoreStockOutItemRequest extends FormRequest
             'product_batch_id.exists' => 'Batch tidak ditemukan',
             'quantity.integer' => 'Jumlah harus berupa angka bulat',
             'quantity.min' => 'Jumlah minimal 1',
-            'quantity.max' => 'Jumlah maksimal 65.535',
+            'quantity.max' => 'Jumlah maksimal '.number_format(Product::MAX_STOCK, 0, ',', '.'),
             'note.max' => 'Catatan maksimal 255 karakter',
         ];
     }

@@ -12,11 +12,15 @@ use App\Models\CustomerType;
 use App\Models\DrugCategory;
 use App\Models\DrugClass;
 use App\Models\Product;
+use App\Models\ProductPrice;
 use App\Models\ProductStockHistory;
+use App\Models\ProductUnit;
+use App\Models\ProductUnitPrice;
 use App\Models\Shelf;
 use App\Models\Supplier;
 use App\Models\Unit;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -132,10 +136,11 @@ class ProductController extends Controller
             // The initial stock goes into the product's first batch (Product::booted).
             // It is allowed for pharmacies that start using the app with stock on
             // hand; afterwards stock only changes through sales and stock events.
-            $product = Product::create($request->except('prices', 'shelf_ids'));
+            $product = Product::create($request->except('prices', 'shelf_ids', 'packages'));
 
             $this->syncPrices($product, $request, $customerTypes);
             $this->syncShelves($product, $request);
+            $this->syncPackages($product, $request, $customerTypes);
 
             if ((int) $product->stock > 0) {
                 ProductStockHistory::create([
@@ -162,6 +167,8 @@ class ProductController extends Controller
             'supplier',
             'productGroup',
             'unit',
+            'packages.unit',
+            'packages.prices',
             'shelves:id,name',
             'drugClass',
             'drugCategory',
@@ -201,6 +208,8 @@ class ProductController extends Controller
 
         return Inertia::render('Products/Show', [
             'product' => $product,
+            // E.g. "6 Box, 5 Strip"; null without packages.
+            'stockBreakdown' => $product->stockBreakdown(),
             'batches' => $batches,
             'stockHistories' => $stockHistories ? [
                 'items' => $stockHistories->items(),
@@ -227,7 +236,7 @@ class ProductController extends Controller
      */
     public function edit(Product $product)
     {
-        $product->load('supplier', 'productGroup', 'unit', 'shelves:id', 'drugClass', 'drugCategory', 'prices');
+        $product->load('supplier', 'productGroup', 'unit', 'shelves:id', 'packages.prices', 'drugClass', 'drugCategory', 'prices');
         // With more than one batch, batch number, expiry and purchase price are
         // managed per batch (stock events) and are read-only in the form.
         $product->loadCount('batches');
@@ -257,7 +266,7 @@ class ProductController extends Controller
         $customerTypes = $request->priceCustomerTypes();
 
         // Stock is not editable here: it only changes through sales and stock events.
-        $data = $request->except('prices', 'shelf_ids', 'stock', 'original_stock');
+        $data = $request->except('prices', 'shelf_ids', 'packages', 'stock', 'original_stock');
 
         $data['supplier_id'] = $data['supplier_id'] ?? $product->supplier_id;
         $data['product_group_id'] = $data['product_group_id'] ?? $product->product_group_id;
@@ -285,6 +294,7 @@ class ProductController extends Controller
 
             $this->syncPrices($locked, $request, $customerTypes);
             $this->syncShelves($locked, $request);
+            $this->syncPackages($locked, $request, $customerTypes);
         });
 
         \Cache::forget('product-'.$product->id);
@@ -354,17 +364,19 @@ class ProductController extends Controller
     }
 
     /**
-     * The units the product form offers: the active ones, plus the product's
-     * own if it has been deactivated since.
+     * The units the product form offers for its base unit and packages: the
+     * active ones, plus those the product uses if deactivated since.
      *
      * @return Collection<int, Unit>
      */
     private function unitOptions(?Product $product = null): Collection
     {
-        $currentId = $product?->unit_id;
+        $currentIds = $product
+            ? $product->packages()->pluck('unit_id')->push($product->unit_id)->all()
+            : [];
 
         return Unit::query()
-            ->where(fn ($query) => $query->where('is_active', true)->when($currentId, fn ($q) => $q->orWhere('id', $currentId)))
+            ->where(fn ($query) => $query->where('is_active', true)->orWhereIn('id', $currentIds))
             ->ordered()
             ->get(['id', 'name', 'is_active']);
     }
@@ -400,13 +412,9 @@ class ProductController extends Controller
     }
 
     /**
-     * Make the product's prices match the rows sent by the form, for the
-     * active non-default types: a row is created or updated, a type without
-     * a row loses its price and falls back to the general price. Prices of
-     * inactive types are kept for when the type is activated again.
-     *
-     * Nothing changes when the request has no prices field at all, so a
-     * client that does not know about prices cannot wipe them.
+     * Make the product's prices match the rows sent by the form (see
+     * syncTypePrices). Nothing changes when the request has no prices field
+     * at all, so a client that does not know about prices cannot wipe them.
      *
      * @param  Collection<int, CustomerType>  $customerTypes
      */
@@ -416,18 +424,73 @@ class ProductController extends Controller
             return;
         }
 
-        $rows = collect($request->input('prices') ?? [])->keyBy('customer_type_id');
+        $this->syncTypePrices($product->prices(), $request->input('prices') ?? [], $customerTypes);
+    }
+
+    /**
+     * Make the product's packages (kemasan) match the rows sent by the form:
+     * a row with an id updates that package, one without creates it, and a
+     * package without a row is removed. Past sales keep their own copy of the
+     * unit and its content, so removing a package changes no history.
+     *
+     * Nothing changes when the request has no packages field at all.
+     *
+     * @param  Collection<int, CustomerType>  $customerTypes
+     */
+    private function syncPackages(Product $product, Request $request, Collection $customerTypes): void
+    {
+        if (! $request->exists('packages')) {
+            return;
+        }
+
+        $rows = collect($request->input('packages') ?? []);
+        $kept = $rows->pluck('id')->filter()->map(fn ($id) => (int) $id)->all();
+
+        $product->packages()->whereNotIn('id', $kept)->delete();
+
+        foreach ($rows as $row) {
+            $attributes = [
+                'unit_id' => $row['unit_id'],
+                'factor' => $row['factor'],
+                'general_sell_price' => $row['general_sell_price'],
+                'is_active' => (bool) $row['is_active'],
+            ];
+
+            if (filled($row['id'] ?? null)) {
+                $package = $product->packages()->whereKey($row['id'])->firstOrFail();
+                $package->update($attributes);
+            } else {
+                $package = $product->packages()->create($attributes);
+            }
+
+            $this->syncTypePrices($package->prices(), $row['prices'] ?? [], $customerTypes);
+        }
+    }
+
+    /**
+     * Make a list of customer type prices match the form rows, for the active
+     * non-default types: a row is created or updated, a type without a row
+     * loses its price and falls back to the general price. Prices of
+     * inactive types are kept for when the type is activated again.
+     *
+     * @param  HasMany<ProductPrice, Product>|HasMany<ProductUnitPrice, ProductUnit>  $prices
+     * @param  array<int, array{customer_type_id: int|string, price: int|string|float}>  $rows
+     * @param  Collection<int, CustomerType>  $customerTypes
+     */
+    private function syncTypePrices(HasMany $prices, array $rows, Collection $customerTypes): void
+    {
+        $rows = collect($rows)->keyBy('customer_type_id');
 
         foreach ($customerTypes as $customerType) {
             $row = $rows->get($customerType->id);
 
             if ($row === null) {
-                $product->prices()->where('customer_type_id', $customerType->id)->delete();
+                (clone $prices)->where('customer_type_id', $customerType->id)->delete();
 
                 continue;
             }
 
-            $product->prices()->updateOrCreate(
+            (clone $prices)->updateOrCreate(
                 ['customer_type_id' => $customerType->id],
                 ['price' => $row['price']],
             );

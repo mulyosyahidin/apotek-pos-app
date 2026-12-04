@@ -4,6 +4,7 @@ namespace App\Http\Requests\StockEvent;
 
 use App\Enums\UserRole;
 use App\Http\Concerns\GuardsStockReceipt;
+use App\Models\Product;
 use App\Models\StockEvent;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -44,7 +45,7 @@ abstract class StockEventItemRequest extends FormRequest
         return [
             'batch_number' => 'required|string|max:32',
             'expire_date' => 'nullable|date|after:today',
-            'quantity' => 'required|integer|min:1|max:65535',
+            'quantity' => 'required|integer|min:1|max:'.Product::MAX_STOCK,
             'purchase_price' => $isAdmin ? 'required|numeric|min:0|max:9999999999999' : 'prohibited',
             // A sell price of 0 would give the product away, so it is refused.
             'sell_price' => $isAdmin ? 'nullable|numeric|gt:0|max:9999999999999' : 'prohibited',
@@ -70,7 +71,7 @@ abstract class StockEventItemRequest extends FormRequest
             'quantity.required' => 'Jumlah tidak boleh kosong',
             'quantity.integer' => 'Jumlah harus berupa angka bulat',
             'quantity.min' => 'Jumlah minimal 1',
-            'quantity.max' => 'Jumlah maksimal 65.535',
+            'quantity.max' => 'Jumlah maksimal '.number_format(Product::MAX_STOCK, 0, ',', '.'),
             'purchase_price.required' => 'Harga beli tidak boleh kosong',
             'purchase_price.numeric' => 'Harga beli harus berupa angka',
             'purchase_price.min' => 'Harga beli minimal 0',

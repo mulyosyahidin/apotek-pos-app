@@ -12,6 +12,9 @@ class Product extends Model
 {
     use SoftDeletes;
 
+    /** The most stock a product may hold, counted in its base unit. */
+    public const MAX_STOCK = 1_000_000;
+
     /**
      * The attributes that are mass assignable.
      *
@@ -127,6 +130,49 @@ class Product extends Model
     public function unit(): BelongsTo
     {
         return $this->belongsTo(Unit::class);
+    }
+
+    /**
+     * Get the packages (kemasan) of the Product, smallest first. The Product's
+     * own unit is its base unit and is not one of them.
+     *
+     * @return HasMany<ProductUnit, $this>
+     */
+    public function packages(): HasMany
+    {
+        return $this->hasMany(ProductUnit::class)->orderBy('factor');
+    }
+
+    /**
+     * The stock written out in packages, largest first, e.g. "6 Box, 5 Strip,
+     * 3 Tablet"; null when the product has no active package. Load unit and
+     * packages.unit first.
+     */
+    public function stockBreakdown(): ?string
+    {
+        $packages = $this->packages->where('is_active', true)->sortByDesc('factor');
+
+        if ($packages->isEmpty()) {
+            return null;
+        }
+
+        $left = (int) $this->stock;
+        $parts = [];
+
+        foreach ($packages as $package) {
+            $count = intdiv($left, $package->factor);
+
+            if ($count > 0) {
+                $parts[] = $count.' '.$package->unit->name;
+                $left -= $count * $package->factor;
+            }
+        }
+
+        if ($left > 0 || $parts === []) {
+            $parts[] = $left.' '.$this->unit->name;
+        }
+
+        return implode(', ', $parts);
     }
 
     /**

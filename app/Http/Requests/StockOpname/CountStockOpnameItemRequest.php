@@ -3,6 +3,7 @@
 namespace App\Http\Requests\StockOpname;
 
 use App\Http\Concerns\GuardsStockOpname;
+use App\Models\Product;
 use App\Models\StockEvent;
 use App\Models\StockOpnameItem;
 use Illuminate\Foundation\Http\FormRequest;
@@ -35,7 +36,7 @@ class CountStockOpnameItemRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'counted_stock' => 'required|integer|min:0|max:65535',
+            'counted_stock' => 'required|integer|min:0|max:'.Product::MAX_STOCK,
             'note' => 'nullable|string|max:255',
         ];
     }
@@ -49,7 +50,7 @@ class CountStockOpnameItemRequest extends FormRequest
             'counted_stock.required' => 'Jumlah fisik tidak boleh kosong',
             'counted_stock.integer' => 'Jumlah fisik harus berupa angka bulat',
             'counted_stock.min' => 'Jumlah fisik minimal 0',
-            'counted_stock.max' => 'Jumlah fisik maksimal 65.535',
+            'counted_stock.max' => 'Jumlah fisik maksimal '.number_format(Product::MAX_STOCK, 0, ',', '.'),
             'note.max' => 'Catatan maksimal 255 karakter',
         ];
     }

@@ -25,6 +25,7 @@ class UnitController extends Controller
             ->withCount([
                 'products',
                 'products as used_count' => fn ($query) => $query->withTrashed(),
+                'packages',
             ])
             ->get();
 
@@ -80,9 +81,9 @@ class UnitController extends Controller
      */
     public function destroy(Unit $unit)
     {
-        if ($unit->products()->withTrashed()->exists()) {
+        if ($unit->products()->withTrashed()->exists() || $unit->packages()->exists()) {
             throw ValidationException::withMessages([
-                'delete' => 'Satuan '.$unit->name.' sudah dipakai produk, jadi tidak bisa dihapus. Nonaktifkan saja.',
+                'delete' => 'Satuan '.$unit->name.' sudah dipakai produk atau kemasan produk, jadi tidak bisa dihapus. Nonaktifkan saja.',
             ]);
         }
 

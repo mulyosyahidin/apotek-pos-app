@@ -5,6 +5,7 @@ namespace App\Http\Requests\Product;
 use App\Enums\ProductStatus;
 use App\Enums\ProductType;
 use App\Http\Requests\Product\Concerns\ValidatesDrugDetails;
+use App\Http\Requests\Product\Concerns\ValidatesPackages;
 use App\Http\Requests\Product\Concerns\ValidatesProductPrices;
 use App\Http\Requests\Product\Concerns\ValidatesShelves;
 use App\Http\Requests\Product\Concerns\ValidatesUnit;
@@ -15,6 +16,7 @@ use Illuminate\Validation\Rule;
 class UpdateProductRequest extends FormRequest
 {
     use ValidatesDrugDetails;
+    use ValidatesPackages;
     use ValidatesProductPrices;
     use ValidatesShelves;
     use ValidatesUnit;
@@ -62,6 +64,7 @@ class UpdateProductRequest extends FormRequest
             'product_group_id' => 'nullable|exists:product_groups,id',
             ...$this->drugDetailRules($product),
             ...$this->shelfRules($product),
+            ...$this->packageRules($product),
         ];
     }
 
@@ -115,6 +118,7 @@ class UpdateProductRequest extends FormRequest
             ...$this->drugDetailMessages(),
             ...$this->unitMessages(),
             ...$this->shelfMessages(),
+            ...$this->packageMessages(),
         ];
     }
 }
