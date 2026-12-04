@@ -27,8 +27,9 @@ function useIsDesktop() {
 }
 
 /**
- * Runs the menu tour for a cashier who has not seen it yet. Returns a function
- * that replays it, or null for other roles.
+ * Runs the menu tour for a cashier who has not seen it yet. Returns
+ * `startTour`, a function that replays it (null for other roles), and
+ * `isTourRunning`, so the sidebar can keep every section open meanwhile.
  */
 export default function useCashierTour(user, setSidebarOpen) {
     const isCashier = user.role === 'cashier';
@@ -58,5 +59,5 @@ export default function useCashierTour(user, setSidebarOpen) {
 
     const replay = useCallback(() => setIsRunning(true), []);
 
-    return isCashier ? replay : null;
+    return { startTour: isCashier ? replay : null, isTourRunning: isRunning };
 }
