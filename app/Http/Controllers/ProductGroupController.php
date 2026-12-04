@@ -6,7 +6,7 @@ use App\Enums\ProductGroupCategory;
 use App\Enums\ProductGroupStatus;
 use App\Http\Requests\ProductGroup\StoreProductGroupRequest;
 use App\Http\Requests\ProductGroup\UpdateProductGroupRequest;
-use App\Models\Product_group;
+use App\Models\ProductGroup;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -26,7 +26,7 @@ class ProductGroupController extends Controller
         $category = in_array($category, [...$categories, 'none'], true) ? $category : null;
         $status = in_array($status, $statuses, true) ? $status : null;
 
-        $productGroups = Product_group::when($searchQuery, function ($query, $searchQuery) {
+        $productGroups = ProductGroup::when($searchQuery, function ($query, $searchQuery) {
             return $query->where('name', 'LIKE', '%'.$searchQuery.'%');
         })
             ->when($category, fn ($query) => $query->where('category', $category === 'none' ? null : $category))
@@ -68,7 +68,7 @@ class ProductGroupController extends Controller
      */
     public function store(StoreProductGroupRequest $request)
     {
-        Product_group::create($request->validated());
+        ProductGroup::create($request->validated());
 
         return redirect()->back()->with('success', 'Berhasil menambah data grup produk');
     }
@@ -76,15 +76,15 @@ class ProductGroupController extends Controller
     /**
      * Display the specified resource.
      */
-    public function show(Product_group $product_group)
+    public function show(ProductGroup $productGroup)
     {
-        $products = $product_group->products()
+        $products = $productGroup->products()
             ->orderBy('name')
             ->orderBy('id')
             ->paginate(10, ['id', 'name', 'status', 'stock', 'unit', 'general_sell_price']);
 
         return Inertia::render('ProductGroups/Show', [
-            'productGroup' => $product_group->only('id', 'name', 'category', 'status'),
+            'productGroup' => $productGroup->only('id', 'name', 'category', 'status'),
             'products' => $products,
         ]);
     }
@@ -92,12 +92,12 @@ class ProductGroupController extends Controller
     /**
      * Show the form for editing the specified resource.
      */
-    public function edit(Product_group $product_group)
+    public function edit(ProductGroup $productGroup)
     {
         $categories = ProductGroupCategory::array();
 
         return Inertia::render('ProductGroups/Edit', [
-            'productGroup' => $product_group,
+            'productGroup' => $productGroup,
             'categories' => $categories,
             'success' => session('success'),
         ]);
@@ -106,9 +106,9 @@ class ProductGroupController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(UpdateProductGroupRequest $request, Product_group $product_group)
+    public function update(UpdateProductGroupRequest $request, ProductGroup $productGroup)
     {
-        $product_group->update($request->validated());
+        $productGroup->update($request->validated());
 
         return redirect()->back()->with('success', 'Berhasil memperbarui data grup produk');
     }
@@ -116,9 +116,9 @@ class ProductGroupController extends Controller
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(Request $request, Product_group $product_group)
+    public function destroy(Request $request, ProductGroup $productGroup)
     {
-        $product_group->delete();
+        $productGroup->delete();
 
         $redirect = $request->boolean('from_detail')
             ? redirect()->route('product-groups.index')

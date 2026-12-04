@@ -79,6 +79,8 @@ class Product extends Model
 
     /**
      * Get the supplier that owns the Product
+     *
+     * @return BelongsTo<Supplier, $this>
      */
     public function supplier(): BelongsTo
     {
@@ -87,18 +89,22 @@ class Product extends Model
 
     /**
      * Get the product group that owns the Product
+     *
+     * @return BelongsTo<ProductGroup, $this>
      */
     public function productGroup(): BelongsTo
     {
-        return $this->belongsTo(Product_group::class);
+        return $this->belongsTo(ProductGroup::class);
     }
 
     /**
      * Get all of the stock histories for the Product
+     *
+     * @return HasMany<ProductStockHistory, $this>
      */
     public function stockHistories(): HasMany
     {
-        return $this->hasMany(Product_stock_history::class);
+        return $this->hasMany(ProductStockHistory::class);
     }
 
     /**

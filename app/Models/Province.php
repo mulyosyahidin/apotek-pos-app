@@ -25,6 +25,8 @@ class Province extends Model
 
     /**
      * Get all the regencies for the Province
+     *
+     * @return HasMany<Regency, $this>
      */
     public function regencies(): HasMany
     {

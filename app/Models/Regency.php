@@ -26,6 +26,8 @@ class Regency extends Model
 
     /**
      * Get the province that owns the Regency
+     *
+     * @return BelongsTo<Province, $this>
      */
     public function province(): BelongsTo
     {

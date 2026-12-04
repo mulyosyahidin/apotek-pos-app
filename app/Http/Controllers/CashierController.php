@@ -8,7 +8,7 @@ use App\Http\Requests\Cashier\StoreSaleRequest;
 use App\Models\CustomerType;
 use App\Models\PaymentMethod;
 use App\Models\Product;
-use App\Models\Product_stock_history;
+use App\Models\ProductStockHistory;
 use App\Models\Transaction;
 use App\Services\ProductStockService;
 use App\Services\StockOpnameSalesGuard;
@@ -138,7 +138,7 @@ class CashierController extends Controller
 
                 $afterStock = $product->stock;
 
-                Product_stock_history::create([
+                ProductStockHistory::create([
                     'user_id' => $user->id,
                     'product_id' => $product->id,
                     'transaction_type' => StockTransactionType::SALE->value,

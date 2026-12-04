@@ -11,7 +11,7 @@ use App\Http\Requests\Product\StoreProductRequest;
 use App\Http\Requests\Product\UpdateProductRequest;
 use App\Models\CustomerType;
 use App\Models\Product;
-use App\Models\Product_stock_history;
+use App\Models\ProductStockHistory;
 use App\Models\Supplier;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
@@ -119,7 +119,7 @@ class ProductController extends Controller
             $this->syncPrices($product, $request, $customerTypes);
 
             if ((int) $product->stock > 0) {
-                Product_stock_history::create([
+                ProductStockHistory::create([
                     'user_id' => $request->user()->id,
                     'product_id' => $product->id,
                     'transaction_type' => StockTransactionType::PRODUCT_CREATION->value,

@@ -6,8 +6,8 @@ use App\Enums\StockEventStatus;
 use App\Enums\StockTransactionType;
 use App\Models\CustomerType;
 use App\Models\Product;
-use App\Models\Product_stock_history;
 use App\Models\ProductBatch;
+use App\Models\ProductStockHistory;
 use App\Models\StockEvent;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -193,7 +193,7 @@ class StockEventService
                     ]);
                 }
 
-                Product_stock_history::create([
+                ProductStockHistory::create([
                     'user_id' => $user->id,
                     'product_id' => $product->id,
                     'transaction_type' => StockTransactionType::STOCK_UPDATE->value,

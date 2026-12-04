@@ -5,8 +5,8 @@ use App\Enums\StockEventType;
 use App\Enums\StockTransactionType;
 use App\Enums\UserRole;
 use App\Models\Product;
-use App\Models\Product_stock_history;
 use App\Models\ProductBatch;
+use App\Models\ProductStockHistory;
 use App\Models\StockEvent;
 use App\Models\Supplier;
 use App\Models\User;
@@ -176,7 +176,7 @@ test('menyelesaikan penerimaan menambah stok ke batch lama dan batch baru', func
     // Each line remembers the batch it went into.
     expect($draft->items()->orderBy('id')->pluck('product_batch_id')->all())->toBe([$oldBatch->id, $newBatch->id]);
 
-    $history = Product_stock_history::sole();
+    $history = ProductStockHistory::sole();
     expect($history->transaction_type)->toBe(StockTransactionType::STOCK_UPDATE->value)
         ->and($history->action_id)->toBe($draft->id)
         ->and($history->stock_before)->toBe(7)

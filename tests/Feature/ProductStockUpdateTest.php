@@ -2,7 +2,7 @@
 
 use App\Enums\UserRole;
 use App\Models\Product;
-use App\Models\Product_stock_history;
+use App\Models\ProductStockHistory;
 use App\Models\User;
 
 // Bug #3 (docs/BUG.md): editing a product must not overwrite stock changes
@@ -69,5 +69,5 @@ test('stok yang tidak diubah di form tidak menimpa penjualan yang terjadi saat f
         ->and($product->name)->toBe('Nama Baru');
 
     // Stock did not change, so no stock history is recorded (bug #12).
-    expect(Product_stock_history::count())->toBe(0);
+    expect(ProductStockHistory::count())->toBe(0);
 });

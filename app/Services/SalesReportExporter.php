@@ -12,7 +12,7 @@ use App\Exports\Sheets\TransactionItemsSheet;
 use App\Exports\Sheets\TransactionsSheet;
 use App\Http\Controllers\Concerns\FiltersTransactionsByPeriod;
 use App\Models\CustomerType;
-use App\Models\Product_group;
+use App\Models\ProductGroup;
 use App\Models\Transaction;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -118,7 +118,7 @@ class SalesReportExporter
         $details = [['Jenis', SalesReport::PRODUCT_TYPES[$productFilters['type']]]];
 
         if ($productFilters['group']) {
-            $details[] = ['Grup Produk', (string) Product_group::withTrashed()->find($productFilters['group'])?->name];
+            $details[] = ['Grup Produk', (string) ProductGroup::withTrashed()->find($productFilters['group'])?->name];
         }
 
         if ($productFilters['customer_type']) {

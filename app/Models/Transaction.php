@@ -181,10 +181,10 @@ class Transaction extends Model
     /**
      * Get all the items for the Transaction
      *
-     * @return HasMany<Transaction_item, $this>
+     * @return HasMany<TransactionItem, $this>
      */
     public function items(): HasMany
     {
-        return $this->hasMany(Transaction_item::class);
+        return $this->hasMany(TransactionItem::class);
     }
 }

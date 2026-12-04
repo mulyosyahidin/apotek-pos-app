@@ -1,7 +1,7 @@
 <?php
 
 use App\Enums\UserRole;
-use App\Models\Product_group;
+use App\Models\ProductGroup;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -9,12 +9,12 @@ test('daftar grup menggabungkan filter kategori dan status dengan pencarian dan 
     $this->withoutVite();
     $cashier = User::factory()->create(['role' => UserRole::CASHIER->value]);
 
-    Product_group::create(['name' => 'Vitamin A', 'category' => 'obat']);
-    $second = Product_group::create(['name' => 'Vitamin B', 'category' => 'obat']);
-    Product_group::create(['name' => 'Vitamin C', 'category' => 'obat', 'status' => 'inactive']);
-    Product_group::create(['name' => 'Vitamin D', 'category' => 'bhp']);
-    Product_group::create(['name' => 'Produk tanpa kategori']);
-    Product_group::create(['name' => 'Obat lain', 'category' => 'obat']);
+    ProductGroup::create(['name' => 'Vitamin A', 'category' => 'obat']);
+    $second = ProductGroup::create(['name' => 'Vitamin B', 'category' => 'obat']);
+    ProductGroup::create(['name' => 'Vitamin C', 'category' => 'obat', 'status' => 'inactive']);
+    ProductGroup::create(['name' => 'Vitamin D', 'category' => 'bhp']);
+    ProductGroup::create(['name' => 'Produk tanpa kategori']);
+    ProductGroup::create(['name' => 'Obat lain', 'category' => 'obat']);
 
     $this->actingAs($cashier)->get(route('product-groups.index', [
         'category' => 'obat',

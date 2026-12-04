@@ -4,7 +4,7 @@ namespace App\Http\Controllers\API;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ProductGroup\SearchProductGroupRequest;
-use App\Models\Product_group;
+use App\Models\ProductGroup;
 
 class ProductGroupController extends Controller
 {
@@ -16,7 +16,7 @@ class ProductGroupController extends Controller
             return response()->json([]);
         }
 
-        $productGroups = Product_group::where('name', 'like', "%$search%")
+        $productGroups = ProductGroup::where('name', 'like', "%$search%")
             ->select(['id', 'name', 'category'])
             ->limit(10)
             ->get();

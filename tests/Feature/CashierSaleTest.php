@@ -3,7 +3,7 @@
 use App\Enums\UserRole;
 use App\Models\CustomerType;
 use App\Models\Product;
-use App\Models\Product_stock_history;
+use App\Models\ProductStockHistory;
 use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
@@ -61,7 +61,7 @@ test('penjualan valid menyimpan transaksi, item, stok, dan riwayat stok', functi
         ->and((float) $transaction->items->first()->price)->toBe(38000.0)
         ->and($product->fresh()->stock)->toBe(6);
 
-    $history = Product_stock_history::sole();
+    $history = ProductStockHistory::sole();
     expect($history->stock_before)->toBe(10)
         ->and($history->stock_after)->toBe(6)
         ->and($history->action_id)->toBe($transaction->id);
@@ -97,7 +97,7 @@ test('baris produk yang sama digabung sebelum cek stok', function () {
         ->assertSessionHasErrors(['items' => 'Stok produk Produk Uji tidak mencukupi. Stok saat ini: 5']);
 
     expect(Transaction::count())->toBe(0)
-        ->and(Product_stock_history::count())->toBe(0)
+        ->and(ProductStockHistory::count())->toBe(0)
         ->and($product->fresh()->stock)->toBe(5);
 });
 
@@ -141,7 +141,7 @@ test('error di tengah penyimpanan tidak meninggalkan data setengah jadi', functi
     // Fail while saving the stock history of the second product, after the
     // transaction header, the first item and the first stock update are written.
     $saved = 0;
-    Product_stock_history::creating(function () use (&$saved) {
+    ProductStockHistory::creating(function () use (&$saved) {
         if (++$saved === 2) {
             throw new RuntimeException('Simulasi kegagalan database');
         }
@@ -155,7 +155,7 @@ test('error di tengah penyimpanan tidak meninggalkan data setengah jadi', functi
     ])))->toThrow(RuntimeException::class, 'Simulasi kegagalan database');
 
     expect(Transaction::count())->toBe(0)
-        ->and(Product_stock_history::count())->toBe(0)
+        ->and(ProductStockHistory::count())->toBe(0)
         ->and($first->fresh()->stock)->toBe(10)
         ->and($second->fresh()->stock)->toBe(10);
 });

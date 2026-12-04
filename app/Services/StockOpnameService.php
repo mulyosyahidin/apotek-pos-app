@@ -8,8 +8,8 @@ use App\Enums\StockEventType;
 use App\Enums\StockTransactionType;
 use App\Enums\UserRole;
 use App\Models\Product;
-use App\Models\Product_stock_history;
 use App\Models\ProductBatch;
+use App\Models\ProductStockHistory;
 use App\Models\StockEvent;
 use App\Models\StockOpnameItem;
 use App\Models\Supplier;
@@ -384,7 +384,7 @@ class StockOpnameService
                     continue;
                 }
 
-                Product_stock_history::create([
+                ProductStockHistory::create([
                     'user_id' => $user->id,
                     'product_id' => $product->id,
                     'transaction_type' => StockTransactionType::STOCK_UPDATE->value,

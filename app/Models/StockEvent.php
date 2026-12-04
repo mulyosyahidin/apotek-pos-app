@@ -36,6 +36,9 @@ class StockEvent extends Model
         'review_note',
     ];
 
+    /**
+     * @return array<string, string>
+     */
     protected function casts(): array
     {
         return [
