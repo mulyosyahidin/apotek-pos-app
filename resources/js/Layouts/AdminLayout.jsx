@@ -15,6 +15,7 @@ import {
     UserCircleIcon,
 } from '@heroicons/react/16/solid';
 import {
+    AcademicCapIcon,
     ArchiveBoxXMarkIcon,
     BeakerIcon,
     ChartPieIcon,
@@ -366,6 +367,15 @@ export default function AdminLayout({ children }) {
                                 >
                                     <UserGroupIcon />
                                     <SidebarLabel>Pengguna Kasir</SidebarLabel>
+                                </SidebarItem>
+                                <SidebarItem
+                                    href={route('pharmacists.index')}
+                                    current={pathname.startsWith(
+                                        '/pharmacists',
+                                    )}
+                                >
+                                    <AcademicCapIcon />
+                                    <SidebarLabel>Apoteker</SidebarLabel>
                                 </SidebarItem>
                                 <SidebarItem
                                     href={route('backups.index')}

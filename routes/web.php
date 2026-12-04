@@ -198,6 +198,7 @@ Route::group(['middleware' => ['auth']], function () {
         Route::patch('/cashiers/{cashier}/deactivate', [\App\Http\Controllers\CashierUserController::class, 'deactivate'])->name('cashiers.deactivate');
         Route::patch('/cashiers/{cashier}/activate', [\App\Http\Controllers\CashierUserController::class, 'activate'])->name('cashiers.activate');
         Route::resource('cashiers', \App\Http\Controllers\CashierUserController::class)->except('destroy');
+        Route::resource('pharmacists', \App\Http\Controllers\PharmacistController::class)->except('show');
         Route::resource('suppliers', \App\Http\Controllers\SupplierController::class);
         Route::resource('drug-classes', \App\Http\Controllers\DrugClassController::class)->except('show');
         Route::resource('customer-types', \App\Http\Controllers\CustomerTypeController::class)->except('show');
