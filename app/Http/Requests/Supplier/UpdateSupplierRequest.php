@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests\Supplier;
 
+use App\Enums\SupplierStatus;
 use App\Services\ExpiryMonitor;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdateSupplierRequest extends FormRequest
 {
@@ -25,6 +27,7 @@ class UpdateSupplierRequest extends FormRequest
             'province_id' => 'nullable|exists:provinces,id',
             'regency_id' => 'nullable|exists:regencies,id',
             'return_days_before_expiry' => 'nullable|integer|min:0|max:'.ExpiryMonitor::MAX_RETURN_DAYS,
+            'status' => ['sometimes', 'required', Rule::enum(SupplierStatus::class)],
         ];
     }
 
@@ -54,6 +57,9 @@ class UpdateSupplierRequest extends FormRequest
 
             'province_id.exists' => 'Provinsi tidak ditemukan',
             'regency_id.exists' => 'Kabupaten/Kota tidak ditemukan',
+
+            'status.required' => 'Status tidak boleh kosong',
+            'status.enum' => 'Status yang dipilih tidak valid',
         ];
     }
 }

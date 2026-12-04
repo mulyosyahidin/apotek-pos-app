@@ -3,7 +3,9 @@
 namespace App\Http\Requests\ProductGroup;
 
 use App\Enums\ProductGroupCategory;
+use App\Enums\ProductGroupStatus;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdateProductGroupRequest extends FormRequest
 {
@@ -20,6 +22,7 @@ class UpdateProductGroupRequest extends FormRequest
         return [
             'name' => 'required|string|max:64',
             'category' => 'nullable|string|in:'.implode(',', ProductGroupCategory::values()),
+            'status' => ['sometimes', 'required', Rule::enum(ProductGroupStatus::class)],
         ];
     }
 
@@ -35,6 +38,9 @@ class UpdateProductGroupRequest extends FormRequest
 
             'category.string' => 'Kategori harus berupa teks',
             'category.in' => 'Kategori yang dipilih tidak valid',
+
+            'status.required' => 'Status tidak boleh kosong',
+            'status.enum' => 'Status yang dipilih tidak valid',
         ];
     }
 }

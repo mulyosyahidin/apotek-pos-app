@@ -68,7 +68,7 @@ class ProductGroupController extends Controller
      */
     public function store(StoreProductGroupRequest $request)
     {
-        Product_group::create($request->all());
+        Product_group::create($request->validated());
 
         return redirect()->back()->with('success', 'Berhasil menambah data grup produk');
     }
@@ -108,7 +108,7 @@ class ProductGroupController extends Controller
      */
     public function update(UpdateProductGroupRequest $request, Product_group $product_group)
     {
-        $product_group->update($request->all());
+        $product_group->update($request->validated());
 
         return redirect()->back()->with('success', 'Berhasil memperbarui data grup produk');
     }

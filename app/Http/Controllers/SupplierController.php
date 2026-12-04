@@ -73,7 +73,7 @@ class SupplierController extends Controller
      */
     public function store(StoreSupplierRequest $request)
     {
-        Supplier::create($request->all());
+        Supplier::create($request->validated());
 
         return redirect()->route('suppliers.create')->with('success', 'Berhasil menambah data supplier');
     }
@@ -120,7 +120,7 @@ class SupplierController extends Controller
      */
     public function update(UpdateSupplierRequest $request, Supplier $supplier)
     {
-        $supplier->update($request->all());
+        $supplier->update($request->validated());
 
         return redirect()->route('suppliers.edit', $supplier)->with('success', 'Berhasil memperbarui data supplier');
     }
