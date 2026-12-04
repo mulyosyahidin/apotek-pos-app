@@ -36,6 +36,10 @@ class UpdateStockOutRequest extends FormRequest
      */
     public function rules(): array
     {
+        /** @var StockEvent $stockEvent */
+        $stockEvent = $this->route('stockEvent');
+        $currentPharmacistId = $stockEvent->disposal['pharmacist_id'] ?? null;
+
         return [
             'event_date' => 'required|date|before_or_equal:today',
             'reason' => ['nullable', Rule::enum(StockOutReason::class)],
@@ -43,8 +47,18 @@ class UpdateStockOutRequest extends FormRequest
             'disposal' => 'nullable|array',
             'disposal.method' => 'nullable|string|max:100',
             'disposal.place' => 'nullable|string|max:150',
-            'disposal.pharmacist_name' => 'nullable|string|max:100',
-            'disposal.pharmacist_license' => 'nullable|string|max:64',
+            // Picked from the pharmacist master data, never typed. A new pick must
+            // be active; the one already saved is accepted even if deactivated since.
+            'disposal.pharmacist_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('pharmacists', 'id')->where(
+                    fn ($query) => $query->where('is_active', true)->when(
+                        $currentPharmacistId,
+                        fn ($q) => $q->orWhere('id', $currentPharmacistId),
+                    ),
+                ),
+            ],
             'disposal.witnesses' => 'nullable|array|max:'.self::MAX_WITNESSES,
             'disposal.witnesses.*.name' => 'nullable|string|max:100',
             'disposal.witnesses.*.position' => 'nullable|string|max:100',
@@ -64,8 +78,8 @@ class UpdateStockOutRequest extends FormRequest
             'note.max' => 'Catatan maksimal 255 karakter',
             'disposal.method.max' => 'Cara pemusnahan maksimal 100 karakter',
             'disposal.place.max' => 'Tempat pemusnahan maksimal 150 karakter',
-            'disposal.pharmacist_name.max' => 'Nama apoteker maksimal 100 karakter',
-            'disposal.pharmacist_license.max' => 'Nomor SIPA maksimal 64 karakter',
+            'disposal.pharmacist_id.integer' => 'Apoteker tidak valid',
+            'disposal.pharmacist_id.exists' => 'Apoteker tidak ditemukan atau sudah nonaktif',
             'disposal.witnesses.max' => 'Saksi maksimal '.self::MAX_WITNESSES.' orang',
             'disposal.witnesses.*.name.max' => 'Nama saksi maksimal 100 karakter',
             'disposal.witnesses.*.position.max' => 'Jabatan saksi maksimal 100 karakter',

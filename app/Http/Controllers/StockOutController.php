@@ -12,6 +12,7 @@ use App\Http\Requests\StockOut\ReturnStockOutRequest;
 use App\Http\Requests\StockOut\StoreStockOutItemRequest;
 use App\Http\Requests\StockOut\UpdateStockOutItemRequest;
 use App\Http\Requests\StockOut\UpdateStockOutRequest;
+use App\Models\Pharmacist;
 use App\Models\Product;
 use App\Models\ProductBatch;
 use App\Models\StockEvent;
@@ -177,8 +178,10 @@ class StockOutController extends Controller
             'isAdmin' => $isAdmin,
             'statuses' => $this->statuses(),
             'reasons' => StockOutReason::labels(),
-            // Prefills the responsible pharmacist of a new destruction report.
-            'lastDisposal' => $open ? $this->lastDisposal() : null,
+            // The choices for the responsible pharmacist of the destruction report.
+            'pharmacists' => $open ? $this->pharmacistOptions($stockEvent) : [],
+            // Prefills a new destruction report: the responsible pharmacist (APJ).
+            'defaultPharmacistId' => $open ? Pharmacist::active()->where('is_responsible', true)->value('id') : null,
             'maxWitnesses' => UpdateStockOutRequest::MAX_WITNESSES,
             'success' => session('success'),
         ]);
@@ -383,30 +386,28 @@ class StockOutController extends Controller
     }
 
     /**
-     * The responsible pharmacist of the latest completed destruction.
+     * The pharmacists the destruction report may name: the active ones, plus
+     * the one already saved if deactivated since.
      *
-     * @return array{pharmacist_name: ?string, pharmacist_license: ?string}|null
+     * @return list<array{id: int, name: string, license_number: string, license_status: ?string, is_responsible: bool, is_active: bool}>
      */
-    private function lastDisposal(): ?array
+    private function pharmacistOptions(StockEvent $stockEvent): array
     {
-        $disposal = StockEvent::where('type', StockEventType::STOCK_OUT->value)
-            ->where('reason', StockOutReason::DISPOSAL->value)
-            ->where('status', StockEventStatus::COMPLETED->value)
-            ->whereNotNull('disposal')
-            ->latest('completed_at')
-            ->latest('id')
-            ->value('disposal');
+        $currentId = $stockEvent->disposal['pharmacist_id'] ?? null;
 
-        $disposal = is_string($disposal) ? json_decode($disposal, true) : $disposal;
-
-        if (! is_array($disposal) || blank($disposal['pharmacist_name'] ?? null)) {
-            return null;
-        }
-
-        return [
-            'pharmacist_name' => $disposal['pharmacist_name'],
-            'pharmacist_license' => $disposal['pharmacist_license'] ?? null,
-        ];
+        return Pharmacist::query()
+            ->where(fn ($query) => $query->where('is_active', true)->when($currentId, fn ($q) => $q->orWhere('id', $currentId)))
+            ->ordered()
+            ->get()
+            ->map(fn (Pharmacist $pharmacist) => [
+                'id' => $pharmacist->id,
+                'name' => $pharmacist->name,
+                'license_number' => $pharmacist->license_number,
+                'license_status' => $pharmacist->licenseStatus(),
+                'is_responsible' => $pharmacist->is_responsible,
+                'is_active' => $pharmacist->is_active,
+            ])
+            ->all();
     }
 
     /**
@@ -418,12 +419,16 @@ class StockOutController extends Controller
     private function cleanDisposal(array $disposal): array
     {
         $text = fn ($value) => is_string($value) && trim($value) !== '' ? trim($value) : null;
+        $pharmacist = filled($disposal['pharmacist_id'] ?? null) ? Pharmacist::find($disposal['pharmacist_id']) : null;
 
         return [
             'method' => $text($disposal['method'] ?? null),
             'place' => $text($disposal['place'] ?? null),
-            'pharmacist_name' => $text($disposal['pharmacist_name'] ?? null),
-            'pharmacist_license' => $text($disposal['pharmacist_license'] ?? null),
+            // The name and license are copied, so the report keeps what was
+            // signed even if the pharmacist's data changes later.
+            'pharmacist_id' => $pharmacist?->id,
+            'pharmacist_name' => $pharmacist?->name,
+            'pharmacist_license' => $pharmacist?->license_number,
             'witnesses' => collect($disposal['witnesses'] ?? [])
                 ->map(fn ($witness) => [
                     'name' => $text($witness['name'] ?? null),

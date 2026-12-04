@@ -100,14 +100,13 @@ function Details({ rows }) {
 }
 
 // The destruction details of the form: the saved ones, else empty with the
-// responsible pharmacist of the latest destruction.
-const initialDisposal = (disposal, lastDisposal) => ({
+// responsible pharmacist (APJ) picked.
+const initialDisposal = (disposal, defaultPharmacistId) => ({
     method: disposal?.method ?? '',
     place: disposal?.place ?? '',
-    pharmacist_name:
-        disposal?.pharmacist_name ?? lastDisposal?.pharmacist_name ?? '',
-    pharmacist_license:
-        disposal?.pharmacist_license ?? lastDisposal?.pharmacist_license ?? '',
+    pharmacist_id: disposal
+        ? (disposal.pharmacist_id ?? '')
+        : (defaultPharmacistId ?? ''),
     witnesses: disposal?.witnesses?.length
         ? disposal.witnesses.map((witness) => ({
               name: witness.name ?? '',
@@ -116,13 +115,27 @@ const initialDisposal = (disposal, lastDisposal) => ({
         : [{ name: '', position: '' }],
 });
 
+// "Name — SIPA 123", marked when it is the responsible pharmacist or the
+// license has expired or is about to.
+const pharmacistLabel = (pharmacist) =>
+    [
+        `${pharmacist.name} — SIPA ${pharmacist.license_number}`,
+        pharmacist.is_responsible && '(APJ)',
+        pharmacist.license_status === 'expired' && '(SIPA kedaluwarsa)',
+        pharmacist.license_status === 'expiring' && '(SIPA segera habis)',
+        !pharmacist.is_active && '(nonaktif)',
+    ]
+        .filter(Boolean)
+        .join(' ');
+
 export default function StockOutShow({
     event,
     summary,
     isAdmin,
     statuses,
     reasons,
-    lastDisposal,
+    pharmacists,
+    defaultPharmacistId,
     maxWitnesses,
     success,
 }) {
@@ -148,7 +161,7 @@ export default function StockOutShow({
         reason: event.reason ?? '',
         event_date: event.event_date,
         note: event.note ?? '',
-        disposal: initialDisposal(event.disposal, lastDisposal),
+        disposal: initialDisposal(event.disposal, defaultPharmacistId),
     });
     const isDisposal = header.data.reason === DISPOSAL;
     const savedIsDisposal = event.reason === DISPOSAL;
@@ -629,51 +642,57 @@ export default function StockOutShow({
                                                 </Field>
                                                 <Field
                                                     label="Apoteker Penanggung Jawab"
-                                                    htmlFor="pharmacist_name"
+                                                    htmlFor="pharmacist_id"
+                                                    className="sm:col-span-2"
                                                     error={
                                                         header.errors[
-                                                            'disposal.pharmacist_name'
+                                                            'disposal.pharmacist_id'
                                                         ]
                                                     }
                                                 >
-                                                    <Input
-                                                        id="pharmacist_name"
-                                                        maxLength={100}
+                                                    <Select
+                                                        id="pharmacist_id"
                                                         value={
                                                             header.data.disposal
-                                                                .pharmacist_name
+                                                                .pharmacist_id
                                                         }
                                                         onChange={(e) =>
                                                             setDisposal(
-                                                                'pharmacist_name',
+                                                                'pharmacist_id',
                                                                 e.target.value,
                                                             )
                                                         }
-                                                    />
-                                                </Field>
-                                                <Field
-                                                    label="Nomor SIPA"
-                                                    htmlFor="pharmacist_license"
-                                                    error={
-                                                        header.errors[
-                                                            'disposal.pharmacist_license'
-                                                        ]
-                                                    }
-                                                >
-                                                    <Input
-                                                        id="pharmacist_license"
-                                                        maxLength={64}
-                                                        value={
-                                                            header.data.disposal
-                                                                .pharmacist_license
-                                                        }
-                                                        onChange={(e) =>
-                                                            setDisposal(
-                                                                'pharmacist_license',
-                                                                e.target.value,
-                                                            )
-                                                        }
-                                                    />
+                                                    >
+                                                        <option value="">
+                                                            Pilih apoteker
+                                                        </option>
+                                                        {pharmacists.map(
+                                                            (pharmacist) => (
+                                                                <option
+                                                                    key={
+                                                                        pharmacist.id
+                                                                    }
+                                                                    value={
+                                                                        pharmacist.id
+                                                                    }
+                                                                >
+                                                                    {pharmacistLabel(
+                                                                        pharmacist,
+                                                                    )}
+                                                                </option>
+                                                            ),
+                                                        )}
+                                                    </Select>
+                                                    {pharmacists.length ===
+                                                        0 && (
+                                                        <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+                                                            Belum ada data
+                                                            apoteker.{' '}
+                                                            {isAdmin
+                                                                ? 'Tambahkan di menu Administrasi → Apoteker.'
+                                                                : 'Minta admin menambahkannya di menu Apoteker.'}
+                                                        </p>
+                                                    )}
                                                 </Field>
                                             </div>
 

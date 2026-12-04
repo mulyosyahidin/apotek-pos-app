@@ -43,8 +43,10 @@ class StockEvent extends Model
     {
         return [
             'review_requested_at' => 'datetime',
-            // Stock out with reason disposal: {method, place, pharmacist_name,
-            // pharmacist_license, witnesses: [{name, position}]}.
+            // Stock out with reason disposal: {method, place, pharmacist_id,
+            // pharmacist_name, pharmacist_license, witnesses: [{name, position}]}.
+            // The pharmacist is picked from the master data; name and license
+            // are copies, as printed on the report.
             'disposal' => 'array',
         ];
     }
