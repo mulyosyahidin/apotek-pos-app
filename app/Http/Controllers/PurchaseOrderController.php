@@ -11,16 +11,19 @@ use App\Http\Requests\PurchaseOrder\StorePurchaseOrderItemRequest;
 use App\Http\Requests\PurchaseOrder\StorePurchaseOrderRequest;
 use App\Http\Requests\PurchaseOrder\UpdatePurchaseOrderItemRequest;
 use App\Http\Requests\PurchaseOrder\UpdatePurchaseOrderRequest;
+use App\Models\Pharmacist;
 use App\Models\Product;
 use App\Models\ProductUnit;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Services\PurchaseOrderLetterRenderer;
 use App\Services\PurchaseOrderService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Carbon;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -140,6 +143,8 @@ class PurchaseOrderController extends Controller
                 'review_requested_at' => $purchaseOrder->review_requested_at,
                 'review_note' => $purchaseOrder->review_note,
                 'orderer' => $purchaseOrder->orderer?->name,
+                'pharmacist_name' => $purchaseOrder->pharmacist_name,
+                'pharmacist_license' => $purchaseOrder->pharmacist_license,
                 'ordered_at' => $purchaseOrder->ordered_at,
                 'closer' => $purchaseOrder->closer?->name,
                 'closed_at' => $purchaseOrder->closed_at,
@@ -157,7 +162,14 @@ class PurchaseOrderController extends Controller
                 'cancel' => $isAdmin
                     ? $open && $status !== PurchaseOrderStatus::PARTIALLY_RECEIVED
                     : $status === PurchaseOrderStatus::DRAFT && $purchaseOrder->user_id === $user->id,
+                // The order letter needs the number given when it is ordered.
+                'print' => $purchaseOrder->number !== null,
             ],
+            // Who may sign the order letter, the responsible pharmacist first.
+            'pharmacists' => $isAdmin && $status->isDraft() ? $this->pharmacistOptions() : [],
+            'defaultPharmacistId' => $isAdmin && $status->isDraft()
+                ? Pharmacist::active()->where('is_responsible', true)->value('id')
+                : null,
             'isAdmin' => $isAdmin,
             'statuses' => PurchaseOrderStatus::labels(),
             'today' => today()->toDateString(),
@@ -283,10 +295,13 @@ class PurchaseOrderController extends Controller
 
     public function order(OrderPurchaseOrderRequest $request, PurchaseOrder $purchaseOrder): RedirectResponse
     {
+        $pharmacistId = $request->validated('pharmacist_id');
+
         $this->orders->order(
             $purchaseOrder,
             $request->user(),
             Carbon::createFromFormat('Y-m-d', $request->validated('order_date'))->startOfDay(),
+            $pharmacistId ? Pharmacist::findOrFail($pharmacistId) : null,
         );
 
         return back()->with('success', 'Pemesanan ditandai dipesan dengan nomor '.$purchaseOrder->fresh()?->number);
@@ -304,6 +319,62 @@ class PurchaseOrderController extends Controller
         $this->orders->cancel($purchaseOrder, $request->user());
 
         return back()->with('success', 'Pemesanan dibatalkan');
+    }
+
+    /**
+     * The order letter as an HTML page that opens the print dialog.
+     */
+    public function letter(Request $request, PurchaseOrder $purchaseOrder, PurchaseOrderLetterRenderer $renderer): HttpResponse
+    {
+        $this->ensureLetter($purchaseOrder);
+
+        return response($renderer->html($purchaseOrder, $request->user()), 200, [
+            'Content-Type' => 'text/html; charset=UTF-8',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    /**
+     * The order letter as an A4 PDF download.
+     */
+    public function letterPdf(Request $request, PurchaseOrder $purchaseOrder, PurchaseOrderLetterRenderer $renderer): HttpResponse
+    {
+        $this->ensureLetter($purchaseOrder);
+
+        return response($renderer->pdf($purchaseOrder, $request->user()), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$renderer->filename($purchaseOrder).'"',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    /**
+     * A draft has no number yet, so no order letter.
+     */
+    private function ensureLetter(PurchaseOrder $purchaseOrder): void
+    {
+        abort_if($purchaseOrder->number === null, 404);
+    }
+
+    /**
+     * The active pharmacists, the responsible one first.
+     *
+     * @return list<array{id: int, name: string, license_number: string, license_status: ?string, is_responsible: bool}>
+     */
+    private function pharmacistOptions(): array
+    {
+        return Pharmacist::active()
+            ->ordered()
+            ->get()
+            ->map(fn (Pharmacist $pharmacist) => [
+                'id' => $pharmacist->id,
+                'name' => $pharmacist->name,
+                'license_number' => $pharmacist->license_number,
+                'license_status' => $pharmacist->licenseStatus(),
+                'is_responsible' => $pharmacist->is_responsible,
+            ])
+            ->values()
+            ->all();
     }
 
     private function isAdmin(User $user): bool

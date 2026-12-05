@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\PurchaseOrderStatus;
 use App\Enums\SupplierStatus;
 use App\Enums\UserRole;
+use App\Models\Pharmacist;
 use App\Models\Product;
 use App\Models\ProductUnit;
 use App\Models\PurchaseOrder;
@@ -211,16 +212,22 @@ class PurchaseOrderService
 
     /**
      * Mark a draft (or one waiting for approval) as sent to the supplier:
-     * it gets its number, dated $date (default today), and the supplier can
-     * start a new draft. Prices may still be missing (they are estimates).
+     * it gets its number, dated $date (default today), signed by
+     * $pharmacist (an active one; the letter leaves the name blank without),
+     * and the supplier can start a new draft. Prices may still be missing
+     * (they are estimates).
      *
      * @throws ValidationException
      */
-    public function order(PurchaseOrder $order, User $admin, ?CarbonInterface $date = null): void
+    public function order(PurchaseOrder $order, User $admin, ?CarbonInterface $date = null, ?Pharmacist $pharmacist = null): void
     {
         $this->ensureAdmin($admin);
 
-        DB::transaction(function () use ($order, $admin, $date) {
+        if ($pharmacist && ! $pharmacist->is_active) {
+            throw ValidationException::withMessages(['pharmacist_id' => 'Apoteker '.$pharmacist->name.' tidak aktif.']);
+        }
+
+        DB::transaction(function () use ($order, $admin, $date, $pharmacist) {
             $order = $this->lockEditable($order, $admin);
 
             if (! $order->status->isDraft()) {
@@ -242,6 +249,9 @@ class PurchaseOrderService
                 'order_date' => $date,
                 'ordered_at' => now(),
                 'ordered_by' => $admin->id,
+                'pharmacist_id' => $pharmacist?->id,
+                'pharmacist_name' => $pharmacist?->name,
+                'pharmacist_license' => $pharmacist?->license_number,
                 'review_note' => null,
             ]);
         });

@@ -27,6 +27,11 @@ import {
     PencilSquareIcon,
     TrashIcon,
 } from '@heroicons/react/24/outline/index.js';
+import {
+    ArrowDownTrayIcon,
+    ClipboardDocumentIcon,
+    PrinterIcon,
+} from '@heroicons/react/16/solid';
 import PriceInput from '@/Pages/Products/Components/PriceInput';
 import ProductSelect from '@/Pages/Pos/Components/ProductSelect';
 import {
@@ -108,6 +113,65 @@ function OtherOrders({ orders }) {
 
 const roundPrice = (value) => Math.round(value * 100) / 100;
 const formatNumber = (value) => Number(value).toLocaleString('id-ID');
+// "Name — SIPA 123", marked when it is the responsible pharmacist or the
+// license ran out.
+const pharmacistLabel = (pharmacist) =>
+    [
+        `${pharmacist.name} — SIPA ${pharmacist.license_number}`,
+        pharmacist.is_responsible && '(APJ)',
+        pharmacist.license_status === 'expired' && '(SIPA kedaluwarsa)',
+        pharmacist.license_status === 'expiring' && '(SIPA segera habis)',
+    ]
+        .filter(Boolean)
+        .join(' ');
+
+// The order as a chat message for the supplier's sales, without prices.
+const whatsappText = (order, storeName) =>
+    [
+        `*Surat Pesanan ${order.number}*`,
+        storeName,
+        `Tanggal: ${formatDate(order.order_date)}`,
+        `Kepada: ${order.supplier?.name ?? '-'}`,
+        '',
+        ...order.items.map(
+            (row, index) =>
+                `${index + 1}. ${row.product?.name ?? '-'} — ${formatNumber(row.quantity)} ${row.unit ?? ''}${row.note ? ` (${row.note})` : ''}`,
+        ),
+        ...(order.note ? ['', `Catatan: ${order.note}`] : []),
+        ...(order.pharmacist_name
+            ? [
+                  '',
+                  `Pemesan: ${order.pharmacist_name}${order.pharmacist_license ? ` (SIPA ${order.pharmacist_license})` : ''}`,
+              ]
+            : []),
+        '',
+        'Terima kasih.',
+    ].join('\n');
+
+// The clipboard API only works on https or localhost; elsewhere a hidden
+// text area is copied instead.
+async function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+
+        return;
+    }
+
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    const copied = document.execCommand('copy');
+    document.body.removeChild(area);
+
+    if (!copied) {
+        throw new Error('copy failed');
+    }
+}
+
 const rupiahOrDash = (value) =>
     value === null || value === undefined || value === ''
         ? '-'
@@ -119,10 +183,13 @@ export default function PurchaseOrderShow({
     can,
     isAdmin,
     statuses,
+    pharmacists = [],
+    defaultPharmacistId = null,
     today,
     success,
 }) {
-    const pageErrors = usePage().props.errors ?? {};
+    const { errors: pageErrors = {}, store } = usePage().props;
+    const [copyState, setCopyState] = useState(null); // copied | failed
     const [editing, setEditing] = useState(null);
     // The chosen product: { id, name, unit, stock, packages, purchase_price }.
     const [selected, setSelected] = useState(null);
@@ -143,6 +210,7 @@ export default function PurchaseOrderShow({
 
     const action = useForm({
         order_date: today,
+        pharmacist_id: defaultPharmacistId ?? '',
         review_note: '',
         close_note: '',
     });
@@ -323,16 +391,16 @@ export default function PurchaseOrderShow({
         e.preventDefault();
 
         const fields = {
-            order: ['order_date'],
+            order: ['order_date', 'pharmacist_id'],
             return: ['review_note'],
             close: ['close_note'],
         }[confirm];
 
         action.transform((data) =>
             Object.fromEntries(
-                Object.entries(data).filter(([key]) =>
-                    (fields ?? []).includes(key),
-                ),
+                Object.entries(data)
+                    .filter(([key]) => (fields ?? []).includes(key))
+                    .map(([key, value]) => [key, value === '' ? null : value]),
             ),
         );
 
@@ -340,6 +408,17 @@ export default function PurchaseOrderShow({
             preserveScroll: true,
             onSuccess: () => setConfirm(null),
         });
+    };
+
+    const copyWhatsapp = async () => {
+        try {
+            await copyText(whatsappText(order, store?.name ?? ''));
+            setCopyState('copied');
+        } catch {
+            setCopyState('failed');
+        }
+
+        setTimeout(() => setCopyState(null), 2500);
     };
 
     const unpriced = summary?.unpriced ?? 0;
@@ -378,6 +457,16 @@ export default function PurchaseOrderShow({
             formatDate(order.order_date),
         ],
         ['Dibuat oleh', order.user],
+        ...(order.has_number
+            ? [
+                  [
+                      'Apoteker penanda tangan',
+                      order.pharmacist_name
+                          ? `${order.pharmacist_name}${order.pharmacist_license ? ` — SIPA ${order.pharmacist_license}` : ''}`
+                          : null,
+                  ],
+              ]
+            : []),
         ...(order.ordered_at
             ? [
                   [
@@ -416,7 +505,60 @@ export default function PurchaseOrderShow({
                         >
                             {statuses[order.status]}
                         </span>
+                        {can.print && (
+                            <div className="ml-auto flex flex-wrap items-center gap-2">
+                                <Button
+                                    outline
+                                    className="cursor-pointer"
+                                    // A plain page in a new tab that opens the print dialog.
+                                    onClick={() =>
+                                        window.open(
+                                            route(
+                                                'purchase-orders.letter',
+                                                order.id,
+                                            ),
+                                            '_blank',
+                                            'noopener',
+                                        )
+                                    }
+                                >
+                                    <PrinterIcon />
+                                    Cetak SP
+                                </Button>
+                                <Button
+                                    plain
+                                    className="cursor-pointer"
+                                    // An attachment: the browser downloads it and stays here.
+                                    onClick={() =>
+                                        window.location.assign(
+                                            route(
+                                                'purchase-orders.letter.pdf',
+                                                order.id,
+                                            ),
+                                        )
+                                    }
+                                >
+                                    <ArrowDownTrayIcon />
+                                    PDF
+                                </Button>
+                                <Button
+                                    plain
+                                    className="cursor-pointer"
+                                    onClick={copyWhatsapp}
+                                >
+                                    <ClipboardDocumentIcon />
+                                    {copyState === 'copied'
+                                        ? 'Teks Disalin'
+                                        : 'Salin Teks WhatsApp'}
+                                </Button>
+                            </div>
+                        )}
                     </div>
+                    {copyState === 'failed' && (
+                        <p className="mt-2 text-sm font-medium text-red-600 dark:text-red-400">
+                            Teks gagal disalin. Coba lagi, atau cetak SP.
+                        </p>
+                    )}
 
                     {success && (
                         <p
@@ -1013,6 +1155,45 @@ export default function PurchaseOrderShow({
                                         )
                                     }
                                 />
+                            </Field>
+                        )}
+
+                        {confirm === 'order' && (
+                            <Field
+                                label="Apoteker Penanda Tangan SP"
+                                htmlFor="pharmacist_id"
+                                error={action.errors.pharmacist_id}
+                                className="mt-4"
+                            >
+                                <Select
+                                    id="pharmacist_id"
+                                    value={action.data.pharmacist_id}
+                                    onChange={(e) =>
+                                        action.setData(
+                                            'pharmacist_id',
+                                            e.target.value,
+                                        )
+                                    }
+                                >
+                                    <option value="">
+                                        Kosongkan (tulis tangan di SP)
+                                    </option>
+                                    {pharmacists.map((pharmacist) => (
+                                        <option
+                                            key={pharmacist.id}
+                                            value={pharmacist.id}
+                                        >
+                                            {pharmacistLabel(pharmacist)}
+                                        </option>
+                                    ))}
+                                </Select>
+                                {pharmacists.length === 0 && (
+                                    <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+                                        Belum ada apoteker aktif. Tambahkan di
+                                        menu Apoteker agar nama dan SIPA
+                                        tercetak di SP.
+                                    </p>
+                                )}
                             </Field>
                         )}
 

@@ -40,6 +40,9 @@ class PurchaseOrder extends Model
         'review_note',
         'ordered_at',
         'ordered_by',
+        'pharmacist_id',
+        'pharmacist_name',
+        'pharmacist_license',
         'closed_at',
         'closed_by',
         'close_note',
@@ -116,6 +119,16 @@ class PurchaseOrder extends Model
     public function orderer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'ordered_by');
+    }
+
+    /**
+     * The pharmacist who signs the order letter (name and license are copies).
+     *
+     * @return BelongsTo<Pharmacist, $this>
+     */
+    public function pharmacist(): BelongsTo
+    {
+        return $this->belongsTo(Pharmacist::class);
     }
 
     /**

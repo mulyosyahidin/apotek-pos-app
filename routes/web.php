@@ -118,6 +118,8 @@ Route::group(['middleware' => ['auth']], function () {
                 Route::delete('/{purchaseOrder}/items/{item}', 'destroyItem')->name('items.destroy');
                 Route::post('/{purchaseOrder}/submit', 'submit')->name('submit');
                 Route::post('/{purchaseOrder}/cancel', 'cancel')->name('cancel');
+                Route::get('/{purchaseOrder}/letter', 'letter')->name('letter');
+                Route::get('/{purchaseOrder}/letter.pdf', 'letterPdf')->name('letter.pdf');
             });
 
         // Stock out (Barang Keluar): cashiers and admins enter it per batch; a
