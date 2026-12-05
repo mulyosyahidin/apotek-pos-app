@@ -102,10 +102,28 @@ const purchasePrice = (row) =>
 const roundPrice = (value) => Math.round(value * 100) / 100;
 const formatNumber = (value) => Number(value).toLocaleString('id-ID');
 
+// A base-unit amount of an order line, also in the line's unit when it fits
+// whole packages of it.
+const formatOrderAmount = (amount, line) => {
+    const base = `${formatNumber(amount)} ${line.base_unit ?? ''}`.trim();
+
+    if (line.unit_factor > 1 && amount > 0 && amount % line.unit_factor === 0) {
+        return `${formatNumber(amount / line.unit_factor)} ${line.unit} (${base})`;
+    }
+
+    return base;
+};
+
+const orderFlagLabel = {
+    outside: 'Di luar pesanan',
+    over: 'Melebihi pesanan',
+};
+
 export default function StockEventShow({
     event,
     isAdmin,
     customerTypes = [],
+    orderOptions = [],
     typeLabel,
     statuses,
     success,
@@ -127,6 +145,8 @@ export default function StockEventShow({
 
     const header = useForm({
         supplier_id: event.supplier_id ?? '',
+        // The purchase order received; its supplier is the receipt's.
+        purchase_order_id: event.purchase_order_id ?? '',
         reference_number: event.reference_number ?? '',
         event_date: event.event_date,
         note: event.note ?? '',
@@ -274,6 +294,53 @@ export default function StockEventShow({
             .getElementById('item-form')
             ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     };
+
+    // Receive an order line: its product, in the unit it was ordered in when
+    // what is left fits whole packages (else in the base unit), with what is
+    // left and, for an admin, the order's estimated price.
+    const receiveLine = (line) => {
+        if (!line.product) {
+            return;
+        }
+
+        resetItemForm();
+        productSelectRef.current?.select(line.product);
+
+        const pkg =
+            line.product.packages?.find(
+                (option) => option.id === line.product_unit_id,
+            ) ?? null;
+        const inPackage = pkg !== null && line.remaining % pkg.factor === 0;
+        const units = inPackage ? pkg.factor : 1;
+        const basePrice =
+            line.purchase_price !== null && line.purchase_price !== undefined
+                ? Number(line.purchase_price) / line.unit_factor
+                : null;
+
+        item.setData((data) => ({
+            ...data,
+            product_unit_id: inPackage ? pkg.id : '',
+            quantity: line.remaining / units,
+            purchase_price:
+                isAdmin && basePrice !== null
+                    ? roundPrice(basePrice * units)
+                    : isAdmin &&
+                        line.product.purchase_price !== null &&
+                        line.product.purchase_price !== undefined
+                      ? roundPrice(Number(line.product.purchase_price) * units)
+                      : data.purchase_price,
+        }));
+
+        document
+            .getElementById('item-form')
+            ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+
+    // The order the header form points at, for its supplier.
+    const chosenOrder =
+        orderOptions.find(
+            (option) => option.id === Number(header.data.purchase_order_id),
+        ) ?? null;
 
     const removeItem = (row) => {
         router.delete(route('stock-events.items.destroy', [event.id, row.id]), {
@@ -529,24 +596,78 @@ export default function StockEventShow({
                                 <form onSubmit={saveHeader}>
                                     <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
                                         <Field
+                                            label="Pemesanan"
+                                            htmlFor="purchase_order_id"
+                                            error={
+                                                header.errors.purchase_order_id
+                                            }
+                                        >
+                                            <Select
+                                                id="purchase_order_id"
+                                                value={
+                                                    header.data
+                                                        .purchase_order_id
+                                                }
+                                                onChange={(e) =>
+                                                    header.setData(
+                                                        'purchase_order_id',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                            >
+                                                <option value="">
+                                                    Tanpa pemesanan
+                                                </option>
+                                                {orderOptions.map((option) => (
+                                                    <option
+                                                        key={option.id}
+                                                        value={option.id}
+                                                    >
+                                                        {option.number} —{' '}
+                                                        {option.supplier ?? '-'}{' '}
+                                                        ({option.status})
+                                                    </option>
+                                                ))}
+                                            </Select>
+                                        </Field>
+                                        <Field
                                             label="Supplier"
                                             htmlFor="supplier_id"
                                             error={header.errors.supplier_id}
                                         >
-                                            <SupplierSelect
-                                                id="supplier_id"
-                                                placeholder="Ketik nama supplier (kosongkan bila tanpa supplier)"
-                                                initialName={
-                                                    event.supplier?.name ?? ''
-                                                }
-                                                clearOnType
-                                                onChange={(id) =>
-                                                    header.setData(
-                                                        'supplier_id',
-                                                        id,
-                                                    )
-                                                }
-                                            />
+                                            {chosenOrder ? (
+                                                // The order's supplier, saved with it.
+                                                <Input
+                                                    id="supplier_id"
+                                                    value={
+                                                        chosenOrder.supplier ??
+                                                        ''
+                                                    }
+                                                    disabled
+                                                    readOnly
+                                                />
+                                            ) : (
+                                                <SupplierSelect
+                                                    // Remounted when an order is let go, with its supplier kept.
+                                                    key={
+                                                        event.purchase_order_id ??
+                                                        'none'
+                                                    }
+                                                    id="supplier_id"
+                                                    placeholder="Ketik nama supplier (kosongkan bila tanpa supplier)"
+                                                    initialName={
+                                                        event.supplier?.name ??
+                                                        ''
+                                                    }
+                                                    clearOnType
+                                                    onChange={(id) =>
+                                                        header.setData(
+                                                            'supplier_id',
+                                                            id,
+                                                        )
+                                                    }
+                                                />
+                                            )}
                                         </Field>
                                         <Field
                                             label="Nomor Faktur / Surat Jalan"
@@ -621,6 +742,10 @@ export default function StockEventShow({
                             <Section title="Data Penerimaan">
                                 <dl className="grid gap-x-5 gap-y-3 text-sm sm:grid-cols-2">
                                     {[
+                                        [
+                                            'Pemesanan',
+                                            event.purchase_order?.number,
+                                        ],
                                         ['Supplier', event.supplier?.name],
                                         [
                                             'Nomor Faktur / Surat Jalan',
@@ -650,6 +775,129 @@ export default function StockEventShow({
                                         </div>
                                     ))}
                                 </dl>
+                            </Section>
+                        )}
+
+                        {event.purchase_order && (
+                            <Section
+                                title={`Sisa Pesanan ${event.purchase_order.number}`}
+                            >
+                                {!event.purchase_order.awaiting_goods && (
+                                    <p
+                                        className="mb-3 border-l-4 border-amber-500 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+                                        role="status"
+                                    >
+                                        Pemesanan ini sudah{' '}
+                                        {event.purchase_order.status_label.toLowerCase()}
+                                        .{' '}
+                                        {isOpen
+                                            ? 'Penerimaan tidak bisa disetujui selama masih terhubung; pilih "Tanpa pemesanan" di Data Penerimaan bila barangnya tetap diterima.'
+                                            : ''}
+                                    </p>
+                                )}
+                                <Table className="[--gutter:theme(spacing.4)]">
+                                    <TableHead>
+                                        <TableRow>
+                                            <TableHeader>Produk</TableHeader>
+                                            <TableHeader className="text-right">
+                                                Dipesan
+                                            </TableHeader>
+                                            <TableHeader className="text-right">
+                                                Sudah Diterima
+                                            </TableHeader>
+                                            {isOpen && (
+                                                <TableHeader className="text-right">
+                                                    Di Penerimaan Ini
+                                                </TableHeader>
+                                            )}
+                                            <TableHeader className="text-right">
+                                                Sisa
+                                            </TableHeader>
+                                            {canEdit && (
+                                                <TableHeader className="w-px">
+                                                    <span className="sr-only">
+                                                        Aksi
+                                                    </span>
+                                                </TableHeader>
+                                            )}
+                                        </TableRow>
+                                    </TableHead>
+                                    <TableBody>
+                                        {event.purchase_order.lines.map(
+                                            (line) => (
+                                                <TableRow key={line.id}>
+                                                    <TableCell className="font-medium text-zinc-950 dark:text-white">
+                                                        {line.product_name}
+                                                    </TableCell>
+                                                    <TableCell className="text-right">
+                                                        {formatOrderAmount(
+                                                            line.ordered,
+                                                            line,
+                                                        )}
+                                                    </TableCell>
+                                                    <TableCell className="text-right">
+                                                        {formatOrderAmount(
+                                                            line.received,
+                                                            line,
+                                                        )}
+                                                    </TableCell>
+                                                    {isOpen && (
+                                                        <TableCell className="text-right">
+                                                            {formatOrderAmount(
+                                                                line.in_receipt,
+                                                                line,
+                                                            )}
+                                                        </TableCell>
+                                                    )}
+                                                    <TableCell
+                                                        className={`text-right font-medium ${
+                                                            line.remaining > 0
+                                                                ? 'text-zinc-950 dark:text-white'
+                                                                : 'text-green-700 dark:text-green-400'
+                                                        }`}
+                                                    >
+                                                        {line.remaining > 0
+                                                            ? formatOrderAmount(
+                                                                  line.remaining,
+                                                                  line,
+                                                              )
+                                                            : 'Lengkap'}
+                                                    </TableCell>
+                                                    {canEdit && (
+                                                        <TableCell className="w-px text-right">
+                                                            {line.remaining >
+                                                                0 &&
+                                                                line.product &&
+                                                                !editing && (
+                                                                    <Button
+                                                                        outline
+                                                                        type="button"
+                                                                        className="cursor-pointer"
+                                                                        onClick={() =>
+                                                                            receiveLine(
+                                                                                line,
+                                                                            )
+                                                                        }
+                                                                        aria-label={`Terima ${line.product_name}`}
+                                                                    >
+                                                                        Terima
+                                                                    </Button>
+                                                                )}
+                                                        </TableCell>
+                                                    )}
+                                                </TableRow>
+                                            ),
+                                        )}
+                                    </TableBody>
+                                </Table>
+                                {canEdit && (
+                                    <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">
+                                        Tombol Terima mengisi form barang dengan
+                                        sisa pesanan; lengkapi batch dan tanggal
+                                        kedaluwarsa. Satu baris pesanan boleh
+                                        diterima dalam beberapa batch.
+                                    </p>
+                                )}
                             </Section>
                         )}
 
@@ -1079,6 +1327,18 @@ export default function StockEventShow({
                                                 </TableCell>
                                                 <TableCell className="font-medium">
                                                     {row.product?.name}
+                                                    {row.order_flag && (
+                                                        <p className="mt-1">
+                                                            <span className="inline-flex rounded-md bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
+                                                                {
+                                                                    orderFlagLabel[
+                                                                        row
+                                                                            .order_flag
+                                                                    ]
+                                                                }
+                                                            </span>
+                                                        </p>
+                                                    )}
                                                 </TableCell>
                                                 <TableCell>
                                                     {row.batch_number}

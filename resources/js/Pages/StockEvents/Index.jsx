@@ -143,7 +143,7 @@ export default function StockEventsIndex({
                                 onChange={(event) =>
                                     setSearch(event.target.value)
                                 }
-                                placeholder="Nomor, faktur, supplier, produk, batch"
+                                placeholder="Nomor, faktur, no. PO, supplier, produk, batch"
                                 value={search}
                             />
                         </label>
@@ -255,6 +255,14 @@ export default function StockEventsIndex({
                                         </TableCell>
                                         <TableCell>
                                             {item.supplier?.name ?? '-'}
+                                            {item.purchase_order && (
+                                                <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                                                    PO{' '}
+                                                    {item.purchase_order
+                                                        .number ??
+                                                        `#${item.purchase_order.id}`}
+                                                </p>
+                                            )}
                                         </TableCell>
                                         <TableCell>
                                             {item.reference_number ?? '-'}

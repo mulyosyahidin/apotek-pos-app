@@ -99,6 +99,31 @@ Route::group(['middleware' => ['auth']], function () {
         Route::delete('/stock-events/{stockEvent}/items/{item}', [\App\Http\Controllers\StockEventController::class, 'destroyItem'])->whereNumber(['stockEvent', 'item'])->name('stock-events.items.destroy');
         Route::post('/stock-events/{stockEvent}/submit', [\App\Http\Controllers\StockEventController::class, 'submit'])->whereNumber('stockEvent')->name('stock-events.submit');
 
+        // Purchase orders (Pemesanan): a supplier's draft is shared; cashiers
+        // add lines without prices and submit it, an admin orders, closes
+        // or sends it back (admin group below).
+        Route::controller(\App\Http\Controllers\PurchaseOrderController::class)
+            ->prefix('purchase-orders')
+            ->name('purchase-orders.')
+            ->whereNumber(['purchaseOrder', 'item', 'product'])
+            ->scopeBindings()
+            ->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::post('/', 'store')->name('store');
+                Route::get('/{purchaseOrder}', 'show')->name('show');
+                Route::patch('/{purchaseOrder}', 'update')->name('update');
+                Route::get('/{purchaseOrder}/products/{product}/open-orders', 'openOrders')->withoutScopedBindings()->name('open-orders');
+                Route::post('/{purchaseOrder}/items', 'storeItem')->name('items.store');
+                Route::patch('/{purchaseOrder}/items/{item}', 'updateItem')->name('items.update');
+                Route::delete('/{purchaseOrder}/items/{item}', 'destroyItem')->name('items.destroy');
+                Route::post('/{purchaseOrder}/submit', 'submit')->name('submit');
+                Route::post('/{purchaseOrder}/cancel', 'cancel')->name('cancel');
+                // Open the user's goods receipt for the order's goods.
+                Route::post('/{purchaseOrder}/receive', 'receive')->name('receive');
+                Route::get('/{purchaseOrder}/letter', 'letter')->name('letter');
+                Route::get('/{purchaseOrder}/letter.pdf', 'letterPdf')->name('letter.pdf');
+            });
+
         // Stock out (Barang Keluar): cashiers and admins enter it per batch; a
         // cashier submits it for an admin's approval (admin group below).
         Route::controller(\App\Http\Controllers\StockOutController::class)
@@ -135,6 +160,18 @@ Route::group(['middleware' => ['auth']], function () {
         // completes or cancels a receipt (stock only changes on completion).
         Route::post('/stock-events/{stockEvent}/complete', [\App\Http\Controllers\StockEventController::class, 'complete'])->whereNumber('stockEvent')->name('stock-events.complete');
         Route::post('/stock-events/{stockEvent}/cancel', [\App\Http\Controllers\StockEventController::class, 'cancel'])->whereNumber('stockEvent')->name('stock-events.cancel');
+
+        // Purchase order approval: only an admin sends the order out, closes it
+        // or sends it back to the cashiers.
+        Route::controller(\App\Http\Controllers\PurchaseOrderController::class)
+            ->prefix('purchase-orders')
+            ->name('purchase-orders.')
+            ->whereNumber('purchaseOrder')
+            ->group(function () {
+                Route::post('/{purchaseOrder}/return', 'returnToSubmitter')->name('return');
+                Route::post('/{purchaseOrder}/order', 'order')->name('order');
+                Route::post('/{purchaseOrder}/close', 'close')->name('close');
+            });
 
         // Stock out approval: only an admin takes the stock out of the batches.
         Route::controller(\App\Http\Controllers\StockOutController::class)
@@ -188,6 +225,8 @@ Route::group(['middleware' => ['auth']], function () {
         Route::put('/settings/stock-opname', [\App\Http\Controllers\StockOpnameSettingController::class, 'update'])->name('settings.stock-opname.update');
         Route::get('/settings/expiry', [\App\Http\Controllers\ExpirySettingController::class, 'edit'])->name('settings.expiry.edit');
         Route::put('/settings/expiry', [\App\Http\Controllers\ExpirySettingController::class, 'update'])->name('settings.expiry.update');
+        Route::get('/settings/purchase-order', [\App\Http\Controllers\PurchaseOrderSettingController::class, 'edit'])->name('settings.purchase-order.edit');
+        Route::put('/settings/purchase-order', [\App\Http\Controllers\PurchaseOrderSettingController::class, 'update'])->name('settings.purchase-order.update');
         Route::get('/settings/telegram', [\App\Http\Controllers\TelegramSettingController::class, 'edit'])->name('settings.telegram.edit');
         Route::put('/settings/telegram', [\App\Http\Controllers\TelegramSettingController::class, 'update'])->name('settings.telegram.update');
 

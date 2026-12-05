@@ -38,6 +38,11 @@ const MENU_STEPS = [
     ],
     ['menu-product-groups', 'Grup Produk', 'Pengelompokan produk.'],
     [
+        'menu-purchase-orders',
+        'Pemesanan',
+        'Catat barang yang perlu dipesan ke supplier, lalu ajukan ke admin untuk dikirim sebagai surat pesanan.',
+    ],
+    [
         'menu-stock-events',
         'Penerimaan Barang',
         'Catat barang yang datang dari supplier, lalu ajukan untuk disetujui admin.',

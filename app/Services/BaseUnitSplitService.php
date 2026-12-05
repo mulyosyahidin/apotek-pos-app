@@ -2,11 +2,13 @@
 
 namespace App\Services;
 
+use App\Enums\PurchaseOrderStatus;
 use App\Enums\StockEventStatus;
 use App\Enums\StockTransactionType;
 use App\Models\Product;
 use App\Models\ProductBatch;
 use App\Models\ProductStockHistory;
+use App\Models\PurchaseOrder;
 use App\Models\StockEvent;
 use App\Models\Unit;
 use App\Models\User;
@@ -109,8 +111,8 @@ class BaseUnitSplitService
     }
 
     /**
-     * The numbers of the open events (receipt, stock out, opname) with a line
-     * of the product.
+     * The numbers of the open events (receipt, stock out, opname) and purchase
+     * orders with a line of the product.
      *
      * @return list<string>
      */
@@ -122,12 +124,23 @@ class BaseUnitSplitService
             StockEventStatus::IN_REVIEW->value,
         ];
 
-        return StockEvent::whereIn('status', $open)
+        $events = StockEvent::whereIn('status', $open)
             ->where(fn ($query) => $query
                 ->whereHas('items', fn ($query) => $query->where('product_id', $product->id))
                 ->orWhereHas('opnameItems', fn ($query) => $query->where('product_id', $product->id)))
             ->orderBy('id')
             ->pluck('number')
             ->all();
+
+        // An open purchase order's line counts in the old base unit too, and
+        // goods still to come are received against it.
+        $orders = PurchaseOrder::whereIn('status', PurchaseOrderStatus::openValues())
+            ->whereHas('items', fn ($query) => $query->where('product_id', $product->id))
+            ->orderBy('id')
+            ->get(['id', 'number'])
+            ->map(fn (PurchaseOrder $order) => $order->displayNumber())
+            ->all();
+
+        return [...$events, ...$orders];
     }
 }

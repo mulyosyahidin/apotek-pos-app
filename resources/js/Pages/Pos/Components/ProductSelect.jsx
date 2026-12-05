@@ -40,6 +40,11 @@ const ProductSelect = forwardRef(
                 setQuery('');
                 onChange('');
             },
+            // Pick a product for the user, as if chosen from the list (e.g.
+            // a purchase order line received in the goods receipt form).
+            select(item) {
+                handleSelect(item);
+            },
         }));
 
         useEffect(() => {
