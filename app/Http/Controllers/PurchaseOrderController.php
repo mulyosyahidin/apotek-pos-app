@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\PurchaseOrderStatus;
+use App\Enums\StockEventStatus;
 use App\Enums\UserRole;
 use App\Http\Requests\PurchaseOrder\ClosePurchaseOrderRequest;
 use App\Http\Requests\PurchaseOrder\OrderPurchaseOrderRequest;
@@ -16,9 +17,11 @@ use App\Models\Product;
 use App\Models\ProductUnit;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
+use App\Models\StockEvent;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Services\PurchaseOrderLetterRenderer;
+use App\Services\PurchaseOrderProgress;
 use App\Services\PurchaseOrderService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -34,7 +37,10 @@ use Inertia\Response;
  */
 class PurchaseOrderController extends Controller
 {
-    public function __construct(private PurchaseOrderService $orders) {}
+    public function __construct(
+        private PurchaseOrderService $orders,
+        private PurchaseOrderProgress $progress,
+    ) {}
 
     public function index(Request $request): Response
     {
@@ -127,6 +133,9 @@ class PurchaseOrderController extends Controller
         $status = $purchaseOrder->status;
         $open = $status->isOpen();
         $canEdit = $open && ($status === PurchaseOrderStatus::DRAFT || $isAdmin);
+        // Base units per product come in by completed receipts.
+        $received = $purchaseOrder->number !== null ? $this->progress->received($purchaseOrder) : collect();
+        $receipts = $purchaseOrder->receipts()->with('user:id,name')->latest('id')->get();
 
         return Inertia::render('PurchaseOrders/Show', [
             'order' => [
@@ -150,7 +159,19 @@ class PurchaseOrderController extends Controller
                 'closed_at' => $purchaseOrder->closed_at,
                 'close_note' => $purchaseOrder->close_note,
                 'cancelled_at' => $purchaseOrder->cancelled_at,
-                'items' => $purchaseOrder->items->map(fn (PurchaseOrderItem $item) => $this->itemData($item, $purchaseOrder, $isAdmin, $canEdit))->values(),
+                'items' => $purchaseOrder->items->map(fn (PurchaseOrderItem $item) => $this->itemData($item, $purchaseOrder, $isAdmin, $canEdit)
+                    + ['received' => (int) $received->get($item->product_id, 0)])->values(),
+                // The goods receipts of the order; a cashier opens only their own.
+                'receipts' => $receipts->map(fn (StockEvent $receipt) => [
+                    'id' => $receipt->id,
+                    'number' => $receipt->number,
+                    'status' => $receipt->status,
+                    'status_label' => StockEventStatus::labels()[$receipt->status] ?? $receipt->status,
+                    'event_date' => $receipt->event_date,
+                    'reference_number' => $receipt->reference_number,
+                    'user' => $receipt->user?->name,
+                    'can_open' => $isAdmin || $receipt->user_id === $user->id,
+                ])->values(),
             ],
             'summary' => $isAdmin ? $this->orders->summary($purchaseOrder) : null,
             'can' => [
@@ -160,8 +181,10 @@ class PurchaseOrderController extends Controller
                 'order' => $isAdmin && $status->isDraft(),
                 'close' => $isAdmin && $status->isAwaitingGoods(),
                 'cancel' => $isAdmin
-                    ? $open && $status !== PurchaseOrderStatus::PARTIALLY_RECEIVED
+                    ? $open && $status !== PurchaseOrderStatus::PARTIALLY_RECEIVED && $received->sum() === 0
                     : $status === PurchaseOrderStatus::DRAFT && $purchaseOrder->user_id === $user->id,
+                // Its goods come in through a goods receipt.
+                'receive' => $status->isAwaitingGoods(),
                 // The order letter needs the number given when it is ordered.
                 'print' => $purchaseOrder->number !== null,
             ],
@@ -312,6 +335,16 @@ class PurchaseOrderController extends Controller
         $this->orders->close($purchaseOrder, $request->user(), $request->validated('close_note'));
 
         return back()->with('success', 'Pemesanan ditutup');
+    }
+
+    /**
+     * Receive the order's goods: open the user's goods receipt for it.
+     */
+    public function receive(Request $request, PurchaseOrder $purchaseOrder): RedirectResponse
+    {
+        $receipt = $this->orders->receiptFor($purchaseOrder, $request->user());
+
+        return redirect()->route('stock-events.show', $receipt);
     }
 
     public function cancel(Request $request, PurchaseOrder $purchaseOrder): RedirectResponse

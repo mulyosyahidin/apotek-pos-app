@@ -26,6 +26,7 @@ class StockEvent extends Model
         'draft_type',
         'user_id',
         'supplier_id',
+        'purchase_order_id',
         'reference_number',
         'event_date',
         'note',
@@ -170,6 +171,16 @@ class StockEvent extends Model
     public function supplier(): BelongsTo
     {
         return $this->belongsTo(Supplier::class)->withTrashed();
+    }
+
+    /**
+     * The purchase order a goods receipt receives the goods of.
+     *
+     * @return BelongsTo<PurchaseOrder, $this>
+     */
+    public function purchaseOrder(): BelongsTo
+    {
+        return $this->belongsTo(PurchaseOrder::class);
     }
 
     /**

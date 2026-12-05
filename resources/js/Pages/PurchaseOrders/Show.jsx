@@ -113,6 +113,57 @@ function OtherOrders({ orders }) {
 
 const roundPrice = (value) => Math.round(value * 100) / 100;
 const formatNumber = (value) => Number(value).toLocaleString('id-ID');
+
+// Goods receipt status colours, as on the receipt list.
+const receiptStatusClass = {
+    draft: 'bg-yellow-50 text-yellow-800 ring-yellow-600/20 dark:bg-yellow-500/10 dark:text-yellow-200 dark:ring-yellow-500/30',
+    waiting_approval:
+        'bg-blue-50 text-blue-700 ring-blue-600/20 dark:bg-blue-500/10 dark:text-blue-300 dark:ring-blue-500/30',
+    completed:
+        'bg-green-50 text-green-700 ring-green-600/20 dark:bg-green-500/10 dark:text-green-300 dark:ring-green-500/30',
+    cancelled:
+        'bg-zinc-50 text-zinc-600 ring-zinc-500/20 dark:bg-white/5 dark:text-zinc-300 dark:ring-white/10',
+};
+
+// What came in for an order line (base units), also in the line's unit when
+// it fits whole packages, marked once the line is received in full.
+function ReceivedAmount({ row }) {
+    const ordered = row.quantity * row.unit_factor;
+    const received = row.received ?? 0;
+    const inUnit =
+        row.unit_factor > 1 && received > 0 && received % row.unit_factor === 0;
+
+    return (
+        <>
+            <span
+                className={
+                    received >= ordered
+                        ? 'font-medium text-green-700 dark:text-green-400'
+                        : 'text-zinc-950 dark:text-white'
+                }
+            >
+                {inUnit
+                    ? `${formatNumber(received / row.unit_factor)} ${row.unit}`
+                    : `${formatNumber(received)} ${row.product?.unit ?? ''}`}
+            </span>
+            {inUnit && (
+                <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                    = {formatNumber(received)} {row.product?.unit}
+                </p>
+            )}
+            {received > ordered && (
+                <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">
+                    Melebihi pesanan
+                </p>
+            )}
+            {received > 0 && received < ordered && (
+                <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                    Sisa {formatNumber(ordered - received)} {row.product?.unit}
+                </p>
+            )}
+        </>
+    );
+}
 // "Name — SIPA 123", marked when it is the responsible pharmacist or the
 // license ran out.
 const pharmacistLabel = (pharmacist) =>
@@ -195,6 +246,7 @@ export default function PurchaseOrderShow({
     const [selected, setSelected] = useState(null);
     const [otherOrders, setOtherOrders] = useState([]);
     const [confirm, setConfirm] = useState(null); // submit | return | order | close | cancel
+    const [receiving, setReceiving] = useState(false);
     const productSelectRef = useRef(null);
 
     const header = useForm({ note: order.note ?? '' });
@@ -410,6 +462,18 @@ export default function PurchaseOrderShow({
         });
     };
 
+    // Open this user's goods receipt for the order (made if there is none).
+    const receive = () =>
+        router.post(
+            route('purchase-orders.receive', order.id),
+            {},
+            {
+                preserveScroll: true,
+                onStart: () => setReceiving(true),
+                onFinish: () => setReceiving(false),
+            },
+        );
+
     const copyWhatsapp = async () => {
         try {
             await copyText(whatsappText(order, store?.name ?? ''));
@@ -605,7 +669,8 @@ export default function PurchaseOrderShow({
                     ) && (
                         <Notice tone="zinc" title="Menunggu barang datang">
                             Stok bertambah saat barangnya dicatat di Penerimaan
-                            Barang.
+                            Barang. Tekan Terima Barang untuk membuka penerimaan
+                            yang terisi dari sisa pesanan.
                         </Notice>
                     )}
 
@@ -882,6 +947,11 @@ export default function PurchaseOrderShow({
                                             <TableHeader className="text-right">
                                                 Jumlah Dipesan
                                             </TableHeader>
+                                            {order.has_number && (
+                                                <TableHeader className="text-right">
+                                                    Diterima
+                                                </TableHeader>
+                                            )}
                                             {isAdmin && (
                                                 <>
                                                     <TableHeader className="text-right">
@@ -976,6 +1046,13 @@ export default function PurchaseOrderShow({
                                                         </p>
                                                     )}
                                                 </TableCell>
+                                                {order.has_number && (
+                                                    <TableCell className="text-right align-top">
+                                                        <ReceivedAmount
+                                                            row={row}
+                                                        />
+                                                    </TableCell>
+                                                )}
                                                 {isAdmin && (
                                                     <>
                                                         <TableCell className="text-right align-top">
@@ -1067,11 +1144,83 @@ export default function PurchaseOrderShow({
                             )}
                         </Section>
 
+                        {order.receipts.length > 0 && (
+                            <Section
+                                title={`Penerimaan Barang (${order.receipts.length})`}
+                            >
+                                <Table className="[--gutter:theme(spacing.4)]">
+                                    <TableHead>
+                                        <TableRow>
+                                            <TableHeader>Nomor</TableHeader>
+                                            <TableHeader>Tanggal</TableHeader>
+                                            <TableHeader>
+                                                No. Faktur
+                                            </TableHeader>
+                                            <TableHeader>Petugas</TableHeader>
+                                            <TableHeader>Status</TableHeader>
+                                            <TableHeader className="w-px">
+                                                <span className="sr-only">
+                                                    Aksi
+                                                </span>
+                                            </TableHeader>
+                                        </TableRow>
+                                    </TableHead>
+                                    <TableBody>
+                                        {order.receipts.map((receipt) => (
+                                            <TableRow key={receipt.id}>
+                                                <TableCell className="font-medium text-zinc-950 dark:text-white">
+                                                    {receipt.number}
+                                                </TableCell>
+                                                <TableCell>
+                                                    {formatDate(
+                                                        receipt.event_date,
+                                                    )}
+                                                </TableCell>
+                                                <TableCell>
+                                                    {receipt.reference_number ??
+                                                        '-'}
+                                                </TableCell>
+                                                <TableCell>
+                                                    {receipt.user ?? '-'}
+                                                </TableCell>
+                                                <TableCell>
+                                                    <span
+                                                        className={`${badgeClass} ${receiptStatusClass[receipt.status] ?? receiptStatusClass.draft}`}
+                                                    >
+                                                        {receipt.status_label}
+                                                    </span>
+                                                </TableCell>
+                                                <TableCell className="w-px text-right">
+                                                    {receipt.can_open && (
+                                                        <Button
+                                                            plain
+                                                            href={route(
+                                                                'stock-events.show',
+                                                                receipt.id,
+                                                            )}
+                                                            className="cursor-pointer"
+                                                        >
+                                                            Buka
+                                                        </Button>
+                                                    )}
+                                                </TableCell>
+                                            </TableRow>
+                                        ))}
+                                    </TableBody>
+                                </Table>
+                                <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">
+                                    Hanya penerimaan yang sudah disetujui yang
+                                    dihitung sebagai barang diterima.
+                                </p>
+                            </Section>
+                        )}
+
                         {(can.submit ||
                             can.return ||
                             can.order ||
                             can.close ||
-                            can.cancel) && (
+                            can.cancel ||
+                            can.receive) && (
                             <div className="flex flex-wrap justify-end gap-3">
                                 {can.cancel && (
                                     <Button
@@ -1118,6 +1267,15 @@ export default function PurchaseOrderShow({
                                         onClick={() => openConfirm('order')}
                                     >
                                         Tandai Dipesan
+                                    </Button>
+                                )}
+                                {can.receive && (
+                                    <Button
+                                        className="cursor-pointer"
+                                        disabled={receiving}
+                                        onClick={receive}
+                                    >
+                                        Terima Barang
                                     </Button>
                                 )}
                             </div>

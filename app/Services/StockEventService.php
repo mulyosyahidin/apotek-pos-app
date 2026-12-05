@@ -8,6 +8,7 @@ use App\Models\CustomerType;
 use App\Models\Product;
 use App\Models\ProductBatch;
 use App\Models\ProductStockHistory;
+use App\Models\PurchaseOrder;
 use App\Models\StockEvent;
 use App\Models\StockEventItem;
 use App\Models\User;
@@ -17,7 +18,10 @@ use Illuminate\Validation\ValidationException;
 class StockEventService
 {
     /** products.stock is an unsigned smallint. */
-    public function __construct(private ProductStockService $stock) {}
+    public function __construct(
+        private ProductStockService $stock,
+        private PurchaseOrderProgress $orderProgress,
+    ) {}
 
     /**
      * A cashier hands the receipt to an admin: it waits for approval, when the
@@ -70,6 +74,17 @@ class StockEventService
 
             if (! $event->isOpen()) {
                 throw ValidationException::withMessages(['event' => 'Event ini sudah selesai atau dibatalkan.']);
+            }
+
+            // The order it receives must still wait for goods; locked, so its
+            // status is set from this receipt too.
+            $order = $event->purchase_order_id
+                ? PurchaseOrder::whereKey($event->purchase_order_id)->lockForUpdate()->first()
+                : null;
+
+            if ($order && ! $order->status->isAwaitingGoods()) {
+                throw ValidationException::withMessages(['event' => 'Pemesanan '.$order->displayNumber().' sudah '.mb_strtolower($order->status->label())
+                    .'. Lepaskan pemesanan di Data Penerimaan untuk menyelesaikan penerimaan ini.']);
             }
 
             $items = $event->items()->with('package.unit:id,name', 'product:id,name')->orderBy('product_id')->orderBy('id')->get();
@@ -225,6 +240,10 @@ class StockEventService
                 'draft_type' => null,
                 'completed_at' => now(),
             ]);
+
+            if ($order) {
+                $this->orderProgress->refreshStatus($order);
+            }
         });
     }
 

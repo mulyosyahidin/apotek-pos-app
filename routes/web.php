@@ -118,6 +118,8 @@ Route::group(['middleware' => ['auth']], function () {
                 Route::delete('/{purchaseOrder}/items/{item}', 'destroyItem')->name('items.destroy');
                 Route::post('/{purchaseOrder}/submit', 'submit')->name('submit');
                 Route::post('/{purchaseOrder}/cancel', 'cancel')->name('cancel');
+                // Open the user's goods receipt for the order's goods.
+                Route::post('/{purchaseOrder}/receive', 'receive')->name('receive');
                 Route::get('/{purchaseOrder}/letter', 'letter')->name('letter');
                 Route::get('/{purchaseOrder}/letter.pdf', 'letterPdf')->name('letter.pdf');
             });

@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Enums\PurchaseOrderStatus;
+use App\Enums\StockEventStatus;
+use App\Enums\StockEventType;
 use App\Enums\SupplierStatus;
 use App\Enums\UserRole;
 use App\Models\Pharmacist;
@@ -10,6 +12,7 @@ use App\Models\Product;
 use App\Models\ProductUnit;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
+use App\Models\StockEvent;
 use App\Models\Supplier;
 use App\Models\User;
 use Carbon\CarbonInterface;
@@ -30,7 +33,10 @@ use Illuminate\Validation\ValidationException;
  */
 class PurchaseOrderService
 {
-    public function __construct(private PurchaseOrderSettings $settings) {}
+    public function __construct(
+        private PurchaseOrderSettings $settings,
+        private PurchaseOrderProgress $progress,
+    ) {}
 
     /**
      * The supplier's order being put together, or a new draft.
@@ -124,12 +130,18 @@ class PurchaseOrderService
     public function updateItem(PurchaseOrderItem $item, int $quantity, ?int $packageId, User $actor, float|int|string|null $price = null, ?string $note = null): void
     {
         DB::transaction(function () use ($item, $quantity, $packageId, $actor, $price, $note) {
-            $this->lockEditable($item->order, $actor);
+            // The order first, as everywhere else, then its line.
+            $order = $this->lockEditable($item->order, $actor);
             $item = PurchaseOrderItem::whereKey($item->id)->lockForUpdate()->firstOrFail();
             $product = Product::withTrashed()->findOrFail($item->product_id);
 
             $unit = $this->lineUnit($packageId, $product, $item);
             $this->ensureQuantity($quantity, $unit);
+
+            $received = (int) $this->progress->received($order)->get($item->product_id, 0);
+            if ($quantity * $unit['unit_factor'] < $received) {
+                throw ValidationException::withMessages(['quantity' => 'Sudah diterima '.number_format($received, 0, ',', '.').' '.$product->unit()->value('name').'; jumlah pesanan tidak boleh kurang dari itu.']);
+            }
 
             $changes = $unit + ['quantity' => $quantity, 'note' => $note];
 
@@ -140,6 +152,9 @@ class PurchaseOrderService
             }
 
             $item->update($changes);
+
+            // Lowered to what came in already: the order may be complete now.
+            $this->progress->refreshStatus($order);
         });
     }
 
@@ -156,7 +171,14 @@ class PurchaseOrderService
                 throw ValidationException::withMessages(['order' => 'Pemesanan yang sudah dipesan minimal berisi satu barang. Batalkan atau tutup pemesanannya.']);
             }
 
+            if ((int) $this->progress->received($order)->get($item->product_id, 0) > 0) {
+                throw ValidationException::withMessages(['order' => 'Sebagian barang ini sudah diterima, barisnya tidak bisa dihapus. Turunkan jumlahnya atau tutup pemesanannya.']);
+            }
+
             $item->delete();
+
+            // The rest may all be in now.
+            $this->progress->refreshStatus($order);
         });
     }
 
@@ -273,6 +295,8 @@ class PurchaseOrderService
                 throw ValidationException::withMessages(['order' => 'Hanya pemesanan yang sudah dipesan yang bisa ditutup.']);
             }
 
+            $this->ensureNoOpenReceipt($order);
+
             $order->update([
                 'status' => PurchaseOrderStatus::CLOSED,
                 'closed_at' => now(),
@@ -293,7 +317,7 @@ class PurchaseOrderService
         DB::transaction(function () use ($order, $actor) {
             $order = $this->lockEditable($order, $actor);
 
-            if ($order->status === PurchaseOrderStatus::PARTIALLY_RECEIVED) {
+            if ($order->status === PurchaseOrderStatus::PARTIALLY_RECEIVED || $this->progress->hasReceipts($order)) {
                 throw ValidationException::withMessages(['order' => 'Sebagian barang pemesanan ini sudah diterima. Tutup pemesanannya, jangan dibatalkan.']);
             }
 
@@ -301,10 +325,79 @@ class PurchaseOrderService
                 throw ValidationException::withMessages(['order' => 'Hanya pembuat draft atau admin yang bisa membatalkan pemesanan ini.']);
             }
 
+            $this->ensureNoOpenReceipt($order);
+
             $order->update([
                 'status' => PurchaseOrderStatus::CANCELLED,
                 'draft_key' => null,
                 'cancelled_at' => now(),
+            ]);
+        });
+    }
+
+    /**
+     * Refuse while a goods receipt of the order is still open: it could not
+     * be approved once the order stops waiting for goods.
+     *
+     * @throws ValidationException
+     */
+    private function ensureNoOpenReceipt(PurchaseOrder $order): void
+    {
+        $open = $order->receipts()
+            ->whereIn('status', [StockEventStatus::DRAFT->value, StockEventStatus::WAITING_APPROVAL->value])
+            ->value('number');
+
+        if ($open !== null) {
+            throw ValidationException::withMessages(['order' => 'Penerimaan '.$open.' untuk pemesanan ini belum selesai. Setujui, batalkan, atau lepaskan dari pemesanan dulu.']);
+        }
+    }
+
+    /**
+     * The user's open goods receipt for the order's goods: theirs already
+     * linked to it, their open receipt without an order (and without another
+     * supplier) linked now, or a new draft. Another open receipt of theirs
+     * must be completed or cancelled first (one open receipt per user).
+     *
+     * @throws ValidationException
+     */
+    public function receiptFor(PurchaseOrder $order, User $user): StockEvent
+    {
+        return DB::transaction(function () use ($order, $user) {
+            $order = PurchaseOrder::whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+            if (! $order->status->isAwaitingGoods()) {
+                throw ValidationException::withMessages(['order' => 'Hanya pemesanan yang sudah dipesan dan belum selesai yang bisa diterima.']);
+            }
+
+            $draftKey = StockEvent::draftKey(StockEventType::RECEIPT, $user->id);
+            $open = StockEvent::where('draft_type', $draftKey)->lockForUpdate()->first();
+
+            if ($open) {
+                if ($open->purchase_order_id === $order->id) {
+                    return $open;
+                }
+
+                $free = $open->purchase_order_id === null
+                    && ($open->supplier_id === null || $open->supplier_id === $order->supplier_id);
+
+                if (! $free || ! $open->isDraft()) {
+                    throw ValidationException::withMessages(['order' => 'Anda masih punya penerimaan '.$open->number.' yang belum selesai. Selesaikan atau batalkan dulu.']);
+                }
+
+                $open->update(['purchase_order_id' => $order->id, 'supplier_id' => $order->supplier_id]);
+
+                return $open;
+            }
+
+            return StockEvent::create([
+                'number' => StockEvent::nextNumber(StockEventType::RECEIPT),
+                'type' => StockEventType::RECEIPT->value,
+                'status' => StockEventStatus::DRAFT->value,
+                'draft_type' => $draftKey,
+                'user_id' => $user->id,
+                'supplier_id' => $order->supplier_id,
+                'purchase_order_id' => $order->id,
+                'event_date' => today(),
             ]);
         });
     }

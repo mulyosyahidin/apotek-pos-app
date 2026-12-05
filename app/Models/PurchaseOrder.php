@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\PurchaseOrderStatus;
+use App\Enums\StockEventType;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -139,6 +140,16 @@ class PurchaseOrder extends Model
     public function closer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'closed_by');
+    }
+
+    /**
+     * The goods receipts that receive this order's goods.
+     *
+     * @return HasMany<StockEvent, $this>
+     */
+    public function receipts(): HasMany
+    {
+        return $this->hasMany(StockEvent::class)->where('type', StockEventType::RECEIPT->value);
     }
 
     /**

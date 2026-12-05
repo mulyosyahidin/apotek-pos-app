@@ -35,6 +35,8 @@ class UpdateStockEventRequest extends FormRequest
     {
         return [
             'supplier_id' => 'nullable|exists:suppliers,id,deleted_at,NULL',
+            // The purchase order received; its supplier replaces supplier_id.
+            'purchase_order_id' => 'nullable|integer|exists:purchase_orders,id',
             'reference_number' => 'nullable|string|max:64',
             'event_date' => 'required|date|before_or_equal:today',
             'note' => 'nullable|string|max:255',
@@ -48,6 +50,8 @@ class UpdateStockEventRequest extends FormRequest
     {
         return [
             'supplier_id.exists' => 'Supplier tidak ditemukan',
+            'purchase_order_id.integer' => 'Pemesanan tidak valid',
+            'purchase_order_id.exists' => 'Pemesanan tidak ditemukan',
             'reference_number.max' => 'Nomor faktur maksimal 64 karakter',
             'event_date.required' => 'Tanggal penerimaan tidak boleh kosong',
             'event_date.date' => 'Tanggal penerimaan tidak valid',

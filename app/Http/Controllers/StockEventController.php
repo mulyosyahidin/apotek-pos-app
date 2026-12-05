@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\PurchaseOrderStatus;
 use App\Enums\StockEventStatus;
 use App\Enums\StockEventType;
 use App\Enums\UserRole;
@@ -15,8 +16,11 @@ use App\Http\Requests\StockEvent\UpdateStockEventRequest;
 use App\Models\CustomerType;
 use App\Models\Product;
 use App\Models\ProductUnit;
+use App\Models\PurchaseOrder;
 use App\Models\StockEvent;
 use App\Models\StockEventItem;
+use App\Services\ProductSearchData;
+use App\Services\PurchaseOrderProgress;
 use App\Services\StockEventService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
@@ -43,6 +47,8 @@ class StockEventController extends Controller
 {
     use GuardsStockReceipt;
 
+    public function __construct(private PurchaseOrderProgress $orderProgress) {}
+
     public function index(Request $request): Response
     {
         $user = $request->user();
@@ -55,7 +61,7 @@ class StockEventController extends Controller
         $endDate = $this->dateParam(request('end_date'));
 
         $events = StockEvent::where('type', StockEventType::RECEIPT->value)
-            ->with(['user:id,name', 'supplier:id,name'])
+            ->with(['user:id,name', 'supplier:id,name', 'purchaseOrder:id,number'])
             // A cashier only sees their own receipts.
             ->when(! $isAdmin, fn ($query) => $query->where('user_id', $user->id))
             ->withCount('items')
@@ -65,6 +71,7 @@ class StockEventController extends Controller
                 $query->where(function ($query) use ($like) {
                     $query->where('number', 'LIKE', $like)
                         ->orWhere('reference_number', 'LIKE', $like)
+                        ->orWhereHas('purchaseOrder', fn ($q) => $q->where('number', 'LIKE', $like))
                         ->orWhere('note', 'LIKE', $like)
                         ->orWhereHas('supplier', fn ($q) => $q->where('name', 'LIKE', $like))
                         ->orWhereHas('user', fn ($q) => $q->where('name', 'LIKE', $like))
@@ -152,19 +159,23 @@ class StockEventController extends Controller
     {
         $this->ensureVisible($stockEvent, $request);
 
-        $stockEvent->load(['user:id,name', 'supplier:id,name', 'reviewRequester:id,name', 'items.product:id,name,unit_id,status,purchase_price,general_sell_price,stock', 'items.product.unit:id,name', 'items.product.prices', 'items.product.packages.unit:id,name', 'items.package.unit:id,name']);
+        $stockEvent->load(['user:id,name', 'supplier:id,name', 'reviewRequester:id,name', 'purchaseOrder.supplier:id,name', 'items.product:id,name,unit_id,status,purchase_price,general_sell_price,stock', 'items.product.unit:id,name', 'items.product.prices', 'items.product.packages.unit:id,name', 'items.package.unit:id,name']);
         $isAdmin = $request->user()->role === UserRole::ADMIN;
         // The types an admin can give a new sell price besides the general one.
         $customerTypes = $isAdmin ? $this->priceCustomerTypes() : collect();
+        $canEdit = $stockEvent->isDraft() || ($stockEvent->isWaitingApproval() && $isAdmin);
+        $order = $this->orderData($stockEvent, $isAdmin, $canEdit);
 
         $event = $stockEvent->only([
-            'id', 'number', 'type', 'status', 'supplier_id', 'reference_number', 'event_date', 'note',
+            'id', 'number', 'type', 'status', 'supplier_id', 'purchase_order_id', 'reference_number', 'event_date', 'note',
             'completed_at', 'review_requested_at',
         ]) + [
             'user' => $stockEvent->user?->only(['id', 'name']),
             'supplier' => $stockEvent->supplier?->only(['id', 'name']),
             'review_requester' => $stockEvent->reviewRequester?->name,
-            'items' => $stockEvent->items->map(fn (StockEventItem $item) => $this->itemData($item, $isAdmin, $customerTypes, $stockEvent->isOpen()))->values(),
+            'items' => $stockEvent->items->map(fn (StockEventItem $item) => $this->itemData($item, $isAdmin, $customerTypes, $stockEvent->isOpen())
+                + ['order_flag' => $order ? $this->orderFlag($item, $order) : null])->values(),
+            'purchase_order' => $order ? array_diff_key($order, ['totals' => true]) : null,
         ];
 
         return Inertia::render('StockEvents/Show', [
@@ -172,9 +183,113 @@ class StockEventController extends Controller
             'isAdmin' => $isAdmin,
             'customerTypes' => $customerTypes->map->only(['id', 'name'])->values(),
             'typeLabel' => StockEventType::labels()[$stockEvent->type] ?? $stockEvent->type,
+            // The orders the receipt may receive: those waiting for goods.
+            'orderOptions' => $canEdit ? $this->orderOptions($stockEvent) : [],
             'statuses' => StockEventStatus::labels(),
             'success' => session('success'),
         ]);
+    }
+
+    /**
+     * The purchase order the receipt receives, with each of its lines: what
+     * was ordered, received by completed receipts, in this receipt and still
+     * to come (base units). While the receipt can be changed, a line carries
+     * its product as the product picker gets it, to receive it in one click.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function orderData(StockEvent $event, bool $isAdmin, bool $canEdit): ?array
+    {
+        $order = $event->purchaseOrder;
+
+        if (! $order) {
+            return null;
+        }
+
+        $lines = $this->orderProgress->lines($order, $event);
+        $customerTypes = $canEdit ? ProductSearchData::customerTypes() : collect();
+        $products = $canEdit
+            ? Product::with(ProductSearchData::relations())
+                ->whereIn('id', $lines->pluck('item.product_id'))
+                ->get(['id', 'name', 'unit_id', 'status', 'general_sell_price', 'purchase_price', 'stock', 'expire_date'])
+                ->keyBy('id')
+            : collect();
+
+        return [
+            'id' => $order->id,
+            'number' => $order->displayNumber(),
+            'status' => $order->status->value,
+            'status_label' => $order->status->label(),
+            'awaiting_goods' => $order->status->isAwaitingGoods(),
+            'supplier' => $order->supplier?->name,
+            'lines' => $lines->map(fn (array $line) => [
+                'id' => $line['item']->id,
+                'product_id' => $line['item']->product_id,
+                'product_name' => $line['item']->product?->name,
+                'base_unit' => $line['item']->product?->unit?->name,
+                'product_unit_id' => $line['item']->product_unit_id,
+                'unit' => $line['item']->unit,
+                'unit_factor' => $line['item']->unit_factor,
+                'quantity' => $line['item']->quantity,
+                'ordered' => $line['ordered'],
+                'received' => $line['received'],
+                'in_receipt' => $line['in_receipt'],
+                'remaining' => $line['remaining'],
+                ...($isAdmin ? ['purchase_price' => $line['item']->purchase_price] : []),
+                'product' => ($product = $products->get($line['item']->product_id))
+                    ? ProductSearchData::make($product, $customerTypes, $isAdmin)
+                    : null,
+            ])->values(),
+            // product_id => [ordered, received + in this receipt], for the line flags.
+            'totals' => $lines->mapWithKeys(fn (array $line) => [
+                $line['item']->product_id => [$line['ordered'], $line['received'] + $line['in_receipt']],
+            ])->all(),
+        ];
+    }
+
+    /**
+     * How a receipt line stands against its order: "outside" when the order
+     * has no line of the product, "over" when the product comes in more than
+     * was ordered (this receipt and the completed ones together), else null.
+     *
+     * @param  array<string, mixed>  $order
+     */
+    private function orderFlag(StockEventItem $item, array $order): ?string
+    {
+        $totals = $order['totals'][$item->product_id] ?? null;
+
+        if ($totals === null) {
+            return 'outside';
+        }
+
+        return $totals[1] > $totals[0] ? 'over' : null;
+    }
+
+    /**
+     * The orders waiting for goods, and the receipt's own order whatever its
+     * status, newest first.
+     *
+     * @return list<array{id: int, number: string, supplier_id: int, supplier: string|null, status: string, order_date: string}>
+     */
+    private function orderOptions(StockEvent $event): array
+    {
+        return PurchaseOrder::query()
+            ->with('supplier:id,name')
+            ->where(fn ($query) => $query
+                ->whereIn('status', [PurchaseOrderStatus::ORDERED->value, PurchaseOrderStatus::PARTIALLY_RECEIVED->value])
+                ->when($event->purchase_order_id, fn ($query, $id) => $query->orWhere('id', $id)))
+            ->latest('id')
+            ->get()
+            ->map(fn (PurchaseOrder $order) => [
+                'id' => $order->id,
+                'number' => $order->displayNumber(),
+                'supplier_id' => $order->supplier_id,
+                'supplier' => $order->supplier?->name,
+                'status' => $order->status->label(),
+                'order_date' => $order->order_date->toDateString(),
+            ])
+            ->values()
+            ->all();
     }
 
     /**
@@ -238,7 +353,23 @@ class StockEventController extends Controller
     {
         $data = $request->validated();
 
-        DB::transaction(fn () => $this->lockEditable($stockEvent, $request)->update($data));
+        DB::transaction(function () use ($stockEvent, $request, $data) {
+            $event = $this->lockEditable($stockEvent, $request);
+
+            // Receiving an order: the goods come from its supplier. Another
+            // order than the current one must still be waiting for goods.
+            if (! empty($data['purchase_order_id'])) {
+                $order = PurchaseOrder::findOrFail($data['purchase_order_id']);
+
+                if ($order->id !== $event->purchase_order_id && ! $order->status->isAwaitingGoods()) {
+                    throw ValidationException::withMessages(['purchase_order_id' => 'Pemesanan '.$order->displayNumber().' tidak sedang menunggu barang.']);
+                }
+
+                $data['supplier_id'] = $order->supplier_id;
+            }
+
+            $event->update($data);
+        });
 
         return redirect()->back()->with('success', 'Data penerimaan disimpan');
     }
