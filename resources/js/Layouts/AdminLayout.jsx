@@ -26,6 +26,7 @@ import {
     Cog6ToothIcon,
     CreditCardIcon,
     CubeIcon,
+    DocumentTextIcon,
     HomeIcon,
     IdentificationIcon,
     InboxArrowDownIcon,
@@ -337,11 +338,21 @@ export default function AdminLayout({ children }) {
                         </SidebarMenuSection>
 
                         <SidebarMenuSection
-                            id="stock"
-                            title="Stok"
+                            id="purchasing"
+                            title="Pembelian"
                             forceOpen={isTourRunning}
-                            badge={expiryBadge}
                         >
+                            <SidebarItem
+                                data-tour="menu-purchase-orders"
+                                href={route('purchase-orders.index')}
+                                current={pathname.startsWith(
+                                    '/purchase-orders',
+                                )}
+                            >
+                                <DocumentTextIcon />
+                                <SidebarLabel>Pemesanan</SidebarLabel>
+                            </SidebarItem>
+
                             <SidebarItem
                                 data-tour="menu-stock-events"
                                 href={route('stock-events.index')}
@@ -350,7 +361,14 @@ export default function AdminLayout({ children }) {
                                 <InboxArrowDownIcon />
                                 <SidebarLabel>Penerimaan Barang</SidebarLabel>
                             </SidebarItem>
+                        </SidebarMenuSection>
 
+                        <SidebarMenuSection
+                            id="stock"
+                            title="Stok"
+                            forceOpen={isTourRunning}
+                            badge={expiryBadge}
+                        >
                             <SidebarItem
                                 data-tour="menu-stock-outs"
                                 href={route('stock-outs.index')}

@@ -6,12 +6,19 @@ use App\Enums\PurchaseOrderStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /**
  * A purchase order (Pemesanan / Surat Pesanan) to one supplier. It does not
  * change stock; the goods come in through a goods receipt.
  *
  * @property PurchaseOrderStatus $status Cast by casts().
+ * @property Carbon $order_date Cast by casts().
+ * @property Carbon|null $review_requested_at Cast by casts().
+ * @property Carbon|null $ordered_at Cast by casts().
+ * @property Carbon|null $closed_at Cast by casts().
+ * @property Carbon|null $completed_at Cast by casts().
+ * @property Carbon|null $cancelled_at Cast by casts().
  */
 class PurchaseOrder extends Model
 {
